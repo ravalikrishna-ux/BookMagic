@@ -1,0 +1,494 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookmarkCheck,
+  Edit3,
+  Heart,
+  Printer,
+  RefreshCw,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { BookPage, Storybook } from "@/lib/types";
+
+interface BookReaderProps {
+  book: Storybook;
+  onUpdateBook: (updated: Storybook) => void;
+  onRegeneratePageArt: (pageNumber: number) => Promise<void>;
+  onBackToShelf: () => void;
+  aiConnected: boolean;
+}
+
+type SpreadSlot =
+  | { type: "cover" }
+  | { type: "dedication" }
+  | { type: "page"; page: BookPage }
+  | { type: "end" }
+  | null;
+
+function renderFormattedStoryText(text: string) {
+  const parts = text.split(/(\[Photo of [^\]]+\])/g);
+  return parts.map((segment, index) => {
+    if (segment.startsWith("[Photo of ") && segment.endsWith("]")) {
+      return (
+        <span key={index} className="photo-spot-tag">
+          {segment}
+        </span>
+      );
+    }
+    return <React.Fragment key={index}>{segment}</React.Fragment>;
+  });
+}
+
+export const BookReader: React.FC<BookReaderProps> = ({
+  book,
+  onUpdateBook,
+  onRegeneratePageArt,
+  onBackToShelf,
+  aiConnected,
+}) => {
+  const [spreadIndex, setSpreadIndex] = useState(0);
+  const [editingPageNum, setEditingPageNum] = useState<number | null>(null);
+  const [editingDedication, setEditingDedication] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [savedToast, setSavedToast] = useState(false);
+
+  const spreads = useMemo<[SpreadSlot, SpreadSlot][]>(() => {
+    const list: [SpreadSlot, SpreadSlot][] = [];
+    // Spread 0: Front Cover
+    list.push([{ type: "cover" }, null]);
+    // Spread 1: Dedication + Page 1
+    if (book.pages.length > 0) {
+      list.push([{ type: "dedication" }, { type: "page", page: book.pages[0] }]);
+      for (let i = 1; i < book.pages.length; i += 2) {
+        const left: SpreadSlot = { type: "page", page: book.pages[i] };
+        const right: SpreadSlot =
+          i + 1 < book.pages.length
+            ? { type: "page", page: book.pages[i + 1] }
+            : { type: "end" };
+        list.push([left, right]);
+      }
+      if (book.pages.length % 2 === 1) {
+        list.push([{ type: "end" }, null]);
+      }
+    }
+    return list;
+  }, [book.pages]);
+
+  const stopSpeech = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        document.activeElement?.tagName === "TEXTAREA" ||
+        document.activeElement?.tagName === "INPUT"
+      ) {
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        setSpreadIndex((prev) => Math.min(prev + 1, spreads.length - 1));
+      } else if (e.key === "ArrowLeft") {
+        setSpreadIndex((prev) => Math.max(prev - 1, 0));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      stopSpeech();
+    };
+  }, [spreads.length]);
+
+  const currentSpread = spreads[spreadIndex] || [null, null];
+
+  const handleToggleReadAloud = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    if (isSpeaking) {
+      stopSpeech();
+      return;
+    }
+
+    const lines: string[] = [];
+    for (const slot of currentSpread) {
+      if (!slot) continue;
+      if (slot.type === "cover") {
+        lines.push(`${book.title}. ${book.subtitle}`);
+      } else if (slot.type === "dedication") {
+        lines.push(book.dedication);
+      } else if (slot.type === "page") {
+        lines.push(slot.page.text.replace(/\[Photo of [^\]]+\]/g, ""));
+      } else if (slot.type === "end") {
+        lines.push("The End. Made with love in BookMagic.");
+      }
+    }
+
+    if (lines.length === 0) return;
+
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(lines.join(" "));
+    utterance.rate = 0.92;
+    utterance.pitch = 1.04;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handlePageTextChange = (pageNumber: number, newText: string) => {
+    const nextBook: Storybook = {
+      ...book,
+      pages: book.pages.map((p) =>
+        p.pageNumber === pageNumber ? { ...p, text: newText } : p
+      ),
+    };
+    onUpdateBook(nextBook);
+    setSavedToast(true);
+    window.setTimeout(() => setSavedToast(false), 1800);
+  };
+
+  const handleDedicationChange = (newDedication: string) => {
+    onUpdateBook({ ...book, dedication: newDedication });
+    setSavedToast(true);
+    window.setTimeout(() => setSavedToast(false), 1800);
+  };
+
+  const getSpreadLabel = () => {
+    if (spreadIndex === 0) return "Front Cover";
+    if (spreadIndex === 1) return "Dedication & Page 1";
+    const [left, right] = currentSpread;
+    if (left?.type === "page" && right?.type === "page") {
+      return `Pages ${left.page.pageNumber}–${right.page.pageNumber} of ${book.pages.length}`;
+    }
+    if (left?.type === "page") {
+      return `Page ${left.page.pageNumber} & Back Cover`;
+    }
+    return "The End";
+  };
+
+  const renderSlot = (slot: SpreadSlot) => {
+    if (!slot) return <div className="spread-half" />;
+
+    if (slot.type === "dedication") {
+      return (
+        <div className="spread-half dedication-page">
+          <div className="dedication-ornament" aria-hidden="true">
+            <Heart size={26} />
+          </div>
+          <p
+            style={{
+              fontSize: "0.76rem",
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+              color: "var(--ink-subtle)",
+              margin: "0 0 12px",
+            }}
+          >
+            With Love
+          </p>
+
+          {editingDedication ? (
+            <div style={{ width: "100%", maxWidth: 360 }}>
+              <textarea
+                className="page-story-textarea"
+                value={book.dedication}
+                onChange={(e) => handleDedicationChange(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ marginTop: 10 }}
+                onClick={() => setEditingDedication(false)}
+              >
+                Done Editing
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="dedication-handwriting">&ldquo;{book.dedication}&rdquo;</p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm no-print"
+                onClick={() => setEditingDedication(true)}
+              >
+                <Edit3 size={14} /> Edit Dedication
+              </button>
+            </>
+          )}
+        </div>
+      );
+    }
+
+    if (slot.type === "end") {
+      return (
+        <div className="spread-half dedication-page">
+          <p
+            style={{
+              fontSize: "0.78rem",
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+              color: "var(--gold)",
+              margin: "0 0 10px",
+              fontWeight: 700,
+            }}
+          >
+            BookMagic Heirloom Edition
+          </p>
+          <h2
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: "2.1rem",
+              margin: "0 0 12px",
+            }}
+          >
+            The End
+          </h2>
+          <p
+            style={{
+              color: "var(--ink-muted)",
+              maxWidth: 300,
+              margin: "0 0 24px",
+            }}
+          >
+            Bound with love for {book.meta.heroName}. Ready to read again
+            tonight or print as a keepsake booklet.
+          </p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => window.print()}
+            >
+              <Printer size={15} /> Print / Save PDF
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setSpreadIndex(0)}
+            >
+              Read Again
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (slot.type === "page") {
+      const page = slot.page;
+      const isEditing = editingPageNum === page.pageNumber;
+      return (
+        <div className="spread-half">
+          <div>
+            <div className="page-illustration-wrap">
+              <img
+                src={page.imageUrl}
+                alt={`Illustration for page ${page.pageNumber}`}
+              />
+              {aiConnected && (
+                <button
+                  type="button"
+                  className="regen-art-btn no-print"
+                  disabled={page.isGeneratingImage}
+                  onClick={() => onRegeneratePageArt(page.pageNumber)}
+                  title="Regenerate this illustration with Gemini"
+                >
+                  <RefreshCw
+                    size={12}
+                    className={page.isGeneratingImage ? "animate-spin" : ""}
+                  />
+                  {page.isGeneratingImage ? "Painting..." : "Redraw Art"}
+                </button>
+              )}
+            </div>
+
+            {isEditing ? (
+              <div>
+                <textarea
+                  className="page-story-textarea"
+                  value={page.text}
+                  onChange={(e) =>
+                    handlePageTextChange(page.pageNumber, e.target.value)
+                  }
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ marginTop: 8 }}
+                  onClick={() => setEditingPageNum(null)}
+                >
+                  Save Page Text
+                </button>
+              </div>
+            ) : (
+              <p className="page-story-text">
+                {renderFormattedStoryText(page.text)}
+              </p>
+            )}
+          </div>
+
+          <div className="page-footer-bar">
+            <span>Page {page.pageNumber}</span>
+            {!isEditing && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm no-print"
+                style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                onClick={() => setEditingPageNum(page.pageNumber)}
+              >
+                <Edit3 size={12} /> Edit Text
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <>
+      <div className="container reader-shell no-print">
+        <div className="reader-toolbar">
+          <div className="reader-title-block">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ paddingLeft: 0, marginBottom: 4 }}
+              onClick={onBackToShelf}
+            >
+              <ArrowLeft size={14} /> Back to Bookshelf
+            </button>
+            <h1>{book.title}</h1>
+            <p>
+              {book.subtitle} • {book.artStyle} •{" "}
+              {book.mode === "gemini" ? "Gemini AI Edition" : "Magic Preview"}
+              {savedToast && (
+                <span style={{ color: "var(--sage)", marginLeft: 10 }}>
+                  <BookmarkCheck
+                    size={14}
+                    style={{ display: "inline", verticalAlign: "-2px" }}
+                  />{" "}
+                  Saved
+                </span>
+              )}
+            </p>
+          </div>
+
+          <div className="reader-actions">
+            <button
+              id="reader-read-aloud"
+              type="button"
+              className={`btn btn-sm ${
+                isSpeaking ? "btn-primary" : "btn-secondary"
+              }`}
+              onClick={handleToggleReadAloud}
+            >
+              {isSpeaking ? <VolumeX size={15} /> : <Volume2 size={15} />}
+              {isSpeaking ? "Stop Reading" : "Read Aloud"}
+            </button>
+            <button
+              id="reader-print-pdf"
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => window.print()}
+            >
+              <Printer size={15} /> Print / Save PDF
+            </button>
+          </div>
+        </div>
+
+        <div className="book-stage">
+          {spreadIndex === 0 ? (
+            <div className="book-cover-stage">
+              <img
+                src={book.coverImageUrl}
+                alt={`Cover illustration for ${book.title}`}
+                className="book-cover-art"
+              />
+              <div className="book-cover-overlay">
+                <span className="cover-kicker">BookMagic Keepsake</span>
+                <div>
+                  <h2 className="cover-title">{book.title}</h2>
+                  <p className="cover-subtitle">{book.subtitle}</p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="book-spread">
+              {renderSlot(currentSpread[0])}
+              {renderSlot(currentSpread[1])}
+            </div>
+          )}
+        </div>
+
+        <div className="reader-nav">
+          <button
+            id="reader-prev-spread"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={spreadIndex === 0}
+            onClick={() => {
+              stopSpeech();
+              setSpreadIndex((prev) => Math.max(prev - 1, 0));
+            }}
+          >
+            <ArrowLeft size={15} /> Previous
+          </button>
+          <span className="spread-indicator">{getSpreadLabel()}</span>
+          <button
+            id="reader-next-spread"
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={spreadIndex === spreads.length - 1}
+            onClick={() => {
+              stopSpeech();
+              setSpreadIndex((prev) =>
+                Math.min(prev + 1, spreads.length - 1)
+              );
+            }}
+          >
+            {spreadIndex === 0 ? "Open Book" : "Next Spread"}{" "}
+            <ArrowRight size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* Dedicated clean print/PDF booklet layout */}
+      <div className="print-book-container" aria-hidden="true">
+        <section className="print-sheet">
+          <img src={book.coverImageUrl} alt={book.title} />
+          <h1>{book.title}</h1>
+          <p>{book.subtitle}</p>
+        </section>
+        <section className="print-sheet">
+          <p
+            style={{
+              fontFamily: "var(--font-hand)",
+              fontSize: "2.2rem",
+              maxWidth: 540,
+            }}
+          >
+            &ldquo;{book.dedication}&rdquo;
+          </p>
+        </section>
+        {book.pages.map((page) => (
+          <section key={page.pageNumber} className="print-sheet">
+            <img src={page.imageUrl} alt={`Page ${page.pageNumber}`} />
+            <p>{page.text}</p>
+            <span style={{ fontSize: "0.9rem", color: "#666", marginTop: 12 }}>
+              Page {page.pageNumber}
+            </span>
+          </section>
+        ))}
+      </div>
+    </>
+  );
+};

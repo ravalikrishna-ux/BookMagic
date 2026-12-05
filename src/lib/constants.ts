@@ -1,0 +1,375 @@
+import {
+  AdventureFormData,
+  AdventureTheme,
+  ArtStyle,
+  DreamerTheme,
+  FamilyFormData,
+  LearningGoal,
+  Occasion,
+  StoryTone,
+  Storybook,
+} from "./types";
+
+export const ADVENTURE_THEMES: {
+  id: AdventureTheme;
+  label: string;
+  description: string;
+  artwork: string;
+}[] = [
+  {
+    id: "Travel",
+    label: "Grand Travels",
+    description: "Paper boats, friendly trails, and wondrous places near and far.",
+    artwork: "/images/cover-adventure.jpg",
+  },
+  {
+    id: "Cooking",
+    label: "Kitchen Magic",
+    description: "Warm pancakes, flour puffs, and tasty teamwork in the kitchen.",
+    artwork: "/images/scene-kitchen.jpg",
+  },
+  {
+    id: "Bedtime",
+    label: "Cozy Bedtime",
+    description: "Smiling crescent moons, soft quilts, and gentle drift-off dreams.",
+    artwork: "/images/scene-bedtime.jpg",
+  },
+  {
+    id: "Social Skills",
+    label: "Kind Hearts",
+    description: "Sharing, friendship, big feelings, and everyday kindness.",
+    artwork: "/images/scene-family.jpg",
+  },
+  {
+    id: "Space Explorer",
+    label: "Starlight Rocket",
+    description: "Cardboard rockets, smiling planets, and twinkling stardust.",
+    artwork: "/images/scene-space.jpg",
+  },
+  {
+    id: "Enchanted Forest",
+    label: "Woodland Wonder",
+    description: "Curious little foxes, glowing lanterns, and forest discovery.",
+    artwork: "/images/cover-adventure.jpg",
+  },
+];
+
+export const LEARNING_GOALS: {
+  id: LearningGoal;
+  title: string;
+  description: string;
+}[] = [
+  {
+    id: "Skill",
+    title: "Build a Gentle Skill",
+    description: "Brushing teeth, tidying toys, trying new foods, or taking turns.",
+  },
+  {
+    id: "Knowledge",
+    title: "Discover Something New",
+    description: "Colors, counting, gentle animals, nature, or how things work.",
+  },
+  {
+    id: "Fun",
+    title: "Pure Joy & Giggles",
+    description: "Playful imagination, silly surprises, and warm read-aloud delight.",
+  },
+];
+
+export const OCCASIONS: Occasion[] = [
+  "Birthday",
+  "New Baby",
+  "Holiday",
+  "Milestone",
+  "Just Because",
+];
+
+export const ART_STYLES: {
+  id: ArtStyle;
+  label: string;
+  promptStyle: string;
+  description: string;
+}[] = [
+  {
+    id: "Warm Watercolor",
+    label: "Warm Watercolor",
+    promptStyle:
+      "soft hand-painted watercolor children's picture book illustration on textured cotton paper, warm golden sunlit tones, gentle ink linework",
+    description: "Delicate brushwork on textured cream cotton paper.",
+  },
+  {
+    id: "Whimsical Gouache",
+    label: "Whimsical Gouache",
+    promptStyle:
+      "cozy matte gouache children's storybook illustration, rich terracotta, sage green, and honey gold palette, modern heirloom picture book aesthetic",
+    description: "Rich velvety color and expressive storybook charm.",
+  },
+  {
+    id: "Classic Storybook",
+    label: "Classic Storybook",
+    promptStyle:
+      "timeless Beatrix Potter and classic golden-age picture book illustration, fine ink outlines, soft pastel washes, heartwarming detail",
+    description: "Timeless ink-and-wash art built to be passed down.",
+  },
+  {
+    id: "Playful Paper Cutout",
+    label: "Paper Cutout",
+    promptStyle:
+      "layered tactile paper collage and pastel picture book illustration inspired by Eric Carle, vibrant playful shapes, soft handcrafted shadows",
+    description: "Tactile layered shapes full of toddler-friendly color.",
+  },
+];
+
+export const STORY_TONES: {
+  id: StoryTone;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: "Sentimental",
+    label: "Heartwarming",
+    description: "Tender, cozy, and full of love.",
+  },
+  {
+    id: "Funny",
+    label: "Playful & Funny",
+    description: "Lighthearted giggles and silly family moments.",
+  },
+  {
+    id: "Adventurous",
+    label: "Adventurous",
+    description: "A sweeping journey of milestones and discovery.",
+  },
+  {
+    id: "Poetic",
+    label: "Gentle Rhyme",
+    description: "Musical read-aloud cadence for bedtime.",
+  },
+];
+
+export const HOBBY_OPTIONS = [
+  "Traveling",
+  "Cooking",
+  "Hiking",
+  "Movie Nights",
+  "Music & Dancing",
+  "Board Games",
+  "Reading Together",
+  "Beach Days",
+  "Gardening",
+  "Sunday Pancakes",
+];
+
+export const MILESTONE_OPTIONS = [
+  "First Trip",
+  "First Apartment",
+  "Getting a Pet",
+  "The Proposal",
+  "Wedding Day",
+  "Buying a Home",
+  "Welcoming Baby",
+  "Big Move",
+];
+
+export const DREAMER_THEMES: DreamerTheme[] = [
+  {
+    id: "whimsical",
+    name: "Whimsical Fairy",
+    tagline: "Enchanted Petals & Fireflies",
+    description:
+      "Delicate wings, giant meadow blooms, and warm golden fireflies in a moonlit forest.",
+    prompt:
+      "A whimsical heirloom fairy tale portrait. The child has delicate translucent fairy wings, peacefully resting among giant soft watercolor blossoms in an enchanted sunlit forest with tiny glowing fireflies. Warm pastel palette, ethereal storybook lighting, photorealistic gentle skin detail.",
+    accent: "#D95D48",
+    previewImage: "/images/scene-dreamer.jpg",
+  },
+  {
+    id: "space",
+    name: "Moonbeam Voyager",
+    tagline: "Crescent Moon & Starlight",
+    description:
+      "Tucked snugly into a golden crescent moon drifting past soft clouds and twinkling stars.",
+    prompt:
+      "A dreamy celestial nursery portrait. The child is wearing a cozy cream knit astronaut sweater and cap, resting peacefully on a glowing golden crescent moon surrounded by fluffy cream clouds and gentle twinkling stars in a warm twilight indigo sky. Studio softbox lighting, magical and serene.",
+    accent: "#3B527A",
+    previewImage: "/images/scene-space.jpg",
+  },
+  {
+    id: "nature",
+    name: "Woodland Nest",
+    tagline: "Moss, Ferns & Soft Light",
+    description:
+      "Nestled in a cozy woven woodland basket surrounded by soft sage leaves and wildflowers.",
+    prompt:
+      "A rustic botanical newborn studio portrait. The child is nestled comfortably in a soft woven willow basket lined with cream linen and gentle sage leaves and tiny chamomile wildflowers. Soft dappled window light, organic earthy tones, peaceful heirloom photography.",
+    accent: "#466B5E",
+    previewImage: "/images/cover-adventure.jpg",
+  },
+  {
+    id: "hero",
+    name: "Tiny Cape Hero",
+    tagline: "Cloud-Top Adventure",
+    description:
+      "A miniature linen superhero cape floating joyfully above golden sunset clouds.",
+    prompt:
+      "A joyful, heartwarming tiny superhero portrait. The child is wearing a cute handmade terracotta linen superhero cape and tiny star emblem, smiling above fluffy golden clouds overlooking a whimsical storybook skyline. Cinematic warm golden-hour studio lighting, adorable and crisp.",
+    accent: "#B85C38",
+    previewImage: "/images/scene-kitchen.jpg",
+  },
+  {
+    id: "royal",
+    name: "Storybook Crown",
+    tagline: "Velvet & Antique Gold",
+    description:
+      "A miniature spun-gold crown resting on heirloom velvet cushions in a sunlit conservatory.",
+    prompt:
+      "A warm regal storybook portrait. The child wears a delicate tiny antique-gold crown and rests on a plush cream-and-terracotta velvet cushion with soft tassels inside a sunlit castle conservatory. Rich warm tones, timeless fine-art portrait lighting.",
+    accent: "#B08235",
+    previewImage: "/images/scene-bedtime.jpg",
+  },
+  {
+    id: "vintage",
+    name: "Heirloom Classic",
+    tagline: "Linen, Lace & Warm Film",
+    description:
+      "Soft sepia-warmth, antique lace wraps, and a nostalgic heirloom keepsake feel.",
+    prompt:
+      "A timeless vintage fine-art children's portrait. The child is wrapped in heirloom cream knit and delicate antique lace beside a vintage leather keepsake suitcase and dried botanicals. Warm muted film tones, delicate grain, nostalgic museum-quality portrait.",
+    accent: "#7A5C48",
+    previewImage: "/images/scene-family.jpg",
+  },
+];
+
+export const DEFAULT_ADVENTURE_DATA: AdventureFormData = {
+  childName: "",
+  childAge: 3,
+  theme: "Travel",
+  goal: "Fun",
+  occasion: "Birthday",
+  artStyle: "Warm Watercolor",
+  pageCount: 6,
+  dedication:
+    "To our little explorer — may every page of your life be filled with wonder, kindness, and big giggles.",
+  favoriteDetail: "",
+  photo: null,
+  includePhotoSpots: false,
+};
+
+export const DEFAULT_FAMILY_DATA: FamilyFormData = {
+  parents: [
+    { id: "p1", name: "", role: "Parent" },
+    { id: "p2", name: "", role: "Parent" },
+  ],
+  children: [{ id: "c1", name: "", role: "Child" }],
+  pets: "",
+  meetingLocation: "",
+  meetingDate: "",
+  firstImpression: "",
+  sharedHobbies: ["Cooking", "Traveling"],
+  bigMilestones: ["First Trip", "Welcoming Baby"],
+  familyValues: "Kindness, curiosity, and always laughing together.",
+  tone: "Sentimental",
+  artStyle: "Warm Watercolor",
+  dedication:
+    "Before you ever arrived, our hearts were already saving a place just for you.",
+  photo: null,
+};
+
+export const LOADING_MESSAGES = [
+  "Opening the inkwell and warming the paper...",
+  "Weaving your memories into gentle sentences...",
+  "Mixing watercolor skies and sunlit paths...",
+  "Drawing every friendly woodland detail...",
+  "Binding your pages with gold thread...",
+];
+
+export const SAMPLE_BOOKS: Storybook[] = [
+  {
+    id: "sample-milo-adventure",
+    kind: "adventure",
+    title: "Milo & the Paper Boat Stream",
+    subtitle: "A Personalized Woodland Adventure",
+    dedication:
+      "For our dearest Milo on your 3rd birthday — may you always follow your curiosity down sunny streams. Love, Mom & Dad",
+    coverImageUrl: "/images/cover-adventure.jpg",
+    coverPrompt: "Milo walking along a sunlit woodland stream with a little red fox",
+    artStyle: "Warm Watercolor",
+    createdAt: "2026-11-20T10:00:00.000Z",
+    mode: "preview",
+    meta: {
+      heroName: "Milo",
+      themeLabel: "Travel",
+      occasionOrTone: "Birthday",
+    },
+    pages: [
+      {
+        pageNumber: 1,
+        text: "One bright golden morning, Milo buckled his explorer satchel and stepped onto the whispering woodland path. A tiny red fox trotted right beside him, tail wagging like a furry flag.",
+        imagePrompt: "Toddler walking on a sunlit forest trail with a friendly little red fox",
+        imageUrl: "/images/cover-adventure.jpg",
+      },
+      {
+        pageNumber: 2,
+        text: "Before setting off, Milo whisked up warm berry pancakes in the sunny kitchen. A puff of flour landed right on his nose, and even the striped kitty purred for a bite!",
+        imagePrompt: "Toddler in a polka dot apron mixing pancake batter with a curious cat",
+        imageUrl: "/images/scene-kitchen.jpg",
+      },
+      {
+        pageNumber: 3,
+        text: "When afternoon clouds drifted overhead, Milo strapped on his cardboard rocket pack and zoomed past smiling planets. 'Hello, Mister Comet!' Milo giggled as golden stars winked hello.",
+        imagePrompt: "Child with a cardboard rocket flying among smiling planets and stars",
+        imageUrl: "/images/scene-space.jpg",
+      },
+      {
+        pageNumber: 4,
+        text: "At last, the smiling crescent moon peeked through the nursery window. Milo snuggled under his patchwork quilt beside his teddy bear, dreaming of tomorrow's brand-new adventure.",
+        imagePrompt: "Cozy nursery at twilight with smiling crescent moon and teddy bear",
+        imageUrl: "/images/scene-bedtime.jpg",
+      },
+    ],
+  },
+  {
+    id: "sample-story-of-us",
+    kind: "family",
+    title: "How Our Family Bloomed",
+    subtitle: "The Story of Maya, Sam & Little Maya",
+    dedication:
+      "Every road we walked led us straight to our favorite adventure of all — becoming your parents.",
+    coverImageUrl: "/images/scene-family.jpg",
+    coverPrompt: "Loving family picnicking beneath a blossoming cherry tree",
+    artStyle: "Warm Watercolor",
+    createdAt: "2026-11-18T10:00:00.000Z",
+    mode: "preview",
+    meta: {
+      heroName: "Our Family",
+      themeLabel: "Family Origin",
+      occasionOrTone: "Sentimental",
+    },
+    pages: [
+      {
+        pageNumber: 1,
+        text: "Long before your tiny shoes sat by the front door, Priya and Daniel met on a rainy autumn afternoon over two warm mugs of cocoa. From the very first laugh, they knew they made the best team.",
+        imagePrompt: "Happy couple sharing a warm golden moment under a blooming tree",
+        imageUrl: "/images/scene-family.jpg",
+      },
+      {
+        pageNumber: 2,
+        text: "Together they cooked Sunday pancakes, explored winding forest paths, and turned a little house into a home filled with music and cozy blankets.",
+        imagePrompt: "Sunny kitchen with pancakes and cozy warmth",
+        imageUrl: "/images/scene-kitchen.jpg",
+      },
+      {
+        pageNumber: 3,
+        text: "Then came the brightest star in their whole sky — the day you arrived! Suddenly every lullaby sounded sweeter and every moonlit night felt full of wonder.",
+        imagePrompt: "Sleeping baby tucked inside a golden crescent moon",
+        imageUrl: "/images/scene-dreamer.jpg",
+      },
+      {
+        pageNumber: 4,
+        text: "Now our blanket under the cherry tree has room for giggles, muddy boots, and a wagging golden pup. That is the magic of us — built with patience, laughter, and endless love.",
+        imagePrompt: "Family picnic under blossoming tree with toddler and golden dog",
+        imageUrl: "/images/scene-bedtime.jpg",
+      },
+    ],
+  },
+];

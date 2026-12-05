@@ -1,0 +1,124 @@
+export type StudioView =
+  | "landing"
+  | "adventure"
+  | "family"
+  | "dreamers"
+  | "reader"
+  | "bookshelf";
+
+export type BookKind = "adventure" | "family";
+
+export type AdventureTheme =
+  | "Travel"
+  | "Cooking"
+  | "Social Skills"
+  | "Bedtime"
+  | "Enchanted Forest"
+  | "Space Explorer";
+
+export type LearningGoal = "Skill" | "Knowledge" | "Fun";
+
+export type Occasion =
+  | "Birthday"
+  | "New Baby"
+  | "Holiday"
+  | "Milestone"
+  | "Just Because";
+
+export type ArtStyle =
+  | "Warm Watercolor"
+  | "Whimsical Gouache"
+  | "Classic Storybook"
+  | "Playful Paper Cutout";
+
+export type StoryTone = "Sentimental" | "Funny" | "Adventurous" | "Poetic";
+
+export interface PhotoPayload {
+  base64: string;
+  mimeType: string;
+  dataUrl: string;
+}
+
+export interface AdventureFormData {
+  childName: string;
+  childAge: number;
+  theme: AdventureTheme;
+  goal: LearningGoal;
+  occasion: Occasion;
+  artStyle: ArtStyle;
+  pageCount: 4 | 6 | 8;
+  dedication: string;
+  favoriteDetail: string;
+  photo: PhotoPayload | null;
+  includePhotoSpots: boolean;
+}
+
+export interface FamilyMember {
+  id: string;
+  name: string;
+  role: "Parent" | "Child" | "Pet";
+}
+
+export interface FamilyFormData {
+  parents: FamilyMember[];
+  children: FamilyMember[];
+  pets: string;
+  meetingLocation: string;
+  meetingDate: string;
+  firstImpression: string;
+  sharedHobbies: string[];
+  bigMilestones: string[];
+  familyValues: string;
+  tone: StoryTone;
+  artStyle: ArtStyle;
+  dedication: string;
+  photo: PhotoPayload | null;
+}
+
+export interface DreamerTheme {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  prompt: string;
+  accent: string;
+  previewImage: string;
+}
+
+export interface BookPage {
+  pageNumber: number;
+  text: string;
+  imagePrompt: string;
+  imageUrl: string;
+  isGeneratingImage?: boolean;
+}
+
+export interface Storybook {
+  id: string;
+  kind: BookKind;
+  title: string;
+  subtitle: string;
+  dedication: string;
+  coverImageUrl: string;
+  coverPrompt: string;
+  artStyle: ArtStyle;
+  createdAt: string;
+  mode: "gemini" | "preview";
+  meta: {
+    heroName: string;
+    themeLabel: string;
+    occasionOrTone: string;
+  };
+  referencePhoto?: PhotoPayload | null;
+  pages: BookPage[];
+}
+
+export interface SavedPortrait {
+  id: string;
+  themeId: string;
+  themeName: string;
+  originalDataUrl: string;
+  generatedDataUrl: string;
+  createdAt: string;
+  mode: "gemini" | "preview";
+}
