@@ -75,7 +75,8 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
   onClose,
   book,
 }) => {
-  const [tab, setTab] = useState<ModalTab>("specs");
+  const [tab, setTab] = useState<ModalTab>("order");
+  const [purchasePlan, setPurchasePlan] = useState<"club" | "onetime">("club");
   const [config, setConfig] = useState<LuluPrintConfig>(DEFAULT_LULU_CONFIG);
   const [luluStatus, setLuluStatus] = useState<{
     configured: boolean;
@@ -269,7 +270,7 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
       >
         <div className="modal-header">
           <div>
-            <h2 id="lulu-modal-title">Lulu Direct Print Studio</h2>
+            <h2 id="lulu-modal-title">Order Keepsake Hardcover</h2>
             <p
               style={{
                 margin: "2px 0 0",
@@ -277,14 +278,14 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
                 color: "var(--ink-muted)",
               }}
             >
-              {`Prepare "${book.title}" to Lulu's exact print-on-demand specifications`}
+              {`Printed to order via Lulu Direct in 3–5 business days • "${book.title}"`}
             </p>
           </div>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onClose}
-            aria-label="Close Lulu Print Studio"
+            aria-label="Close Hardcover Order Studio"
           >
             <X size={18} />
           </button>
@@ -294,11 +295,11 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "specs"}
-            className={`lulu-tab ${tab === "specs" ? "active" : ""}`}
-            onClick={() => setTab("specs")}
+            aria-selected={tab === "order"}
+            className={`lulu-tab ${tab === "order" ? "active" : ""}`}
+            onClick={() => setTab("order")}
           >
-            <BookOpen size={15} /> 1. Format &amp; Min Specs
+            <Package size={15} /> 1. Order Hardcover
           </button>
           <button
             type="button"
@@ -312,11 +313,11 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "order"}
-            className={`lulu-tab ${tab === "order" ? "active" : ""}`}
-            onClick={() => setTab("order")}
+            aria-selected={tab === "specs"}
+            className={`lulu-tab ${tab === "specs" ? "active" : ""}`}
+            onClick={() => setTab("specs")}
           >
-            <Package size={15} /> 3. Cost &amp; Lulu API
+            <BookOpen size={15} /> 3. Format &amp; Lulu Specs
           </button>
         </div>
 
@@ -676,6 +677,59 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
 
         {tab === "order" && (
           <div className="lulu-tab-body">
+            <div className="plan-compare-grid" style={{ marginBottom: 16 }}>
+              <button
+                type="button"
+                className={`plan-card ${purchasePlan === "club" ? "selected" : ""}`}
+                onClick={() => setPurchasePlan("club")}
+              >
+                <span className="plan-save-badge">SAVE 44% &bull; MOST POPULAR</span>
+                <div className="plan-price-line">
+                  <strong>$24.99</strong>
+                  <span>/book</span>
+                  <span className="price-strike">$44.99</span>
+                </div>
+                <strong className="plan-title">BookMagic+ Monthly Club</strong>
+                <p>
+                  A new keepsake hardcover starring your child each month. Pick
+                  your next story or pause/cancel anytime.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                className={`plan-card ${purchasePlan === "onetime" ? "selected" : ""}`}
+                onClick={() => setPurchasePlan("onetime")}
+              >
+                <span className="plan-save-badge muted">GREAT FOR GIFTING</span>
+                <div className="plan-price-line">
+                  <strong>$44.99</strong>
+                  <span>/book</span>
+                </div>
+                <strong className="plan-title">One-Time Hardcover</strong>
+                <p>
+                  Just this personalized hardcover edition — no subscription.
+                  Printed in 3–5 business days via Lulu Direct.
+                </p>
+              </button>
+            </div>
+
+            <div className="edition-quick-bar" style={{ marginBottom: 14 }}>
+              <div>
+                <strong>{`${specs.trim.label} • ${specs.binding.label}`}</strong>
+                <span>
+                  {`${specs.finalPageCount} thick full-color pages • Ships in ${specs.binding.productionDays}`}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setTab("specs")}
+              >
+                Change Trim / Binding
+              </button>
+            </div>
+
             <div
               style={{
                 padding: "10px 14px",

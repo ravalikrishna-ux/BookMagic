@@ -17,17 +17,21 @@ import {
   deleteBookFromLibrary,
   deletePortraitFromLibrary,
   loadSavedBooks,
+  loadSavedHeroes,
   loadSavedPortraits,
   loadWizardDraft,
   saveBookToLibrary,
+  saveHeroProfile,
   savePortraitToLibrary,
   saveWizardDraft,
 } from "@/lib/storage";
 import {
   AdventureFormData,
   BookPage,
+  CatalogBook,
   CharacterFace,
   FamilyFormData,
+  SavedHeroProfile,
   SavedPortrait,
   Storybook,
   StudioView,
@@ -87,6 +91,7 @@ export const BookMagicApp: React.FC = () => {
 
   const [savedBooks, setSavedBooks] = useState<Storybook[]>([]);
   const [savedPortraits, setSavedPortraits] = useState<SavedPortrait[]>([]);
+  const [savedHeroes, setSavedHeroes] = useState<SavedHeroProfile[]>([]);
   const [activeBook, setActiveBook] = useState<Storybook | null>(
     SAMPLE_BOOKS[0]
   );
@@ -126,6 +131,67 @@ export const BookMagicApp: React.FC = () => {
     }
   }, []);
 
+  const handleBrowseSection = useCallback(
+    (sectionId: string) => {
+      setGenError(null);
+      setView("landing");
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", window.location.pathname);
+        window.setTimeout(() => {
+          const el = document.getElementById(sectionId);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+          } else {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        }, 40);
+      }
+    },
+    []
+  );
+
+  const handleSelectCatalogBook = useCallback(
+    (catalogBook: CatalogBook) => {
+      if (catalogBook.kind === "family") {
+        setFamilyStep(1);
+        navigateTo("family");
+        return;
+      }
+
+      setAdventureData((prev) => {
+        const nextExtra =
+          catalogBook.defaultCoStarRole && prev.extraCharacters.length === 0
+            ? [
+                {
+                  id: `face-${Date.now()}`,
+                  name: "",
+                  role: catalogBook.defaultCoStarRole,
+                  photo: null,
+                },
+              ]
+            : prev.extraCharacters;
+
+        return {
+          ...prev,
+          catalogBookId: catalogBook.id,
+          catalogTitle: catalogBook.title,
+          catalogPremise: catalogBook.preset.premise,
+          outcomeBadge: catalogBook.outcomeBadge,
+          theme: catalogBook.preset.theme,
+          goal: catalogBook.preset.goal,
+          occasion: catalogBook.preset.occasion,
+          artStyle: catalogBook.preset.artStyle,
+          narrativeStyle: catalogBook.preset.narrativeStyle,
+          qualities: catalogBook.preset.qualities,
+          extraCharacters: nextExtra,
+        };
+      });
+      setAdventureStep(1);
+      navigateTo("adventure");
+    },
+    [navigateTo]
+  );
+
   useEffect(() => {
     let active = true;
 
@@ -156,6 +222,9 @@ export const BookMagicApp: React.FC = () => {
     });
     loadSavedPortraits().then((portraits) => {
       if (active) setSavedPortraits(portraits);
+    });
+    loadSavedHeroes().then((heroes) => {
+      if (active) setSavedHeroes(heroes);
     });
 
     loadWizardDraft().then((draft) => {
@@ -314,6 +383,23 @@ export const BookMagicApp: React.FC = () => {
   );
 
   const handleGenerateAdventure = async (useLiveAi: boolean) => {
+    const cleanChildName = adventureData.childName.trim();
+    if (cleanChildName) {
+      const heroProfile: SavedHeroProfile = {
+        id: `hero-${cleanChildName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+        name: cleanChildName,
+        age: adventureData.childAge,
+        photo: adventureData.photo,
+        updatedAt: new Date().toISOString(),
+      };
+      saveHeroProfile(heroProfile).then(() => {
+        setSavedHeroes((prev) => [
+          heroProfile,
+          ...prev.filter((h) => h.id !== heroProfile.id),
+        ]);
+      });
+    }
+
     const hasUploadedFace =
       Boolean(adventureData.photo) ||
       adventureData.extraCharacters.some((c) => Boolean(c.photo));
@@ -321,11 +407,11 @@ export const BookMagicApp: React.FC = () => {
     setGenError(null);
     setGenHasPhoto(hasUploadedFace);
     setIsGenerating(true);
-    setGenTitle(`Creating ${adventureData.childName.trim() || "Your"}'s Book`);
+    setGenTitle(`Creating ${cleanChildName || "Your"}'s Book`);
     setGenDetail(
       useLiveAi
-        ? "Writing personalized story pages with Gemini..."
-        : "Assembling your Template Preview..."
+        ? "Writing personalized story pages with Gemini 4 Neon..."
+        : "Assembling your free Template Preview..."
     );
     setGenProgress(15);
     if (typeof window !== "undefined") {
@@ -825,6 +911,8 @@ export const BookMagicApp: React.FC = () => {
       <Header
         activeView={view}
         onNavigate={navigateTo}
+        onBrowseSection={handleBrowseSection}
+        onReadSample={() => openBookInReader(SAMPLE_BOOKS[0])}
         savedCount={savedBooks.length + savedPortraits.length}
         aiConnected={aiConnected}
         aiStatusLoading={aiStatusLoading}
@@ -845,23 +933,19 @@ export const BookMagicApp: React.FC = () => {
               <LandingView
                 onNavigate={navigateTo}
                 onOpenBook={openBookInReader}
+                onSelectCatalogBook={handleSelectCatalogBook}
               />
             )}
 
             {view === "adventure" && (
               <AdventureWizard
                 data={adventureData}
-                step={adventureStep}
-                onStepChange={(s) => {
-                  setAdventureStep(s);
-                  if (typeof window !== "undefined") {
-                    window.scrollTo({ top: 0, behavior: "instant" });
-                  }
-                }}
+                savedHeroes={savedHeroes}
                 onChange={(patch) =>
                   setAdventureData((prev) => ({ ...prev, ...patch }))
                 }
                 onResetDraft={handleResetAdventureDraft}
+                onBrowseCatalog={() => handleBrowseSection("story-catalog")}
                 onGenerate={handleGenerateAdventure}
                 aiConnected={aiConnected}
                 onOpenSettings={() => setSettingsOpen(true)}

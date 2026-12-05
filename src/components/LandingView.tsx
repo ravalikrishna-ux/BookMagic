@@ -1,88 +1,130 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
   Camera,
   Check,
+  ChevronDown,
+  Eye,
   Heart,
-  Printer,
+  Lock,
+  Package,
+  ShieldCheck,
   Sparkles,
-  Volume2,
+  Star,
+  Truck,
+  X,
 } from "lucide-react";
+import {
+  CATALOG_BOOKS,
+  CATALOG_CATEGORIES,
+  CLUB_PRICE,
+  ONE_TIME_PRICE,
+  PARENT_FAQS,
+  PARENT_REVIEWS,
+} from "@/lib/catalog";
 import { SAMPLE_BOOKS } from "@/lib/constants";
-import { Storybook, StudioView } from "@/lib/types";
+import { CatalogBook, CatalogCategory, Storybook, StudioView } from "@/lib/types";
 
 interface LandingViewProps {
   onNavigate: (view: StudioView) => void;
   onOpenBook: (book: Storybook) => void;
+  onSelectCatalogBook: (book: CatalogBook) => void;
 }
 
 export const LandingView: React.FC<LandingViewProps> = ({
   onNavigate,
   onOpenBook,
+  onSelectCatalogBook,
 }) => {
+  const [selectedCategory, setSelectedCategory] =
+    useState<CatalogCategory>("Best Sellers");
+  const [sneakPeekBook, setSneakPeekBook] = useState<CatalogBook | null>(null);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  const visibleBooks = useMemo(() => {
+    if (selectedCategory === "All") return CATALOG_BOOKS;
+    if (selectedCategory === "Best Sellers") {
+      return CATALOG_BOOKS.filter((b) => b.isBestSeller);
+    }
+    return CATALOG_BOOKS.filter((b) => b.category === selectedCategory);
+  }, [selectedCategory]);
+
   return (
     <div className="container">
+      {/* 1. Above-the-Fold Hero */}
       <section className="hero-section">
         <div>
-          <p className="hero-eyebrow">Personalized Face-Starring Storybooks</p>
+          <div className="hero-rating-row">
+            <span className="hero-stars" aria-label="4.9 out of 5 stars">
+              <Star size={14} fill="currentColor" />
+              <Star size={14} fill="currentColor" />
+              <Star size={14} fill="currentColor" />
+              <Star size={14} fill="currentColor" />
+              <Star size={14} fill="currentColor" />
+            </span>
+            <span>4.9/5 &bull; Loved by families for bedtime &amp; keepsake gifts</span>
+          </div>
+
           <h1 className="hero-title">
-            Put your child&apos;s <em>real face</em> inside tonight&apos;s
-            storybook.
+            See Your Child&apos;s <em>Face Light Up</em> on Every Page.
           </h1>
           <p className="hero-subtitle">
-            Upload a clear photo of your child (or add siblings, parents, and
-            pets), choose the book type and art style, and Gemini AI illustrates
-            a custom picture book where the faces you love star on every page.
+            Upload one clear photo and watch your child become the unmistakable
+            hero of a Pixar-quality personalized hardcover book in minutes.
           </p>
+
+          <div className="hero-price-anchor">
+            <strong>{`$${CLUB_PRICE.toFixed(2)}/book`}</strong>
+            <span>with BookMagic+</span>
+            <span className="price-sep">&bull;</span>
+            <span className="price-strike">{`$${ONE_TIME_PRICE.toFixed(2)}`}</span>
+            <span>one-time hardcover</span>
+          </div>
 
           <div className="hero-cta-row">
             <button
               id="hero-create-adventure"
               type="button"
-              className="btn btn-primary"
-              onClick={() => onNavigate("adventure")}
+              className="btn btn-primary btn-lg"
+              onClick={() => onSelectCatalogBook(CATALOG_BOOKS[0])}
             >
-              Upload Photo &amp; Create Book
-              <ArrowRight size={17} />
+              Preview Your Book
+              <ArrowRight size={18} />
             </button>
             <button
-              id="hero-create-family"
+              id="hero-try-sample"
               type="button"
               className="btn btn-secondary"
-              onClick={() => onNavigate("family")}
+              onClick={() => onOpenBook(SAMPLE_BOOKS[0])}
             >
-              Tell Our Family Story
+              <BookOpen size={16} /> Read a Sample Story
             </button>
           </div>
 
-          <div className="hero-meta-notes">
-            <span>
-              <Sparkles size={15} /> Photo-to-illustration character art
-            </span>
-            <span>
-              <Volume2 size={15} /> Gentle read-aloud mode
-            </span>
-            <span>
-              <Printer size={15} /> Print-ready PDF booklet
-            </span>
-          </div>
+          <p className="hero-cta-note">
+            Free personalized preview in ~2 minutes &bull; No account or credit
+            card required
+          </p>
         </div>
 
         <div className="hero-frame">
           <img
-            src="/images/hero-storybook.jpg"
-            alt="An open illustrated BookMagic heirloom storybook on a sunlit wooden table"
+            src="/images/catalog-pet-friends.jpg"
+            alt="Personalized 3D animated storybook illustration starring a smiling child and their puppy"
           />
+          <div className="hero-transform-chip">
+            <Sparkles size={14} />
+            <span>1 Photo &rarr; Illustrated Hero on Every Page</span>
+          </div>
           <div className="hero-caption">
             <div>
-              <strong>Crafted in minutes, kept for years</strong>
-              <div>Watercolor, gouache &amp; classic picture book editions</div>
+              <strong>Thick 80# Heirloom Hardcovers</strong>
+              <div>Printed to order via Lulu Direct &bull; Ships in 3–5 days</div>
             </div>
             <button
-              id="hero-try-sample"
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => onOpenBook(SAMPLE_BOOKS[0])}
@@ -93,175 +135,455 @@ export const LandingView: React.FC<LandingViewProps> = ({
         </div>
       </section>
 
-      <section className="section-block" aria-labelledby="studios-heading">
-        <div className="section-heading">
+      {/* 2. 4-Pillar Trust Strip */}
+      <section className="trust-strip" aria-label="BookMagic promises">
+        <div className="trust-item">
+          <Star size={18} />
           <div>
-            <p className="section-kicker">Three Creative Studios</p>
-            <h2 id="studios-heading" className="section-title">
-              Every chapter of childhood, beautifully bound
-            </h2>
-            <p className="section-desc">
-              Choose a studio to begin — from personalized toddler adventures to
-              your family&apos;s origin story and dreamy newborn portraits.
-            </p>
+            <strong>4.9/5 Family Rating</strong>
+            <span>Stories kids ask to read again</span>
           </div>
         </div>
-
-        <div className="studios-grid">
-          <article className="studio-card">
-            <div className="studio-art">
-              <img
-                src="/images/cover-adventure.jpg"
-                alt="Personalized toddler adventure storybook illustration"
-              />
-            </div>
-            <div className="studio-body">
-              <span className="studio-tag">Ages 1–8 • Photo Personalized</span>
-              <h3>Adventure Storybook</h3>
-              <p>
-                Turn a favorite photo, age, learning goal, and special occasion
-                into a custom illustrated book with a handwritten dedication.
-              </p>
-              <ul className="studio-bullets">
-                <li>
-                  <Check size={14} /> Travel, Cooking, Bedtime, Kind Hearts &amp; Space
-                </li>
-                <li>
-                  <Check size={14} /> Tailored for Skill, Knowledge, or Pure Fun
-                </li>
-                <li>
-                  <Check size={14} /> Child photo transformed into storybook art
-                </li>
-              </ul>
-              <button
-                id="card-open-adventure"
-                type="button"
-                className="btn btn-primary"
-                onClick={() => onNavigate("adventure")}
-              >
-                <Sparkles size={16} /> Start Adventure Book
-              </button>
-            </div>
-          </article>
-
-          <article className="studio-card">
-            <div className="studio-art">
-              <img
-                src="/images/scene-family.jpg"
-                alt="Family picnic watercolor illustration"
-              />
-            </div>
-            <div className="studio-body">
-              <span className="studio-tag">Family Keepsake • Origin Tale</span>
-              <h3>The Story of Us</h3>
-              <p>
-                Explain to your children how your family came to be — from how
-                parents met to shared hobbies, milestones, pets, and values.
-              </p>
-              <ul className="studio-bullets">
-                <li>
-                  <Check size={14} /> Guided 4-step family memory builder
-                </li>
-                <li>
-                  <Check size={14} /> Sentimental, Funny, Adventurous, or Rhyming
-                </li>
-                <li>
-                  <Check size={14} /> Editable pages &amp; printable gift edition
-                </li>
-              </ul>
-              <button
-                id="card-open-family"
-                type="button"
-                className="btn btn-sage"
-                onClick={() => onNavigate("family")}
-              >
-                <Heart size={16} /> Write Our Family Story
-              </button>
-            </div>
-          </article>
-
-          <article className="studio-card">
-            <div className="studio-art">
-              <img
-                src="/images/scene-dreamer.jpg"
-                alt="Sleeping baby nestled in a golden crescent moon"
-              />
-            </div>
-            <div className="studio-body">
-              <span className="studio-tag">Newborn &amp; Child Portraits</span>
-              <h3>Little Dreamers Studio</h3>
-              <p>
-                Upload a baby or child photo and transform it into a fine-art
-                themed portrait — or use it straight on your next book cover.
-              </p>
-              <ul className="studio-bullets">
-                <li>
-                  <Check size={14} /> 6 curated themes: Fairy, Moonbeam, Woodland &amp; more
-                </li>
-                <li>
-                  <Check size={14} /> Instant side-by-side before &amp; after gallery
-                </li>
-                <li>
-                  <Check size={14} /> One-click download or send to Book Cover
-                </li>
-              </ul>
-              <button
-                id="card-open-dreamers"
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => onNavigate("dreamers")}
-              >
-                <Camera size={16} /> Open Portrait Studio
-              </button>
-            </div>
-          </article>
+        <div className="trust-item">
+          <Truck size={18} />
+          <div>
+            <strong>Ships in 3–5 Business Days</strong>
+            <span>Printed to order via Lulu Direct</span>
+          </div>
+        </div>
+        <div className="trust-item">
+          <Package size={18} />
+          <div>
+            <strong>Heirloom Hardcover Quality</strong>
+            <span>Thick 80# full-color coated pages</span>
+          </div>
+        </div>
+        <div className="trust-item">
+          <Lock size={18} />
+          <div>
+            <strong>100% Photo Privacy</strong>
+            <span>Never sold or used to train AI</span>
+          </div>
         </div>
       </section>
 
-      <section className="section-block" aria-labelledby="samples-heading">
+      {/* 3. Categorized Story Catalog */}
+      <section
+        id="story-catalog"
+        className="section-block"
+        aria-labelledby="catalog-heading"
+      >
         <div className="section-heading">
           <div>
-            <p className="section-kicker">Interactive Sample Shelf</p>
-            <h2 id="samples-heading" className="section-title">
-              Flip through a finished BookMagic edition
+            <p className="section-kicker">Browse Personalized Books</p>
+            <h2 id="catalog-heading" className="section-title">
+              Pick a story for the moment they&apos;re growing through
             </h2>
+            <p className="section-desc">
+              Every book stars your child&apos;s real likeness from one photo.
+              Choose a title below — or create a custom story from scratch.
+            </p>
           </div>
           <button
-            id="landing-view-bookshelf"
+            id="catalog-custom-story-btn"
             type="button"
-            className="btn btn-ghost"
-            onClick={() => onNavigate("bookshelf")}
+            className="btn btn-secondary btn-sm"
+            onClick={() => onNavigate("adventure")}
           >
-            Open My Bookshelf <ArrowRight size={15} />
+            <Sparkles size={15} /> Custom Story from Scratch
           </button>
         </div>
 
-        <div className="sample-grid">
-          {SAMPLE_BOOKS.map((book) => (
-            <div key={book.id} className="book-shelf-card">
-              <div className="book-thumb">
-                <img src={book.coverImageUrl} alt={`Cover of ${book.title}`} />
+        <div
+          className="catalog-filter-bar"
+          role="tablist"
+          aria-label="Filter books by parenting moment"
+        >
+          {CATALOG_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              type="button"
+              role="tab"
+              aria-selected={selectedCategory === category}
+              className={`chip-btn ${
+                selectedCategory === category ? "selected" : ""
+              }`}
+              onClick={() => setSelectedCategory(category)}
+            >
+              {category}
+            </button>
+          ))}
+        </div>
+
+        <div className="catalog-grid">
+          {visibleBooks.map((book) => (
+            <article key={book.id} className="catalog-card">
+              <div className="catalog-cover-wrap">
+                <img
+                  src={book.coverImage}
+                  alt={`${book.title} personalized children's book cover`}
+                />
+                <span className="catalog-costar-pill">{book.coStarLabel}</span>
+                <button
+                  type="button"
+                  className="catalog-peek-btn"
+                  onClick={() => setSneakPeekBook(book)}
+                  aria-label={`Sneak peek inside ${book.title}`}
+                >
+                  <Eye size={13} /> Sneak Peek
+                </button>
               </div>
-              <div className="book-card-info">
+              <div className="catalog-card-body">
+                <span className="outcome-badge">{book.outcomeBadge}</span>
                 <h3>{book.title}</h3>
-                <p>{book.subtitle}</p>
-                <div className="book-card-meta">
-                  <span className="meta-chip">{book.meta.themeLabel}</span>
-                  <span className="meta-chip">{`${book.pages.length} Pages`}</span>
-                  <span className="meta-chip">{book.artStyle}</span>
+                <p>{book.description}</p>
+                <div className="catalog-price-row">
+                  <div>
+                    <strong className="catalog-club-price">
+                      {`$${book.clubPrice.toFixed(2)}`}
+                    </strong>
+                    <span className="catalog-price-meta">
+                      {" "}
+                      with BookMagic+ &bull;{" "}
+                      <span className="price-strike">
+                        {`$${book.oneTimePrice.toFixed(2)}`}
+                      </span>
+                    </span>
+                  </div>
+                  <span className="catalog-age-tag">{book.ageRange}</span>
                 </div>
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onOpenBook(book)}
+                  className="btn btn-primary btn-sm catalog-personalize-btn"
+                  onClick={() => onSelectCatalogBook(book)}
                 >
-                  <BookOpen size={15} /> Read Interactive Spread
+                  Personalize <ArrowRight size={14} />
                 </button>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       </section>
+
+      {/* 4. 3-Step How It Works */}
+      <section className="section-block" aria-labelledby="how-it-works-heading">
+        <div className="section-heading">
+          <div>
+            <p className="section-kicker">Simple 2-Minute Flow</p>
+            <h2 id="how-it-works-heading" className="section-title">
+              From one phone photo to their favorite hardcover
+            </h2>
+          </div>
+        </div>
+
+        <div className="how-steps-grid">
+          <div className="how-step-card">
+            <span className="how-step-num">1</span>
+            <h3>Upload 1 Photo &amp; Name</h3>
+            <p>
+              Pick any book, drop one clear photo of your child (plus Grandma,
+              Mom, Dad, or a pet if you like), and type their name.
+            </p>
+          </div>
+          <div className="how-step-card">
+            <span className="how-step-num">2</span>
+            <h3>Preview Every Page Free</h3>
+            <p>
+              Gemini 4 Neon writes your personalized read-aloud edition and
+              illustrates your child&apos;s face across every spread — edit any
+              line before printing.
+            </p>
+          </div>
+          <div className="how-step-card">
+            <span className="how-step-num">3</span>
+            <h3>Hardcover Printed &amp; Shipped</h3>
+            <p>
+              Order a thick 80# coated hardcover printed to order via Lulu
+              Direct in 3–5 business days, or download your free home copy.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. BookMagic+ Monthly Club Banner */}
+      <section
+        id="bookmagic-plus"
+        className="club-banner-section"
+        aria-labelledby="club-heading"
+      >
+        <div className="club-banner-copy">
+          <p className="section-kicker" style={{ color: "#f6d79c" }}>
+            BookMagic+ Monthly Storybook Club
+          </p>
+          <h2 id="club-heading">
+            A New Hardcover Every Month, Starring Your Child.
+          </h2>
+          <p>
+            Save 44% on every personalized hardcover —{" "}
+            <strong>{`$${CLUB_PRICE.toFixed(2)}/book`}</strong> instead of{" "}
+            {`$${ONE_TIME_PRICE.toFixed(2)}`}. Create your child&apos;s
+            character once, pick next month&apos;s growing-up theme in 1 tap,
+            and read every edition digitally anytime. Pause or cancel anytime.
+          </p>
+          <ul className="club-perks">
+            <li>
+              <Check size={15} /> Save $20 on every keepsake hardcover
+            </li>
+            <li>
+              <Check size={15} /> 1-tap character reuse across all books
+            </li>
+            <li>
+              <Check size={15} /> Free interactive read-aloud digital library
+            </li>
+            <li>
+              <Check size={15} /> No contract — pause or cancel anytime
+            </li>
+          </ul>
+          <div className="hero-cta-row">
+            <button
+              id="club-start-story-btn"
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onSelectCatalogBook(CATALOG_BOOKS[0])}
+            >
+              Start Your First Story Free <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+        <div className="club-banner-visual">
+          <img
+            src="/images/catalog-night-brave.jpg"
+            alt="Child starring in No Such Thing as Night Shadows"
+          />
+          <img
+            src="/images/catalog-dino-birthday.jpg"
+            alt="Child starring in The Dino-Mite Birthday Quest"
+          />
+        </div>
+      </section>
+
+      {/* 6. Verified Parent Reviews */}
+      <section className="section-block" aria-labelledby="reviews-heading">
+        <div className="section-heading">
+          <div>
+            <p className="section-kicker">Verified Family Stories</p>
+            <h2 id="reviews-heading" className="section-title">
+              The reviews are in — and bedtime just got easier
+            </h2>
+          </div>
+        </div>
+
+        <div className="reviews-grid">
+          {PARENT_REVIEWS.map((review) => (
+            <article key={review.id} className="review-card">
+              <div className="hero-stars" aria-label="5 out of 5 stars">
+                <Star size={14} fill="currentColor" />
+                <Star size={14} fill="currentColor" />
+                <Star size={14} fill="currentColor" />
+                <Star size={14} fill="currentColor" />
+                <Star size={14} fill="currentColor" />
+              </div>
+              <p className="review-quote">&ldquo;{review.quote}&rdquo;</p>
+              <div className="review-footer">
+                <strong>{review.author}</strong>
+                <span>
+                  {review.location} &bull; {review.bookTitle}
+                </span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. Special Keepsake Studios (Story of Us + Little Dreamers) */}
+      <section className="section-block" aria-labelledby="extras-heading">
+        <div className="section-heading">
+          <div>
+            <p className="section-kicker">More Family Keepsakes</p>
+            <h2 id="extras-heading" className="section-title">
+              Origin stories &amp; studio portraits
+            </h2>
+          </div>
+        </div>
+
+        <div className="sample-grid">
+          <article className="book-shelf-card">
+            <div className="book-thumb">
+              <img
+                src="/images/scene-family.jpg"
+                alt="The Story of Us family origin keepsake book"
+              />
+            </div>
+            <div className="book-card-info">
+              <span className="outcome-badge">Family Origin Book</span>
+              <h3>The Story of Us</h3>
+              <p>
+                Tell your kids how parents met, your favorite traditions,
+                milestones, pets, and the day they arrived.
+              </p>
+              <button
+                id="card-open-family"
+                type="button"
+                className="btn btn-sage btn-sm"
+                onClick={() => onNavigate("family")}
+              >
+                <Heart size={15} /> Create Family Story
+              </button>
+            </div>
+          </article>
+
+          <article className="book-shelf-card">
+            <div className="book-thumb">
+              <img
+                src="/images/scene-dreamer.jpg"
+                alt="Little Dreamers Studio newborn and child portrait"
+              />
+            </div>
+            <div className="book-card-info">
+              <span className="outcome-badge">Newborn &amp; Child Portraits</span>
+              <h3>Little Dreamers Studio</h3>
+              <p>
+                Transform any baby or child photo into a magical fine-art
+                portrait — or send it straight onto a book cover.
+              </p>
+              <button
+                id="card-open-dreamers"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onNavigate("dreamers")}
+              >
+                <Camera size={15} /> Open Portrait Studio
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* 8. Parent FAQ & Photo Safety Promise */}
+      <section className="section-block" aria-labelledby="faq-heading">
+        <div className="section-heading">
+          <div>
+            <p className="section-kicker">Questions Parents Ask</p>
+            <h2 id="faq-heading" className="section-title">
+              Quick answers before you preview
+            </h2>
+          </div>
+          <div className="privacy-pill">
+            <ShieldCheck size={16} />
+            <span>Photos never train AI models</span>
+          </div>
+        </div>
+
+        <div className="faq-list">
+          {PARENT_FAQS.map((item, idx) => {
+            const isOpen = openFaqIndex === idx;
+            return (
+              <div key={item.q} className={`faq-item ${isOpen ? "open" : ""}`}>
+                <button
+                  type="button"
+                  className="faq-trigger"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown size={17} className="faq-chevron" />
+                </button>
+                {isOpen && <p className="faq-answer">{item.a}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Sneak Peek Modal */}
+      {sneakPeekBook && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sneak-peek-title"
+          onClick={() => setSneakPeekBook(null)}
+        >
+          <div
+            className="modal-card sneak-peek-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div>
+                <span className="outcome-badge">{sneakPeekBook.outcomeBadge}</span>
+                <h2 id="sneak-peek-title" style={{ marginTop: 4 }}>
+                  {sneakPeekBook.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setSneakPeekBook(null)}
+                aria-label="Close sneak peek"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="sneak-peek-grid">
+              <img
+                src={sneakPeekBook.coverImage}
+                alt={`Sample artwork for ${sneakPeekBook.title}`}
+                className="sneak-peek-art"
+              />
+              <div className="sneak-peek-copy">
+                <span className="studio-tag">
+                  Sample Spread &bull; {sneakPeekBook.ageRange} &bull;{" "}
+                  {sneakPeekBook.coStarLabel}
+                </span>
+                <p className="sneak-peek-excerpt">
+                  &ldquo;{sneakPeekBook.sampleSpreadText}&rdquo;
+                </p>
+                <div className="interactive-cue-box">
+                  <span>{sneakPeekBook.sampleSpreadCue}</span>
+                </div>
+                <p
+                  style={{
+                    fontSize: "0.82rem",
+                    color: "var(--ink-subtle)",
+                    margin: "12px 0 16px",
+                  }}
+                >
+                  Shown with a sample character. In your edition, your
+                  child&apos;s real photo and name star on every page.
+                </p>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      const chosen = sneakPeekBook;
+                      setSneakPeekBook(null);
+                      onSelectCatalogBook(chosen);
+                    }}
+                  >
+                    Personalize This Book <ArrowRight size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setSneakPeekBook(null);
+                      onOpenBook(
+                        sneakPeekBook.kind === "family"
+                          ? SAMPLE_BOOKS[1]
+                          : SAMPLE_BOOKS[0]
+                      );
+                    }}
+                  >
+                    <BookOpen size={14} /> Full Sample Reader
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

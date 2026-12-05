@@ -499,11 +499,19 @@ export function buildPreviewAdventureBook(data: AdventureFormData): Storybook {
     imageUrl: page.imageUrl || PREVIEW_ART_POOL[index % PREVIEW_ART_POOL.length],
   }));
 
+  const catalogTitle = data.catalogTitle?.trim();
+  const bookTitle = catalogTitle
+    ? `${catalogTitle}`
+    : `${name}'s ${data.theme} Wonder`;
+  const bookSubtitle = catalogTitle
+    ? `Starring ${name}${data.outcomeBadge ? ` • ${data.outcomeBadge}` : ""}`
+    : `A ${data.occasion} Storybook Starring ${name}`;
+
   return {
     id: `book-${Date.now()}`,
     kind: "adventure",
-    title: `${name}'s ${data.theme} Wonder`,
-    subtitle: `A ${data.occasion} Storybook Starring ${name}`,
+    title: bookTitle,
+    subtitle: bookSubtitle,
     dedication:
       data.dedication.trim() ||
       `For ${name}, with endless love on this special day.`,
@@ -513,13 +521,13 @@ export function buildPreviewAdventureBook(data: AdventureFormData): Storybook {
       meaning: "glowing softly with warm, friendly light",
     },
     coverImageUrl: data.photo?.dataUrl || coverForAdventureTheme(data.theme),
-    coverPrompt: `Book cover starring ${name} in a ${data.theme} adventure`,
+    coverPrompt: `Book cover starring ${name} in ${catalogTitle || `a ${data.theme} adventure`}`,
     artStyle: data.artStyle,
     createdAt: new Date().toISOString(),
     mode: "preview",
     meta: {
       heroName: name,
-      themeLabel: data.theme,
+      themeLabel: catalogTitle || data.theme,
       occasionOrTone: data.occasion,
     },
     referencePhoto: data.photo,

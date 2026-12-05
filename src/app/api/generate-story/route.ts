@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 import { ART_STYLES } from "@/lib/constants";
 import { STORY_MODELS } from "@/lib/models";
@@ -101,11 +101,19 @@ function resolveApiKey(req: NextRequest): string | null {
   return headerKey || envKey || null;
 }
 
-function isModelNotFoundError(error: unknown): boolean {
+function shouldTryNextStoryModel(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
   return (
     msg.includes("404") ||
     msg.includes("NOT_FOUND") ||
+    msg.includes("403") ||
+    msg.includes("PERMISSION_DENIED") ||
+    msg.includes("429") ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("Quota exceeded") ||
+    msg.includes("FreeTier") ||
+    msg.includes("Free Tier") ||
+    msg.includes("not available") ||
     msg.includes("no longer available") ||
     msg.includes("not found")
   );
@@ -147,6 +155,10 @@ export async function POST(req: NextRequest) {
           ? d.qualities.join(" and ")
           : "Curiosity and Kindness";
       const hometown = d.hometown?.trim() || "";
+      const catalogContext =
+        d.catalogTitle || d.catalogPremise
+          ? `\nCHOSEN BOOK BLUEPRINT (HONOR THIS EXACT CONCEPT):\n- Book Series / Title Inspiration: ${d.catalogTitle || d.theme}\n- Outcome / Growing-Up Focus: ${d.outcomeBadge || d.goal}\n- Core Story Premise: ${d.catalogPremise || "A magical personalized adventure"}\n`
+          : "";
 
       const ageCraft =
         d.childAge <= 2
@@ -182,7 +194,7 @@ export async function POST(req: NextRequest) {
 
       prompt = `
 Craft a Wonderbly-caliber ${d.pageCount}-page personalized children's picture book.
-
+${catalogContext}
 BOOK PERSONALIZATION:
 - Main Star: ${d.childName} (Age ${d.childAge})
 - Co-Stars Alongside ${d.childName}: ${coStars || "None"}
@@ -269,6 +281,7 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
     let lastError: unknown = null;
     for (const model of STORY_MODELS) {
       try {
+        const isGemini4 = model.startsWith("gemini-4");
         const response = await ai.models.generateContent({
           model,
           contents: prompt,
@@ -276,7 +289,15 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
             systemInstruction,
             responseMimeType: "application/json",
             responseSchema: STORY_SCHEMA,
-            temperature: 0.82,
+            ...(isGemini4
+              ? {
+                  thinkingConfig: {
+                    thinkingLevel: ThinkingLevel.MEDIUM,
+                  },
+                }
+              : {
+                  temperature: 0.82,
+                }),
           },
         });
 
@@ -289,7 +310,7 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
         return NextResponse.json({ ...parsed, model });
       } catch (err) {
         lastError = err;
-        if (isModelNotFoundError(err)) {
+        if (shouldTryNextStoryModel(err)) {
           console.warn(
             `[BookMagic] Story model ${model} unavailable, trying next fallback...`
           );

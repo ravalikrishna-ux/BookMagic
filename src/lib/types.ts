@@ -74,6 +74,54 @@ export interface AdventureFormData {
   photo: PhotoPayload | null;
   extraCharacters: CharacterFace[];
   includePhotoSpots: boolean;
+  catalogBookId?: string;
+  catalogTitle?: string;
+  catalogPremise?: string;
+  outcomeBadge?: string;
+}
+
+export interface SavedHeroProfile {
+  id: string;
+  name: string;
+  age: number;
+  photo: PhotoPayload | null;
+  updatedAt: string;
+}
+
+export type CatalogCategory =
+  | "All"
+  | "Best Sellers"
+  | "Bedtime & Routines"
+  | "Emotions & Character"
+  | "Facing Fears"
+  | "Better Together"
+  | "Birthdays & Holidays";
+
+export interface CatalogBook {
+  id: string;
+  title: string;
+  outcomeBadge: string;
+  description: string;
+  coverImage: string;
+  ageRange: string;
+  category: Exclude<CatalogCategory, "All" | "Best Sellers">;
+  isBestSeller?: boolean;
+  kind: BookKind;
+  coStarLabel: string;
+  defaultCoStarRole?: string;
+  oneTimePrice: number;
+  clubPrice: number;
+  sampleSpreadText: string;
+  sampleSpreadCue: string;
+  preset: {
+    theme: AdventureTheme;
+    goal: LearningGoal;
+    occasion: Occasion;
+    artStyle: ArtStyle;
+    narrativeStyle: NarrativeStyle;
+    qualities: ChildQuality[];
+    premise: string;
+  };
 }
 
 export interface FamilyMember {

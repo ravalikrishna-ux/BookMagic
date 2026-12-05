@@ -295,10 +295,10 @@ export const DREAMER_THEMES: DreamerTheme[] = [
 export const DEFAULT_ADVENTURE_DATA: AdventureFormData = {
   childName: "",
   childAge: 3,
-  theme: "Travel",
+  theme: "Bedtime",
   goal: "Fun",
-  occasion: "Birthday",
-  artStyle: "Warm Watercolor",
+  occasion: "Just Because",
+  artStyle: "3D Animated Storybook",
   narrativeStyle: "rhyme",
   qualities: ["Curiosity", "Kindness"],
   hometown: "",

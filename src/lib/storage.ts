@@ -1,16 +1,18 @@
 import {
   AdventureFormData,
   FamilyFormData,
+  SavedHeroProfile,
   SavedPortrait,
   Storybook,
   StudioView,
 } from "./types";
 
 const DB_NAME = "bookmagic_library_v1";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const BOOKS_STORE = "books";
 const PORTRAITS_STORE = "portraits";
 const DRAFTS_STORE = "drafts";
+const HEROES_STORE = "heroes";
 const DRAFT_KEY = "active_wizard_draft";
 
 export interface WizardDraftState {
@@ -40,6 +42,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(DRAFTS_STORE)) {
         db.createObjectStore(DRAFTS_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(HEROES_STORE)) {
+        db.createObjectStore(HEROES_STORE, { keyPath: "id" });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -139,6 +144,55 @@ export async function deletePortraitFromLibrary(id: string): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(PORTRAITS_STORE, "readwrite");
       tx.objectStore(PORTRAITS_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function loadSavedHeroes(): Promise<SavedHeroProfile[]> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(HEROES_STORE, "readonly");
+      const req = tx.objectStore(HEROES_STORE).getAll();
+      req.onsuccess = () => {
+        const items = (req.result as SavedHeroProfile[]) || [];
+        items.sort(
+          (a, b) =>
+            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+        resolve(items);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveHeroProfile(profile: SavedHeroProfile): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(HEROES_STORE, "readwrite");
+      tx.objectStore(HEROES_STORE).put(profile);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function deleteHeroProfile(id: string): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(HEROES_STORE, "readwrite");
+      tx.objectStore(HEROES_STORE).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

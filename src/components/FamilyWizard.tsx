@@ -9,6 +9,7 @@ import {
   Check,
   Heart,
   KeyRound,
+  Lock,
   Plus,
   RotateCcw,
   Trash2,
@@ -36,10 +37,8 @@ interface FamilyWizardProps {
 }
 
 const STEPS = [
-  { id: 1, label: "Your Family" },
-  { id: 2, label: "The Beginning" },
-  { id: 3, label: "Memories" },
-  { id: 4, label: "Tone & Binding" },
+  { id: 1, label: "1. Your Family & Photo" },
+  { id: 2, label: "2. Memories & Art Style" },
 ];
 
 export const FamilyWizard: React.FC<FamilyWizardProps> = ({
@@ -55,6 +54,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
 }) => {
   const [localError, setLocalError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const activeStep = step > 2 ? 2 : step < 1 ? 1 : step;
 
   const updateParent = (index: number, name: string) => {
     const trimmed = name.slice(0, MAX_NAME_LENGTH);
@@ -111,12 +111,12 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
   };
 
   const handleNext = () => {
-    if (step === 1 && !data.parents.some((p) => p.name.trim())) {
+    if (!data.parents.some((p) => p.name.trim())) {
       setLocalError("Please enter at least one parent's name.");
       return;
     }
     setLocalError(null);
-    onStepChange(Math.min(step + 1, 4));
+    onStepChange(2);
   };
 
   const hasDraftInput =
@@ -131,8 +131,8 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
       <div className="wizard-header">
         <h1>The Story of Us</h1>
         <p>
-          Create a heartwarming picture book that tells your children how your
-          family was built with love.
+          Two quick steps to turn your family&apos;s origin story into an
+          heirloom hardcover picture book.
         </p>
       </div>
 
@@ -141,18 +141,18 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
           <button
             key={s.id}
             type="button"
-            className={`step-node ${step === s.id ? "active" : ""} ${
-              step > s.id ? "done" : ""
+            className={`step-node ${activeStep === s.id ? "active" : ""} ${
+              activeStep > s.id ? "done" : ""
             }`}
             onClick={() => {
-              if (s.id < step) {
+              if (s.id < activeStep) {
                 setLocalError(null);
                 onStepChange(s.id);
               }
             }}
           >
             <span className="step-num">
-              {step > s.id ? <Check size={13} /> : s.id}
+              {activeStep > s.id ? <Check size={13} /> : s.id}
             </span>
             {s.label}
           </button>
@@ -167,7 +167,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
           </div>
         )}
 
-        {step === 1 && (
+        {activeStep === 1 && (
           <div>
             <div
               style={{
@@ -179,10 +179,10 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               }}
             >
               <div>
-                <h2 className="wizard-step-title">Meet the family</h2>
+                <h2 className="wizard-step-title">Who&apos;s in your family?</h2>
                 <p className="wizard-step-subtitle">
-                  Add parents, children, any beloved pets, and an optional
-                  family photo for cover inspiration.
+                  Add parents, children, pets, and an optional family photo so
+                  BookMagic illustrates your family right on the cover.
                 </p>
               </div>
               {hasDraftInput && (
@@ -196,7 +196,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               )}
             </div>
 
-            <div className="form-grid" style={{ marginBottom: 22 }}>
+            <div className="form-grid" style={{ marginBottom: 20 }}>
               {data.parents.map((parent, idx) => (
                 <div key={parent.id} className="form-field">
                   <div className="label-row">
@@ -223,7 +223,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               ))}
             </div>
 
-            <div className="form-field" style={{ marginBottom: 22 }}>
+            <div className="form-field" style={{ marginBottom: 20 }}>
               <div
                 style={{
                   display: "flex",
@@ -269,7 +269,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               </div>
             </div>
 
-            <div className="form-field" style={{ marginBottom: 22 }}>
+            <div className="form-field" style={{ marginBottom: 20 }}>
               <label htmlFor="fam-pets" className="form-label">
                 Family Pets (Optional)
               </label>
@@ -319,13 +319,13 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
                 <div style={{ flex: 1 }}>
                   <strong style={{ display: "block", marginBottom: 4 }}>
                     {data.photo
-                      ? "Family photo uploaded — click to change"
+                      ? "Family photo ready — tap to swap"
                       : "Add a favorite family photo"}
                   </strong>
                   <span
                     style={{ fontSize: "0.85rem", color: "var(--ink-muted)" }}
                   >
-                    Used as illustration inspiration for your storybook cover.
+                    Used strictly to illustrate your family storybook.
                   </span>
                 </div>
                 {data.photo && (
@@ -341,21 +341,28 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
                   </button>
                 )}
               </div>
+              <span className="photo-privacy-note">
+                <Lock size={12} /> Photo Privacy Promise: Never sold or used to
+                train AI models.
+              </span>
             </div>
           </div>
         )}
 
-        {step === 2 && (
+        {activeStep === 2 && (
           <div>
-            <h2 className="wizard-step-title">How it all began</h2>
+            <h2 className="wizard-step-title">
+              Your favorite memories &amp; style
+            </h2>
             <p className="wizard-step-subtitle">
-              Share the little spark that started your story — kids love hearing
-              how their parents met.
+              Fill in as much or as little as you like — Gemini 4 Neon weaves it
+              into a cozy 6-spread keepsake.
             </p>
-            <div className="form-grid">
+
+            <div className="form-grid" style={{ marginBottom: 22 }}>
               <div className="form-field">
                 <label htmlFor="fam-location" className="form-label">
-                  Where did you meet?
+                  Where did you meet? (Optional)
                 </label>
                 <input
                   id="fam-location"
@@ -371,7 +378,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               </div>
               <div className="form-field">
                 <label htmlFor="fam-date" className="form-label">
-                  When was it?
+                  When was it? (Optional)
                 </label>
                 <input
                   id="fam-date"
@@ -385,35 +392,26 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               </div>
               <div className="form-field full">
                 <label htmlFor="fam-impression" className="form-label">
-                  First impression or favorite memory from the beginning
+                  Favorite beginning memory (Optional)
                 </label>
-                <textarea
+                <input
                   id="fam-impression"
+                  type="text"
                   maxLength={240}
-                  className="textarea"
+                  className="input"
                   value={data.firstImpression}
                   onChange={(e) =>
                     onChange({ firstImpression: e.target.value })
                   }
-                  placeholder="e.g., We laughed so hard over spilled tea that we lost track of time until the shop closed."
+                  placeholder="e.g., We laughed so hard over spilled tea that we lost track of time"
                 />
               </div>
             </div>
-          </div>
-        )}
 
-        {step === 3 && (
-          <div>
-            <h2 className="wizard-step-title">
-              Shared hobbies &amp; big milestones
-            </h2>
-            <p className="wizard-step-subtitle">
-              Tap any moments and traditions that fit your family (leave
-              unselected if you prefer).
-            </p>
-
-            <div className="form-field" style={{ marginBottom: 24 }}>
-              <span className="form-label">Things We Love Doing Together</span>
+            <div className="form-field" style={{ marginBottom: 20 }}>
+              <span className="form-label">
+                Things We Love Doing Together (Optional)
+              </span>
               <div className="chip-group">
                 {HOBBY_OPTIONS.map((hobby) => (
                   <button
@@ -432,8 +430,8 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               </div>
             </div>
 
-            <div className="form-field" style={{ marginBottom: 24 }}>
-              <span className="form-label">Big Milestones Along the Way</span>
+            <div className="form-field" style={{ marginBottom: 20 }}>
+              <span className="form-label">Big Milestones (Optional)</span>
               <div className="chip-group">
                 {MILESTONE_OPTIONS.map((milestone) => (
                   <button
@@ -452,33 +450,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               </div>
             </div>
 
-            <div className="form-field">
-              <label htmlFor="fam-values" className="form-label">
-                Our Family Values
-              </label>
-              <input
-                id="fam-values"
-                type="text"
-                maxLength={140}
-                className="input"
-                value={data.familyValues}
-                onChange={(e) => onChange({ familyValues: e.target.value })}
-                placeholder="e.g., Kindness, curiosity, and always cheering each other on"
-              />
-            </div>
-          </div>
-        )}
-
-        {step === 4 && (
-          <div>
-            <h2 className="wizard-step-title">
-              Choose tone, art &amp; dedication
-            </h2>
-            <p className="wizard-step-subtitle">
-              Decide how your story should sound when read aloud at bedtime.
-            </p>
-
-            <div className="form-field" style={{ marginBottom: 22 }}>
+            <div className="form-field" style={{ marginBottom: 20 }}>
               <span className="form-label">Storytelling Tone</span>
               <div className="option-grid-2">
                 {STORY_TONES.map((tone) => (
@@ -497,7 +469,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               </div>
             </div>
 
-            <div className="form-field" style={{ marginBottom: 22 }}>
+            <div className="form-field" style={{ marginBottom: 20 }}>
               <span className="form-label">Illustration Style</span>
               <div className="option-grid-3">
                 {ART_STYLES.map((style) => (
@@ -516,26 +488,42 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               </div>
             </div>
 
-            <div className="form-field">
-              <label htmlFor="fam-dedication" className="form-label">
-                Dedication Page Note
-              </label>
-              <textarea
-                id="fam-dedication"
-                maxLength={240}
-                className="textarea"
-                rows={3}
-                value={data.dedication}
-                onChange={(e) => onChange({ dedication: e.target.value })}
-              />
+            <div className="form-grid">
+              <div className="form-field">
+                <label htmlFor="fam-values" className="form-label">
+                  Our Family Values (Optional)
+                </label>
+                <input
+                  id="fam-values"
+                  type="text"
+                  maxLength={140}
+                  className="input"
+                  value={data.familyValues}
+                  onChange={(e) => onChange({ familyValues: e.target.value })}
+                  placeholder="e.g., Kindness, curiosity, and cheering each other on"
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="fam-dedication" className="form-label">
+                  Dedication Note (Optional)
+                </label>
+                <input
+                  id="fam-dedication"
+                  type="text"
+                  maxLength={240}
+                  className="input"
+                  value={data.dedication}
+                  onChange={(e) => onChange({ dedication: e.target.value })}
+                />
+              </div>
             </div>
 
             {!aiConnected && (
               <div className="mode-callout">
                 <div>
                   <strong>Connect Gemini AI for bespoke family art:</strong>{" "}
-                  Without a Gemini API key, BookMagic creates a Template Preview
-                  using sample placeholder illustrations.
+                  Without a Gemini API key, BookMagic creates a free Template
+                  Preview using sample placeholder illustrations.
                 </div>
                 <button
                   type="button"
@@ -553,20 +541,20 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={() => onStepChange(Math.max(step - 1, 1))}
-            disabled={step === 1}
+            onClick={() => onStepChange(1)}
+            disabled={activeStep === 1}
           >
             <ArrowLeft size={16} /> Back
           </button>
 
-          {step < 4 ? (
+          {activeStep === 1 ? (
             <button
               id="fam-next-btn"
               type="button"
               className="btn btn-sage"
               onClick={handleNext}
             >
-              Continue <ArrowRight size={16} />
+              Add Memories &amp; Style <ArrowRight size={16} />
             </button>
           ) : (
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -577,7 +565,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
                   className="btn btn-secondary"
                   onClick={() => onGenerate(false)}
                 >
-                  Template Preview
+                  Quick Template Preview
                 </button>
               )}
               <button
@@ -588,8 +576,8 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               >
                 <Heart size={16} />
                 {aiConnected
-                  ? "Write & Illustrate Our Story"
-                  : "Create Template Preview"}
+                  ? "Preview Our Family Book — Free"
+                  : "Create Free Template Preview"}
               </button>
             </div>
           )}

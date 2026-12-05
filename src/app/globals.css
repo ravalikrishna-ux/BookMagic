@@ -2055,5 +2055,884 @@ a {
   }
 }
 
+/* ---------- Magic Story-Parity Storefront & Simplified Personalizer ---------- */
+
+.header-stack {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.header-stack .site-header {
+  position: static;
+}
+
+.reader-shell,
+.wizard-wrapper,
+.dreamers-layout,
+.section-block,
+.club-banner-section {
+  scroll-margin-top: 124px;
+}
+
+.announcement-bar {
+  background: var(--ink);
+  color: #fffdf9;
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 8px 0;
+}
+
+.announcement-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  text-align: center;
+}
+
+.announcement-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 253, 249, 0.14);
+  color: #f6d79c;
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transition: background 0.16s ease;
+}
+
+.announcement-link:hover {
+  background: rgba(255, 253, 249, 0.24);
+}
+
+.club-save-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.settings-icon-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.settings-icon-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.settings-icon-btn .status-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--bg-card);
+}
+
+/* Hero Upgrades */
+
+.hero-rating-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-bottom: 14px;
+}
+
+.hero-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #d69324;
+}
+
+.hero-price-anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.hero-price-anchor strong {
+  color: var(--accent);
+  font-size: 1.02rem;
+}
+
+.price-sep {
+  opacity: 0.45;
+}
+
+.price-strike {
+  text-decoration: line-through;
+  color: var(--ink-subtle);
+}
+
+.btn-lg {
+  padding: 14px 26px;
+  font-size: 1rem;
+}
+
+.hero-cta-note {
+  font-size: 0.82rem;
+  color: var(--ink-subtle);
+  margin: 12px 0 0;
+}
+
+.hero-frame {
+  position: relative;
+}
+
+.hero-transform-chip {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  background: rgba(31, 36, 43, 0.82);
+  color: #fffdf9;
+  font-size: 0.78rem;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+}
+
+/* 4-Pillar Trust Strip */
+
+.trust-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 16px;
+}
+
+.trust-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+}
+
+.trust-item strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.trust-item span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--ink-subtle);
+}
+
+/* Categorized Story Catalog */
+
+.catalog-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.catalog-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong);
+}
+
+.catalog-cover-wrap {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  background: var(--bg-linen);
+  overflow: hidden;
+}
+
+.catalog-cover-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.catalog-card:hover .catalog-cover-wrap img {
+  transform: scale(1.03);
+}
+
+.catalog-costar-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(31, 36, 43, 0.78);
+  color: #fffdf9;
+  font-size: 0.7rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+
+.catalog-peek-btn {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 253, 249, 0.9);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  transition: background 0.16s ease;
+}
+
+.catalog-peek-btn:hover {
+  background: #ffffff;
+}
+
+.catalog-card-body {
+  padding: 16px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.outcome-badge {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sage);
+  background: var(--sage-soft);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  margin-bottom: 8px;
+}
+
+.catalog-card-body h3 {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.25;
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+
+.catalog-card-body p {
+  font-size: 0.83rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  margin: 0 0 14px;
+  flex: 1;
+}
+
+.catalog-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.catalog-club-price {
+  font-size: 1rem;
+  color: var(--accent);
+}
+
+.catalog-price-meta {
+  font-size: 0.74rem;
+  color: var(--ink-subtle);
+}
+
+.catalog-age-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-subtle);
+  white-space: nowrap;
+}
+
+.catalog-personalize-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* 3-Step How It Works */
+
+.how-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.how-step-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+.how-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.how-step-card h3 {
+  font-family: var(--font-display);
+  font-size: 1.22rem;
+  margin: 0 0 8px;
+}
+
+.how-step-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+/* BookMagic+ Club Banner */
+
+.club-banner-section {
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr;
+  gap: 32px;
+  align-items: center;
+  padding: 40px 42px;
+  margin: 24px 0 12px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #272d36 0%, #372d28 100%);
+  color: #fffdf9;
+  box-shadow: var(--shadow-book);
+}
+
+.club-banner-copy h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3vw, 2.35rem);
+  line-height: 1.15;
+  margin: 0 0 12px;
+  color: #fffdf9;
+}
+
+.club-banner-copy p {
+  color: rgba(255, 253, 249, 0.84);
+  font-size: 0.96rem;
+  line-height: 1.6;
+  margin: 0 0 18px;
+}
+
+.club-perks {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 16px;
+}
+
+.club-perks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #f6ede0;
+}
+
+.club-perks svg {
+  color: #f6d79c;
+  flex-shrink: 0;
+}
+
+.club-banner-visual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.club-banner-visual img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 253, 249, 0.16);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* Parent Reviews */
+
+.reviews-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.review-quote {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--ink);
+  flex: 1;
+}
+
+.review-footer strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.review-footer span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--ink-subtle);
+}
+
+/* Parent FAQ Accordion */
+
+.privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--sage-soft);
+  color: var(--sage);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.faq-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.faq-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.faq-chevron {
+  color: var(--ink-subtle);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.faq-item.open .faq-chevron {
+  transform: rotate(180deg);
+}
+
+.faq-answer {
+  margin: 0;
+  padding: 0 20px 18px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+/* Sneak Peek Modal */
+
+.sneak-peek-modal {
+  max-width: 680px;
+}
+
+.sneak-peek-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.sneak-peek-art {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+
+.sneak-peek-excerpt {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  line-height: 1.6;
+  color: var(--ink);
+  margin: 10px 0 0;
+}
+
+/* 1-Screen Personalizer Upgrades */
+
+.selected-book-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 16px;
+}
+
+.selected-book-thumb {
+  width: 58px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 10px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+}
+
+.selected-book-banner h3 {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  margin: 0 0 3px;
+}
+
+.selected-book-banner p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.saved-heroes-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--sage-soft);
+  border: 1px solid rgba(63, 108, 81, 0.22);
+}
+
+.saved-heroes-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--sage);
+}
+
+.saved-hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(63, 108, 81, 0.3);
+  background: var(--bg-card);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.saved-hero-chip:hover {
+  border-color: var(--sage);
+}
+
+.saved-hero-chip img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.photo-privacy-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--sage);
+  font-weight: 600;
+}
+
+.customize-drawer {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-paper);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.customize-drawer-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  color: var(--ink);
+}
+
+.customize-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+}
+
+.customize-trigger-left strong {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.customize-trigger-left span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-subtle);
+}
+
+.customize-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.customize-drawer-body {
+  padding: 18px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+/* Plan Compare Cards in Hardcover Order Modal */
+
+.plan-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.plan-card {
+  text-align: left;
+  padding: 15px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-paper);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.plan-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 4px 14px rgba(200, 85, 61, 0.14);
+}
+
+.plan-save-badge {
+  align-self: flex-start;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fffdf9;
+}
+
+.plan-save-badge.muted {
+  background: var(--bg-linen);
+  color: var(--ink-muted);
+}
+
+.plan-price-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.plan-price-line strong {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  color: var(--ink);
+}
+
+.plan-price-line span {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.plan-title {
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.plan-card p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.edition-quick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+}
+
+.edition-quick-bar strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.edition-quick-bar span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--ink-subtle);
+}
+
+/* Responsive Storefront Breakpoints */
+
+@media (max-width: 1080px) {
+  .catalog-grid,
+  .reviews-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .trust-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .club-banner-section {
+    grid-template-columns: 1fr;
+    padding: 30px 26px;
+  }
+}
+
+@media (max-width: 720px) {
+  .header-stack {
+    position: static;
+  }
+
+  .catalog-grid,
+  .reviews-grid,
+  .how-steps-grid,
+  .trust-strip,
+  .plan-compare-grid,
+  .sneak-peek-grid,
+  .club-perks {
+    grid-template-columns: 1fr;
+  }
+
+  .selected-book-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 
 

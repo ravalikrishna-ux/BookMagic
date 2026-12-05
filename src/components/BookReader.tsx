@@ -361,17 +361,17 @@ export const BookReader: React.FC<BookReaderProps> = ({
           >
             <button
               type="button"
-              className="btn btn-sage btn-sm"
+              className="btn btn-primary btn-sm"
               onClick={() => setLuluOpen(true)}
             >
-              <Package size={15} /> Print with Lulu
+              <Package size={15} /> Order Hardcover Keepsake
             </button>
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn btn-secondary btn-sm"
               onClick={() => window.print()}
             >
-              <Printer size={15} /> Print / Save PDF
+              <Printer size={15} /> Home Print / PDF
             </button>
             <button
               type="button"
@@ -571,18 +571,18 @@ export const BookReader: React.FC<BookReaderProps> = ({
             <button
               id="reader-lulu-print"
               type="button"
-              className="btn btn-sage btn-sm"
+              className="btn btn-primary btn-sm"
               onClick={() => setLuluOpen(true)}
             >
-              <Package size={15} /> Print with Lulu
+              <Package size={15} /> Order Hardcover
             </button>
             <button
               id="reader-print-pdf"
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn btn-secondary btn-sm"
               onClick={() => window.print()}
             >
-              <Printer size={15} /> Print / Save PDF
+              <Printer size={15} /> Home Print
             </button>
           </div>
         </div>

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { CheckCircle2, KeyRound, ShieldCheck, X } from "lucide-react";
 import {
   FALLBACK_IMAGE_MODELS_LABEL,
+  FALLBACK_STORY_MODELS_LABEL,
   PRIMARY_IMAGE_MODEL,
   PRIMARY_STORY_MODEL,
 } from "@/lib/models";
@@ -56,10 +57,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", marginTop: 0 }}>
-          BookMagic uses <strong>{PRIMARY_STORY_MODEL}</strong> for story
-          writing and <strong>{PRIMARY_IMAGE_MODEL}</strong> (automatic fallback:{" "}
-          <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for personalized character
-          illustrations and portraits.
+          BookMagic uses <strong>Gemini 4 Neon</strong> (<code>{PRIMARY_STORY_MODEL}</code>,
+          fallback: <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for story writing
+          and <strong>{PRIMARY_IMAGE_MODEL}</strong> (fallback:{" "}
+          <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for face-personalized
+          illustrations.
         </p>
 
         {hasServerKey ? (
