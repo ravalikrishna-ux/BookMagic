@@ -35,8 +35,27 @@ function shouldTryNextModel(error: unknown): boolean {
     msg.includes("not found") ||
     msg.includes("returned no image") ||
     msg.includes("IMAGE_OTHER") ||
-    msg.includes("400")
+    msg.includes("400") ||
+    msg.includes("429") ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("Quota exceeded")
   );
+}
+
+function formatImageError(errors: string[]): string {
+  const joined = errors.join(" ");
+  if (
+    joined.includes("FreeTier") ||
+    joined.includes("Free Tier") ||
+    joined.includes("limit: 0")
+  ) {
+    return "Your Gemini API key is on Google's Free Tier, which allows 0 image generations. Enable Paid Tier 1 billing at aistudio.google.com/projects (a full illustrated book costs ~$0.25), then tap Retry!";
+  }
+  if (joined.includes("RESOURCE_EXHAUSTED") || joined.includes("429")) {
+    return "Gemini image rate limit reached. Wait a moment and tap Retry Illustration.";
+  }
+  const first = errors[0] || "Image generation failed.";
+  return first.length > 220 ? `${first.slice(0, 220)}...` : first;
 }
 
 export async function POST(req: NextRequest) {
@@ -200,13 +219,17 @@ Important: Warm heirloom storybook art on subtle cream paper texture, expressive
       }
     }
 
-    throw new Error(
-      `Image generation failed across available models. Details: ${errors[0] || "Unknown error"}`
-    );
+    const friendlyMessage = formatImageError(errors);
+    const statusCode = errors.some(
+      (e) => e.includes("429") || e.includes("RESOURCE_EXHAUSTED")
+    )
+      ? 429
+      : 500;
+    return NextResponse.json({ error: friendlyMessage }, { status: statusCode });
   } catch (error) {
-    const message =
+    const raw =
       error instanceof Error ? error.message : "Failed to generate illustration.";
     console.error("[BookMagic] /api/generate-image error:", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: formatImageError([raw]) }, { status: 500 });
   }
 }
