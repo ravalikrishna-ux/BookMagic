@@ -26,7 +26,7 @@ const STORY_SCHEMA = {
     coverPrompt: {
       type: Type.STRING,
       description:
-        "A rich, text-free illustration scene prompt for the front cover featuring the main character(s).",
+        "A rich, text-free front-facing illustration scene prompt for the front cover where the main character's face is clearly and prominently visible.",
     },
     pages: {
       type: Type.ARRAY,
@@ -41,7 +41,7 @@ const STORY_SCHEMA = {
           imagePrompt: {
             type: Type.STRING,
             description:
-              "A vivid, text-free scene prompt for an AI illustrator matching this exact page.",
+              "A vivid, text-free scene prompt for an AI illustrator matching this exact page, framed so the child's face is clearly visible (front or three-quarter view, never facing away).",
           },
         },
         required: ["pageNumber", "text", "imagePrompt"],
@@ -107,12 +107,18 @@ export async function POST(req: NextRequest) {
         ? `Include at least two natural photo spots in the text formatted exactly as "[Photo of ${d.childName}]".`
         : "Do not include any photo placeholders in the text.";
 
+      const coStars = (d.extraCharacters || [])
+        .filter((c) => c.name.trim())
+        .map((c) => `${c.name.trim()} (${c.role || "Co-star"})`)
+        .join(", ");
+
       prompt = `
 Create a personalized ${d.pageCount}-page children's picture book.
 
 Book Details:
-- Child's Name: ${d.childName}
+- Main Star (Child's Name): ${d.childName}
 - Child's Age: ${d.childAge} years old
+- Co-Stars to Feature Alongside ${d.childName}: ${coStars || "None"}
 - Adventure Theme: ${d.theme}
 - Learning Goal: ${d.goal} (${
         d.goal === "Skill"
@@ -128,9 +134,11 @@ Book Details:
 
 Requirements:
 1. Return exactly ${d.pageCount} pages numbered 1 to ${d.pageCount}.
-2. Mention "${d.childName}" naturally across the story (at least 3 times).
+2. Mention "${d.childName}" naturally across the story (at least 3 times)${
+        coStars ? ` and include ${coStars} warmly in the story and illustrations` : ""
+      }.
 3. Each page's text must follow: ${sentenceGuide}
-4. Each page's imagePrompt (and coverPrompt) must describe a concrete, joyful scene starring the child, specifying "${styleInfo}" and explicitly avoiding text or letters inside the artwork.
+4. CRITICAL FOR FACE CONSISTENCY: Every imagePrompt (and coverPrompt) MUST describe a warm medium or medium-close-up scene starring ${d.childName} (wearing the SAME signature cozy outfit throughout the whole book) facing toward the viewer or in clear three-quarter view so ${d.childName}'s face and expression are prominently visible — NEVER facing away or obscured. Specify "${styleInfo}" and explicitly avoid any text or letters inside the artwork.
 5. Make the ending cozy, affirming, and celebratory for "${d.occasion}".
 `;
     } else if (body.kind === "family") {
@@ -168,7 +176,7 @@ Family Details:
 Requirements:
 1. Return exactly 6 pages numbered 1 to 6 explaining to the children how their family was built with love.
 2. Write 2-3 warm, read-aloud sentences per page matching the "${d.tone}" tone${d.tone === "Poetic" ? " with gentle rhyming cadence" : ""}.
-3. Each imagePrompt (and coverPrompt) should describe a heartwarming visual scene in "${styleInfo}" style with NO text or letters in the artwork.
+3. Each imagePrompt (and coverPrompt) should describe a heartwarming front-or-three-quarter facing scene where the family's faces are clearly visible, in "${styleInfo}" style with NO text or letters in the artwork.
 `;
     } else {
       return NextResponse.json(

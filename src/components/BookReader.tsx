@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   BookmarkCheck,
@@ -17,6 +18,7 @@ import { BookPage, Storybook } from "@/lib/types";
 interface BookReaderProps {
   book: Storybook;
   onUpdateBook: (updated: Storybook) => void;
+  onRegenerateCoverArt: () => Promise<void>;
   onRegeneratePageArt: (pageNumber: number) => Promise<void>;
   onBackToShelf: () => void;
   aiConnected: boolean;
@@ -46,6 +48,7 @@ function renderFormattedStoryText(text: string) {
 export const BookReader: React.FC<BookReaderProps> = ({
   book,
   onUpdateBook,
+  onRegenerateCoverArt,
   onRegeneratePageArt,
   onBackToShelf,
   aiConnected,
@@ -58,9 +61,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
 
   const spreads = useMemo<[SpreadSlot, SpreadSlot][]>(() => {
     const list: [SpreadSlot, SpreadSlot][] = [];
-    // Spread 0: Front Cover
     list.push([{ type: "cover" }, null]);
-    // Spread 1: Dedication + Page 1
     if (book.pages.length > 0) {
       list.push([{ type: "dedication" }, { type: "page", page: book.pages[0] }]);
       for (let i = 1; i < book.pages.length; i += 2) {
@@ -173,6 +174,8 @@ export const BookReader: React.FC<BookReaderProps> = ({
     return "The End";
   };
 
+  const starringFaces = (book.referenceFaces || []).filter((f) => f.photo?.dataUrl);
+
   const renderSlot = (slot: SpreadSlot) => {
     if (!slot) return <div className="spread-half" />;
 
@@ -212,7 +215,9 @@ export const BookReader: React.FC<BookReaderProps> = ({
             </div>
           ) : (
             <>
-              <p className="dedication-handwriting">&ldquo;{book.dedication}&rdquo;</p>
+              <p className="dedication-handwriting">
+                &ldquo;{book.dedication}&rdquo;
+              </p>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm no-print"
@@ -260,7 +265,14 @@ export const BookReader: React.FC<BookReaderProps> = ({
             Bound with love for {book.meta.heroName}. Ready to read again
             tonight or print as a keepsake booklet.
           </p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              flexWrap: "wrap",
+              justifyContent: "center",
+            }}
+          >
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -287,22 +299,44 @@ export const BookReader: React.FC<BookReaderProps> = ({
         <div className="spread-half">
           <div>
             <div className="page-illustration-wrap">
-              <img
-                src={page.imageUrl}
-                alt={`Illustration for page ${page.pageNumber}`}
-              />
-              {aiConnected && (
+              {page.imageUrl ? (
+                <img
+                  src={page.imageUrl}
+                  alt={`Illustration for page ${page.pageNumber}`}
+                />
+              ) : (
+                <div className="art-error-box">
+                  <AlertCircle size={28} />
+                  <strong>Illustration couldn&apos;t load</strong>
+                  <span>
+                    {page.imageError ||
+                      "Tap Retry below to generate this page with Gemini."}
+                  </span>
+                  {aiConnected && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={page.isGeneratingImage}
+                      onClick={() => onRegeneratePageArt(page.pageNumber)}
+                    >
+                      <RefreshCw size={14} />
+                      {page.isGeneratingImage
+                        ? "Painting..."
+                        : "Retry Illustration"}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {aiConnected && page.imageUrl && (
                 <button
                   type="button"
                   className="regen-art-btn no-print"
                   disabled={page.isGeneratingImage}
                   onClick={() => onRegeneratePageArt(page.pageNumber)}
-                  title="Regenerate this illustration with Gemini"
+                  title="Redraw this page illustration with your uploaded face"
                 >
-                  <RefreshCw
-                    size={12}
-                    className={page.isGeneratingImage ? "animate-spin" : ""}
-                  />
+                  <RefreshCw size={12} />
                   {page.isGeneratingImage ? "Painting..." : "Redraw Art"}
                 </button>
               )}
@@ -368,8 +402,8 @@ export const BookReader: React.FC<BookReaderProps> = ({
             </button>
             <h1>{book.title}</h1>
             <p>
-              {book.subtitle} • {book.artStyle} •{" "}
-              {book.mode === "gemini" ? "Gemini AI Edition" : "Magic Preview"}
+              {book.subtitle} • {book.artStyle}
+              {book.imageModel ? ` • ${book.imageModel}` : ""}
               {savedToast && (
                 <span style={{ color: "var(--sage)", marginLeft: 10 }}>
                   <BookmarkCheck
@@ -383,6 +417,22 @@ export const BookReader: React.FC<BookReaderProps> = ({
           </div>
 
           <div className="reader-actions">
+            {starringFaces.length > 0 && (
+              <div className="starring-strip" title="Uploaded face references">
+                {starringFaces.map((f) => (
+                  <img
+                    key={f.id}
+                    src={f.photo!.dataUrl}
+                    alt={f.name}
+                    className="starring-avatar"
+                  />
+                ))}
+                <span>
+                  Starring{" "}
+                  {starringFaces.map((f) => f.name).join(" & ")}
+                </span>
+              </div>
+            )}
             <button
               id="reader-read-aloud"
               type="button"
@@ -408,18 +458,70 @@ export const BookReader: React.FC<BookReaderProps> = ({
         <div className="book-stage">
           {spreadIndex === 0 ? (
             <div className="book-cover-stage">
-              <img
-                src={book.coverImageUrl}
-                alt={`Cover illustration for ${book.title}`}
-                className="book-cover-art"
-              />
-              <div className="book-cover-overlay">
-                <span className="cover-kicker">BookMagic Keepsake</span>
-                <div>
-                  <h2 className="cover-title">{book.title}</h2>
-                  <p className="cover-subtitle">{book.subtitle}</p>
+              {book.coverImageUrl ? (
+                <>
+                  <img
+                    src={book.coverImageUrl}
+                    alt={`Cover illustration for ${book.title}`}
+                    className="book-cover-art"
+                  />
+                  <div className="book-cover-overlay">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <span className="cover-kicker">BookMagic Keepsake</span>
+                      {aiConnected && (
+                        <button
+                          type="button"
+                          className="regen-art-btn"
+                          style={{ position: "static" }}
+                          disabled={book.isRegeneratingCover}
+                          onClick={onRegenerateCoverArt}
+                        >
+                          <RefreshCw size={12} />
+                          {book.isRegeneratingCover
+                            ? "Painting..."
+                            : "Redraw Cover"}
+                        </button>
+                      )}
+                    </div>
+                    <div>
+                      <h2 className="cover-title">{book.title}</h2>
+                      <p className="cover-subtitle">{book.subtitle}</p>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div
+                  className="art-error-box"
+                  style={{ aspectRatio: "3 / 4", padding: 36 }}
+                >
+                  <AlertCircle size={32} />
+                  <strong>Cover illustration didn&apos;t complete</strong>
+                  <span>
+                    {book.coverImageError ||
+                      "Tap below to generate the cover with Gemini."}
+                  </span>
+                  {aiConnected && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={book.isRegeneratingCover}
+                      onClick={onRegenerateCoverArt}
+                    >
+                      <RefreshCw size={14} />
+                      {book.isRegeneratingCover
+                        ? "Painting Cover..."
+                        : "Retry Cover Illustration"}
+                    </button>
+                  )}
                 </div>
-              </div>
+              )}
             </div>
           ) : (
             <div className="book-spread">
@@ -464,7 +566,9 @@ export const BookReader: React.FC<BookReaderProps> = ({
       {/* Dedicated clean print/PDF booklet layout */}
       <div className="print-book-container" aria-hidden="true">
         <section className="print-sheet">
-          <img src={book.coverImageUrl} alt={book.title} />
+          {book.coverImageUrl && (
+            <img src={book.coverImageUrl} alt={book.title} />
+          )}
           <h1>{book.title}</h1>
           <p>{book.subtitle}</p>
         </section>
@@ -481,7 +585,9 @@ export const BookReader: React.FC<BookReaderProps> = ({
         </section>
         {book.pages.map((page) => (
           <section key={page.pageNumber} className="print-sheet">
-            <img src={page.imageUrl} alt={`Page ${page.pageNumber}`} />
+            {page.imageUrl && (
+              <img src={page.imageUrl} alt={`Page ${page.pageNumber}`} />
+            )}
             <p>{page.text}</p>
             <span style={{ fontSize: "0.9rem", color: "#666", marginTop: 12 }}>
               Page {page.pageNumber}

@@ -7,10 +7,17 @@ export const maxDuration = 60;
 
 const IMAGE_MODELS = [
   "gemini-nano-banana-2.1",
-  "gemini-3.1-flash-lite-image",
   "gemini-3.1-flash-image",
+  "gemini-3.1-flash-lite-image",
   "gemini-2.5-flash-image",
 ];
+
+interface FaceReference {
+  name: string;
+  role: string;
+  base64: string;
+  mimeType: string;
+}
 
 function resolveApiKey(req: NextRequest): string | null {
   const headerKey = req.headers.get("x-gemini-api-key")?.trim();
@@ -19,13 +26,16 @@ function resolveApiKey(req: NextRequest): string | null {
   return headerKey || envKey || null;
 }
 
-function isModelNotFoundError(error: unknown): boolean {
+function shouldTryNextModel(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
   return (
     msg.includes("404") ||
     msg.includes("NOT_FOUND") ||
     msg.includes("no longer available") ||
-    msg.includes("not found")
+    msg.includes("not found") ||
+    msg.includes("returned no image") ||
+    msg.includes("IMAGE_OTHER") ||
+    msg.includes("400")
   );
 }
 
@@ -47,7 +57,10 @@ export async function POST(req: NextRequest) {
       prompt: string;
       mode: "cover" | "page" | "portrait";
       artStyle?: ArtStyle;
+      heroName?: string;
       photo?: { base64: string; mimeType: string } | null;
+      faces?: FaceReference[];
+      styleAnchor?: { base64: string; mimeType: string } | null;
     };
 
     const ai = new GoogleGenAI({ apiKey });
@@ -55,58 +68,108 @@ export async function POST(req: NextRequest) {
       ART_STYLES.find((s) => s.id === body.artStyle)?.promptStyle ||
       ART_STYLES[0].promptStyle;
 
-    let finalPrompt = "";
-    if (body.mode === "portrait") {
-      finalPrompt = `Transform this photo into a breathtaking heirloom children's studio portrait.
-Theme direction: ${body.prompt}
-Requirements:
-- Keep the child from the uploaded photo recognizable as the joyful, peaceful central subject.
-- Use warm, flattering fine-art studio lighting (soft window glow and gentle rim light).
-- High detail, rich tactile textures, completely clean artwork with NO text, letters, or watermarks.`;
-    } else if (body.mode === "cover") {
-      finalPrompt = body.photo
-        ? `Illustrate an enchanting children's picture book front cover starring a friendly illustrated storybook likeness of the child/family in the uploaded photo.
-Scene: ${body.prompt}
-Art style: ${styleDirective}.
-Important: Full-bleed vertical storybook illustration, warm inviting lighting, keep the main character clearly recognizable in illustrated form, and do NOT include any text, letters, or words in the image.`
-        : `Illustrate an enchanting children's picture book front cover.
-Scene: ${body.prompt}
-Art style: ${styleDirective}.
-Important: Full-bleed storybook illustration, warm inviting lighting, heirloom publishing quality, and do NOT include any text, letters, or words in the image.`;
-    } else {
-      finalPrompt = body.photo
-        ? `Illustrate a single children's picture book page starring a friendly illustrated likeness of the child/family in the uploaded photo.
-Scene: ${body.prompt}
-Art style: ${styleDirective}.
-Important: Square storybook illustration on subtle warm cream paper texture, cohesive character likeness, expressive and gentle, with NO text, captions, or letters inside the artwork.`
-        : `Illustrate a single children's picture book page.
-Scene: ${body.prompt}
-Art style: ${styleDirective}.
-Important: Square storybook illustration on subtle warm cream paper texture, expressive and gentle, with NO text, captions, or letters inside the artwork.`;
+    // Normalize faces array (supports both multi-face `faces` and legacy single `photo`)
+    const faces: FaceReference[] = [];
+    if (body.faces && body.faces.length > 0) {
+      for (const f of body.faces) {
+        if (f.base64 && f.mimeType) {
+          faces.push(f);
+        }
+      }
+    } else if (body.photo?.base64 && body.photo?.mimeType) {
+      faces.push({
+        name: body.heroName || "the child",
+        role: "Main Character",
+        base64: body.photo.base64,
+        mimeType: body.photo.mimeType,
+      });
     }
 
     const parts: Array<
       { inlineData: { data: string; mimeType: string } } | { text: string }
     > = [];
 
-    if (body.photo?.base64 && body.photo?.mimeType) {
+    // Attach labeled reference face photos so Nano Banana 2.1 preserves exact facial identity
+    faces.forEach((face, idx) => {
+      parts.push({
+        text: `REFERENCE FACE PHOTO #${idx + 1} — Character: "${face.name}" (${face.role}). Use this EXACT person's real face, eyes, eyebrows, nose, cheeks, smile, skin tone, age, and hairstyle in the generated illustration:`,
+      });
       parts.push({
         inlineData: {
-          data: body.photo.base64,
-          mimeType: body.photo.mimeType,
+          data: face.base64,
+          mimeType: face.mimeType,
+        },
+      });
+    });
+
+    // Attach the book cover as a visual consistency anchor for interior pages
+    if (body.mode === "page" && body.styleAnchor?.base64 && body.styleAnchor?.mimeType) {
+      parts.push({
+        text: "COVER STYLE & OUTFIT ANCHOR — Match this exact illustration style, brushwork, color palette, and the main character's outfit from the book cover, while keeping the face(s) 100% faithful to the Reference Face Photo(s) above:",
+      });
+      parts.push({
+        inlineData: {
+          data: body.styleAnchor.base64,
+          mimeType: body.styleAnchor.mimeType,
         },
       });
     }
+
+    let finalPrompt = "";
+    const hasFaces = faces.length > 0;
+    const faceNames = faces.map((f) => f.name).join(" and ");
+
+    if (body.mode === "portrait") {
+      finalPrompt = `Transform the child in REFERENCE FACE PHOTO #1 into a breathtaking heirloom studio portrait.
+Theme direction: ${body.prompt}
+STRICT IDENTITY REQUIREMENTS:
+- Preserve the EXACT facial likeness of the child in Reference Face Photo #1 (identical eyes, nose, cheeks, smile, skin tone, hair color, and hair texture). The parent must instantly recognize their own child.
+- Keep the child's face well-lit, crisp, and clearly visible as the central focus.
+- Render with warm fine-art studio lighting, rich tactile textures, and NO text, letters, or watermarks.`;
+    } else if (body.mode === "cover") {
+      finalPrompt = hasFaces
+        ? `Create a full-bleed vertical children's picture book front cover illustration starring ${faceNames}.
+Scene: ${body.prompt}
+Art Style: ${styleDirective}.
+CRITICAL FACE-PRESERVATION RULES:
+- The face(s) of ${faceNames} MUST faithfully match the Reference Face Photo(s) provided above — preserve their exact eyes, nose, cheeks, mouth, skin tone, age, and hairstyle, gently translated into the chosen "${body.artStyle || "Warm Watercolor"}" art style so a parent instantly recognizes their own child!
+- Frame the composition as a warm medium shot with ${faceNames}'s face large, well-lit, front-facing, and joyful.
+- Do NOT render any text, titles, letters, or watermarks anywhere in the image.`
+        : `Create a full-bleed vertical children's picture book front cover illustration.
+Scene: ${body.prompt}
+Art Style: ${styleDirective}.
+Important: Warm inviting lighting, heirloom publishing quality, and do NOT include any text, letters, or words in the image.`;
+    } else {
+      finalPrompt = hasFaces
+        ? `Create a square children's picture book page illustration starring ${faceNames}.
+Scene: ${body.prompt}
+Art Style: ${styleDirective}.
+CRITICAL FACE-PRESERVATION RULES:
+- The face(s) of ${faceNames} MUST faithfully match the Reference Face Photo(s) above — preserve their exact eyes, eyebrows, nose, cheeks, smile, skin tone, age, and hairstyle in "${body.artStyle || "Warm Watercolor"}" style so it is unmistakably the same child on every page!
+- Keep ${faceNames}'s face clearly visible (front or three-quarter view, never hidden or turned away), well-lit, and expressive.
+- Match the art medium and character outfit established in the Cover Anchor.
+- Do NOT include any text, captions, speech bubbles, or letters inside the artwork.`
+        : `Create a square children's picture book page illustration.
+Scene: ${body.prompt}
+Art Style: ${styleDirective}.
+Important: Warm heirloom storybook art on subtle cream paper texture, expressive and gentle, with NO text, captions, or letters inside the artwork.`;
+    }
+
     parts.push({ text: finalPrompt });
 
-    let lastError: unknown = null;
+    const aspectRatio = body.mode === "cover" ? "3:4" : "1:1";
+    const errors: string[] = [];
+
     for (const model of IMAGE_MODELS) {
       try {
         const response = await ai.models.generateContent({
           model,
           contents: { parts },
           config: {
-            responseModalities: [Modality.IMAGE],
+            responseModalities: [Modality.TEXT, Modality.IMAGE],
+            imageConfig: {
+              aspectRatio,
+            },
           },
         });
 
@@ -120,12 +183,16 @@ Important: Square storybook illustration on subtle warm cream paper texture, exp
             });
           }
         }
-        throw new Error(`Model ${model} returned no image data.`);
+        const finishReason = response.candidates?.[0]?.finishReason;
+        throw new Error(
+          `Model ${model} returned no image (finishReason: ${finishReason || "unknown"}).`
+        );
       } catch (err) {
-        lastError = err;
-        if (isModelNotFoundError(err)) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        errors.push(`${model}: ${errMsg}`);
+        if (shouldTryNextModel(err)) {
           console.warn(
-            `[BookMagic] Image model ${model} unavailable, trying next fallback...`
+            `[BookMagic] Image model ${model} failed (${errMsg}), trying next fallback...`
           );
           continue;
         }
@@ -133,7 +200,9 @@ Important: Square storybook illustration on subtle warm cream paper texture, exp
       }
     }
 
-    throw lastError || new Error("No compatible Gemini image model available.");
+    throw new Error(
+      `Image generation failed across available models. Details: ${errors[0] || "Unknown error"}`
+    );
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to generate illustration.";

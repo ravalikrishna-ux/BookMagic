@@ -21,6 +21,7 @@ import {
 import {
   AdventureFormData,
   BookPage,
+  CharacterFace,
   FamilyFormData,
   SavedPortrait,
   Storybook,
@@ -36,14 +37,25 @@ import { Header } from "./Header";
 import { LandingView } from "./LandingView";
 import { SettingsModal } from "./SettingsModal";
 
-const FALLBACK_PAGE_ART = [
-  "/images/cover-adventure.jpg",
-  "/images/scene-kitchen.jpg",
-  "/images/scene-space.jpg",
-  "/images/scene-family.jpg",
-  "/images/scene-bedtime.jpg",
-  "/images/scene-dreamer.jpg",
-];
+interface IllustrationResult {
+  imageUrl?: string;
+  model?: string;
+  error?: string;
+}
+
+function extractInlinePhoto(
+  dataUrl: string | null | undefined
+): { base64: string; mimeType: string } | null {
+  if (!dataUrl || !dataUrl.startsWith("data:") || !dataUrl.includes("base64,")) {
+    return null;
+  }
+  const [header, base64] = dataUrl.split("base64,");
+  const mimeMatch = header.match(/data:([^;]+);/);
+  return {
+    base64,
+    mimeType: mimeMatch?.[1] || "image/png",
+  };
+}
 
 export const BookMagicApp: React.FC = () => {
   const [view, setView] = useState<StudioView>("landing");
@@ -122,34 +134,55 @@ export const BookMagicApp: React.FC = () => {
   }, []);
 
   const requestIllustration = useCallback(
-    async (
-      prompt: string,
-      mode: "cover" | "page",
-      artStyle: Storybook["artStyle"],
-      photo: { base64: string; mimeType: string } | null | undefined,
-      fallbackIndex: number
-    ): Promise<string> => {
+    async (params: {
+      prompt: string;
+      mode: "cover" | "page";
+      artStyle: Storybook["artStyle"];
+      heroName: string;
+      faces: CharacterFace[];
+      styleAnchor?: { base64: string; mimeType: string } | null;
+    }): Promise<IllustrationResult> => {
       try {
+        const serializedFaces = params.faces
+          .filter((f) => f.photo?.base64)
+          .map((f) => ({
+            name: f.name.trim() || params.heroName,
+            role: f.role || "Character",
+            base64: f.photo!.base64,
+            mimeType: f.photo!.mimeType,
+          }));
+
         const res = await fetch("/api/generate-image", {
           method: "POST",
           headers: apiHeaders(),
           body: JSON.stringify({
-            prompt,
-            mode,
-            artStyle,
-            photo: photo
-              ? { base64: photo.base64, mimeType: photo.mimeType }
-              : null,
+            prompt: params.prompt,
+            mode: params.mode,
+            artStyle: params.artStyle,
+            heroName: params.heroName,
+            faces: serializedFaces,
+            styleAnchor: params.styleAnchor || null,
           }),
         });
         const json = await res.json();
         if (res.ok && json.imageUrl) {
-          return json.imageUrl as string;
+          return {
+            imageUrl: json.imageUrl as string,
+            model: json.model as string | undefined,
+          };
         }
-      } catch {
-        // Fallback to cohesive local art if an individual image call fails
+        return {
+          error:
+            json.error || `Image generation failed with status ${res.status}.`,
+        };
+      } catch (err) {
+        return {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Network error generating illustration.",
+        };
       }
-      return FALLBACK_PAGE_ART[fallbackIndex % FALLBACK_PAGE_ART.length];
     },
     [apiHeaders]
   );
@@ -158,15 +191,15 @@ export const BookMagicApp: React.FC = () => {
     setGenError(null);
     setIsGenerating(true);
     setGenTitle(`Creating ${adventureData.childName || "Your"}'s Book`);
-    setGenDetail("Writing personalized story pages...");
+    setGenDetail("Writing personalized story pages with Gemini...");
     setGenProgress(15);
 
     try {
       if (!useLiveAi) {
-        await new Promise((r) => setTimeout(r, 650));
+        await new Promise((r) => setTimeout(r, 600));
         setGenProgress(75);
         const previewBook = buildPreviewAdventureBook(adventureData);
-        await new Promise((r) => setTimeout(r, 350));
+        await new Promise((r) => setTimeout(r, 300));
         await persistAndOpenBook(previewBook);
         return;
       }
@@ -187,43 +220,83 @@ export const BookMagicApp: React.FC = () => {
         imagePrompt: string;
       }> = storyJson.pages || [];
 
+      const faces: CharacterFace[] = [];
+      if (adventureData.photo) {
+        faces.push({
+          id: "main-star",
+          name: adventureData.childName.trim() || "Child",
+          role: `Main Star (age ${adventureData.childAge})`,
+          photo: adventureData.photo,
+        });
+      }
+      for (const extra of adventureData.extraCharacters) {
+        if (extra.photo) {
+          faces.push(extra);
+        }
+      }
+
       const totalArt = rawPages.length + 1;
       let doneArt = 0;
+      let detectedImageModel: string | undefined;
 
-      setGenDetail("Painting the illustrated book cover...");
-      setGenProgress(30);
-
-      const coverImageUrl = await requestIllustration(
-        storyJson.coverPrompt || `${adventureData.childName} storybook cover`,
-        "cover",
-        adventureData.artStyle,
-        adventureData.photo,
-        0
+      setGenDetail(
+        `Illustrating the cover with ${adventureData.childName}'s face...`
       );
-      doneArt += 1;
-      setGenProgress(30 + Math.round((doneArt / totalArt) * 65));
+      setGenProgress(28);
 
+      const coverResult = await requestIllustration({
+        prompt:
+          storyJson.coverPrompt || `${adventureData.childName} storybook cover`,
+        mode: "cover",
+        artStyle: adventureData.artStyle,
+        heroName: adventureData.childName,
+        faces,
+      });
+      if (coverResult.model) detectedImageModel = coverResult.model;
+
+      const coverAnchor = extractInlinePhoto(coverResult.imageUrl);
+      doneArt += 1;
+      setGenProgress(28 + Math.round((doneArt / totalArt) * 68));
+
+      // Generate pages in parallel batches of 2 so cover anchor + face likeness stay consistent and fast
       const illustratedPages: BookPage[] = [];
-      for (let i = 0; i < rawPages.length; i++) {
-        const p = rawPages[i];
+      for (let i = 0; i < rawPages.length; i += 2) {
+        const batch = rawPages.slice(i, i + 2);
+        const batchRange =
+          batch.length > 1
+            ? `pages ${i + 1}–${i + batch.length}`
+            : `page ${i + 1}`;
         setGenDetail(
-          `Illustrating page ${i + 1} of ${rawPages.length}...`
+          `Illustrating ${batchRange} of ${rawPages.length} with ${adventureData.childName}'s face...`
         );
-        const imageUrl = await requestIllustration(
-          p.imagePrompt,
-          "page",
-          adventureData.artStyle,
-          adventureData.photo,
-          i + 1
+
+        const batchResults = await Promise.all(
+          batch.map((p) =>
+            requestIllustration({
+              prompt: p.imagePrompt,
+              mode: "page",
+              artStyle: adventureData.artStyle,
+              heroName: adventureData.childName,
+              faces,
+              styleAnchor: coverAnchor,
+            })
+          )
         );
-        illustratedPages.push({
-          pageNumber: p.pageNumber || i + 1,
-          text: p.text,
-          imagePrompt: p.imagePrompt,
-          imageUrl,
+
+        batch.forEach((p, idx) => {
+          const res = batchResults[idx];
+          if (res.model) detectedImageModel = res.model;
+          illustratedPages.push({
+            pageNumber: p.pageNumber || i + idx + 1,
+            text: p.text,
+            imagePrompt: p.imagePrompt,
+            imageUrl: res.imageUrl || "",
+            imageError: res.error,
+          });
         });
-        doneArt += 1;
-        setGenProgress(30 + Math.round((doneArt / totalArt) * 65));
+
+        doneArt += batch.length;
+        setGenProgress(28 + Math.round((doneArt / totalArt) * 68));
       }
 
       const finalBook: Storybook = {
@@ -234,17 +307,20 @@ export const BookMagicApp: React.FC = () => {
           storyJson.subtitle ||
           `A ${adventureData.occasion} Storybook for ${adventureData.childName}`,
         dedication: adventureData.dedication,
-        coverImageUrl,
+        coverImageUrl: coverResult.imageUrl || "",
+        coverImageError: coverResult.error,
         coverPrompt: storyJson.coverPrompt || "",
         artStyle: adventureData.artStyle,
         createdAt: new Date().toISOString(),
         mode: "gemini",
+        imageModel: detectedImageModel,
         meta: {
           heroName: adventureData.childName,
           themeLabel: adventureData.theme,
           occasionOrTone: adventureData.occasion,
         },
         referencePhoto: adventureData.photo,
+        referenceFaces: faces,
         pages: illustratedPages,
       };
 
@@ -269,10 +345,10 @@ export const BookMagicApp: React.FC = () => {
 
     try {
       if (!useLiveAi) {
-        await new Promise((r) => setTimeout(r, 650));
+        await new Promise((r) => setTimeout(r, 600));
         setGenProgress(75);
         const previewBook = buildPreviewFamilyBook(familyData);
-        await new Promise((r) => setTimeout(r, 350));
+        await new Promise((r) => setTimeout(r, 300));
         await persistAndOpenBook(previewBook);
         return;
       }
@@ -293,43 +369,71 @@ export const BookMagicApp: React.FC = () => {
         imagePrompt: string;
       }> = storyJson.pages || [];
 
+      const faces: CharacterFace[] = familyData.photo
+        ? [
+            {
+              id: "family-photo",
+              name: "Our Family",
+              role: "Family Reference",
+              photo: familyData.photo,
+            },
+          ]
+        : [];
+
       const totalArt = rawPages.length + 1;
       let doneArt = 0;
+      let detectedImageModel: string | undefined;
 
       setGenDetail("Painting your family storybook cover...");
-      setGenProgress(30);
+      setGenProgress(28);
 
-      const coverImageUrl = await requestIllustration(
-        storyJson.coverPrompt || "Warm family storybook cover",
-        "cover",
-        familyData.artStyle,
-        familyData.photo,
-        3
-      );
+      const coverResult = await requestIllustration({
+        prompt: storyJson.coverPrompt || "Warm family storybook cover",
+        mode: "cover",
+        artStyle: familyData.artStyle,
+        heroName: "Our Family",
+        faces,
+      });
+      if (coverResult.model) detectedImageModel = coverResult.model;
+
+      const coverAnchor = extractInlinePhoto(coverResult.imageUrl);
       doneArt += 1;
-      setGenProgress(30 + Math.round((doneArt / totalArt) * 65));
+      setGenProgress(28 + Math.round((doneArt / totalArt) * 68));
 
       const illustratedPages: BookPage[] = [];
-      for (let i = 0; i < rawPages.length; i++) {
-        const p = rawPages[i];
+      for (let i = 0; i < rawPages.length; i += 2) {
+        const batch = rawPages.slice(i, i + 2);
         setGenDetail(
-          `Illustrating chapter ${i + 1} of ${rawPages.length}...`
+          `Illustrating chapters ${i + 1}–${Math.min(i + 2, rawPages.length)} of ${rawPages.length}...`
         );
-        const imageUrl = await requestIllustration(
-          p.imagePrompt,
-          "page",
-          familyData.artStyle,
-          familyData.photo,
-          i
+
+        const batchResults = await Promise.all(
+          batch.map((p) =>
+            requestIllustration({
+              prompt: p.imagePrompt,
+              mode: "page",
+              artStyle: familyData.artStyle,
+              heroName: "Our Family",
+              faces,
+              styleAnchor: coverAnchor,
+            })
+          )
         );
-        illustratedPages.push({
-          pageNumber: p.pageNumber || i + 1,
-          text: p.text,
-          imagePrompt: p.imagePrompt,
-          imageUrl,
+
+        batch.forEach((p, idx) => {
+          const res = batchResults[idx];
+          if (res.model) detectedImageModel = res.model;
+          illustratedPages.push({
+            pageNumber: p.pageNumber || i + idx + 1,
+            text: p.text,
+            imagePrompt: p.imagePrompt,
+            imageUrl: res.imageUrl || "",
+            imageError: res.error,
+          });
         });
-        doneArt += 1;
-        setGenProgress(30 + Math.round((doneArt / totalArt) * 65));
+
+        doneArt += batch.length;
+        setGenProgress(28 + Math.round((doneArt / totalArt) * 68));
       }
 
       const kidNames = familyData.children
@@ -343,17 +447,20 @@ export const BookMagicApp: React.FC = () => {
         title: storyJson.title || "The Story of Us",
         subtitle: storyJson.subtitle || "A Family Origin Keepsake",
         dedication: familyData.dedication,
-        coverImageUrl,
+        coverImageUrl: coverResult.imageUrl || "",
+        coverImageError: coverResult.error,
         coverPrompt: storyJson.coverPrompt || "",
         artStyle: familyData.artStyle,
         createdAt: new Date().toISOString(),
         mode: "gemini",
+        imageModel: detectedImageModel,
         meta: {
           heroName: kidNames || "Our Family",
           themeLabel: "The Story of Us",
           occasionOrTone: familyData.tone,
         },
         referencePhoto: familyData.photo,
+        referenceFaces: faces,
         pages: illustratedPages,
       };
 
@@ -380,45 +487,104 @@ export const BookMagicApp: React.FC = () => {
     }
   };
 
+  const getBookFaces = (book: Storybook): CharacterFace[] => {
+    if (book.referenceFaces && book.referenceFaces.length > 0) {
+      return book.referenceFaces;
+    }
+    if (book.referencePhoto) {
+      return [
+        {
+          id: "ref",
+          name: book.meta.heroName,
+          role: "Main Star",
+          photo: book.referencePhoto,
+        },
+      ];
+    }
+    return [];
+  };
+
+  const handleRegenerateCoverArt = async () => {
+    if (!activeBook) return;
+    setActiveBook((prev) =>
+      prev ? { ...prev, isRegeneratingCover: true, coverImageError: undefined } : prev
+    );
+
+    const res = await requestIllustration({
+      prompt: activeBook.coverPrompt || `${activeBook.title} book cover`,
+      mode: "cover",
+      artStyle: activeBook.artStyle,
+      heroName: activeBook.meta.heroName,
+      faces: getBookFaces(activeBook),
+    });
+
+    setActiveBook((prev) => {
+      if (!prev) return prev;
+      const next: Storybook = {
+        ...prev,
+        isRegeneratingCover: false,
+        coverImageUrl: res.imageUrl || prev.coverImageUrl,
+        coverImageError: res.error,
+        imageModel: res.model || prev.imageModel,
+      };
+      if (res.imageUrl && !SAMPLE_BOOKS.some((s) => s.id === next.id)) {
+        saveBookToLibrary(next);
+        setSavedBooks((list) => list.map((b) => (b.id === next.id ? next : b)));
+      }
+      return next;
+    });
+  };
+
   const handleRegeneratePageArt = async (pageNumber: number) => {
     if (!activeBook) return;
     const target = activeBook.pages.find((p) => p.pageNumber === pageNumber);
     if (!target) return;
 
-    const markBusy = (busy: boolean, newUrl?: string) => {
-      setActiveBook((prev) => {
-        if (!prev) return prev;
-        const next: Storybook = {
-          ...prev,
-          pages: prev.pages.map((p) =>
-            p.pageNumber === pageNumber
-              ? {
-                  ...p,
-                  isGeneratingImage: busy,
-                  imageUrl: newUrl || p.imageUrl,
-                }
-              : p
-          ),
-        };
-        if (!busy && newUrl && !SAMPLE_BOOKS.some((s) => s.id === next.id)) {
-          saveBookToLibrary(next);
-          setSavedBooks((list) =>
-            list.map((b) => (b.id === next.id ? next : b))
-          );
-        }
-        return next;
-      });
-    };
-
-    markBusy(true);
-    const newUrl = await requestIllustration(
-      target.imagePrompt || target.text,
-      "page",
-      activeBook.artStyle,
-      activeBook.referencePhoto,
-      pageNumber
+    setActiveBook((prev) =>
+      prev
+        ? {
+            ...prev,
+            pages: prev.pages.map((p) =>
+              p.pageNumber === pageNumber
+                ? { ...p, isGeneratingImage: true, imageError: undefined }
+                : p
+            ),
+          }
+        : prev
     );
-    markBusy(false, newUrl);
+
+    const coverAnchor = extractInlinePhoto(activeBook.coverImageUrl);
+    const res = await requestIllustration({
+      prompt: target.imagePrompt || target.text,
+      mode: "page",
+      artStyle: activeBook.artStyle,
+      heroName: activeBook.meta.heroName,
+      faces: getBookFaces(activeBook),
+      styleAnchor: coverAnchor,
+    });
+
+    setActiveBook((prev) => {
+      if (!prev) return prev;
+      const next: Storybook = {
+        ...prev,
+        imageModel: res.model || prev.imageModel,
+        pages: prev.pages.map((p) =>
+          p.pageNumber === pageNumber
+            ? {
+                ...p,
+                isGeneratingImage: false,
+                imageUrl: res.imageUrl || p.imageUrl,
+                imageError: res.error,
+              }
+            : p
+        ),
+      };
+      if (res.imageUrl && !SAMPLE_BOOKS.some((s) => s.id === next.id)) {
+        saveBookToLibrary(next);
+        setSavedBooks((list) => list.map((b) => (b.id === next.id ? next : b)));
+      }
+      return next;
+    });
   };
 
   const handleUsePortraitInBook = (dataUrl: string) => {
@@ -520,6 +686,7 @@ export const BookMagicApp: React.FC = () => {
               <BookReader
                 book={activeBook}
                 onUpdateBook={handleUpdateBook}
+                onRegenerateCoverArt={handleRegenerateCoverArt}
                 onRegeneratePageArt={handleRegeneratePageArt}
                 onBackToShelf={() => setView("bookshelf")}
                 aiConnected={aiConnected}

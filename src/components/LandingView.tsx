@@ -27,14 +27,15 @@ export const LandingView: React.FC<LandingViewProps> = ({
     <div className="container">
       <section className="hero-section">
         <div>
-          <p className="hero-eyebrow">Heirloom AI Publishing for Families</p>
+          <p className="hero-eyebrow">Personalized Face-Starring Storybooks</p>
           <h1 className="hero-title">
-            Turn your little one into the <em>hero</em> of tonight&apos;s story.
+            Put your child&apos;s <em>real face</em> inside tonight&apos;s
+            storybook.
           </h1>
           <p className="hero-subtitle">
-            BookMagic weaves your child&apos;s name, photo, milestones, and
-            bedtime imagination into illustrated picture books and keepsake
-            portraits you can read aloud and print forever.
+            Upload a clear photo of your child (or add siblings, parents, and
+            pets), choose the book type and art style, and Gemini AI illustrates
+            a custom picture book where the faces you love star on every page.
           </p>
 
           <div className="hero-cta-row">
@@ -44,7 +45,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               className="btn btn-primary"
               onClick={() => onNavigate("adventure")}
             >
-              Create a Storybook
+              Upload Photo &amp; Create Book
               <ArrowRight size={17} />
             </button>
             <button

@@ -8,8 +8,10 @@ import {
   Camera,
   Check,
   KeyRound,
+  Plus,
   Sparkles,
   Trash2,
+  UserPlus,
 } from "lucide-react";
 import {
   ADVENTURE_THEMES,
@@ -18,7 +20,7 @@ import {
   OCCASIONS,
 } from "@/lib/constants";
 import { compressImageFile } from "@/lib/imageUtils";
-import { AdventureFormData } from "@/lib/types";
+import { AdventureFormData, CharacterFace } from "@/lib/types";
 
 interface AdventureWizardProps {
   data: AdventureFormData;
@@ -30,9 +32,8 @@ interface AdventureWizardProps {
 }
 
 const STEPS = [
-  { id: 1, label: "The Star" },
-  { id: 2, label: "Adventure & Style" },
-  { id: 3, label: "Dedication & Bind" },
+  { id: 1, label: "1. Upload Face & Star" },
+  { id: 2, label: "2. Book Type & Art Style" },
 ];
 
 export const AdventureWizard: React.FC<AdventureWizardProps> = ({
@@ -45,9 +46,11 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
 }) => {
   const [step, setStep] = useState(1);
   const [localError, setLocalError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mainFileInputRef = useRef<HTMLInputElement>(null);
 
-  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMainPhotoSelect = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -61,27 +64,77 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
     }
   };
 
+  const handleAddExtraCharacter = () => {
+    if (data.extraCharacters.length >= 3) return;
+    const newChar: CharacterFace = {
+      id: `face-${Date.now()}`,
+      name: "",
+      role: "Sibling",
+      photo: null,
+    };
+    onChange({ extraCharacters: [...data.extraCharacters, newChar] });
+  };
+
+  const handleUpdateExtraCharacter = (
+    id: string,
+    patch: Partial<CharacterFace>
+  ) => {
+    onChange({
+      extraCharacters: data.extraCharacters.map((c) =>
+        c.id === id ? { ...c, ...patch } : c
+      ),
+    });
+  };
+
+  const handleExtraPhotoSelect = async (
+    id: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setLocalError(null);
+      const photo = await compressImageFile(file);
+      handleUpdateExtraCharacter(id, { photo });
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : "Could not process photo."
+      );
+    }
+  };
+
+  const handleRemoveExtraCharacter = (id: string) => {
+    onChange({
+      extraCharacters: data.extraCharacters.filter((c) => c.id !== id),
+    });
+  };
+
   const handleNext = () => {
-    if (step === 1 && !data.childName.trim()) {
-      setLocalError("Please enter your child's first name to star in the book.");
+    if (!data.childName.trim()) {
+      setLocalError("Please enter your child's first name.");
+      return;
+    }
+    if (aiConnected && !data.photo) {
+      setLocalError(
+        "Please upload a clear face photo of your child so Gemini can put their face into the book!"
+      );
       return;
     }
     setLocalError(null);
-    setStep((prev) => Math.min(prev + 1, 3));
+    setStep(2);
   };
 
-  const handleBack = () => {
-    setLocalError(null);
-    setStep((prev) => Math.max(prev - 1, 1));
-  };
+  const uploadedFaceCount =
+    (data.photo ? 1 : 0) +
+    data.extraCharacters.filter((c) => c.photo).length;
 
   return (
     <div className="container wizard-wrapper">
       <div className="wizard-header">
-        <h1>Adventure Storybook Studio</h1>
+        <h1>Create Your BookMagic Storybook</h1>
         <p>
-          Craft a personalized picture book starring your child, complete with
-          custom art and a keepsake dedication.
+          Upload a clear photo of your child&apos;s face, pick the book type and
+          art style, and watch them step right into every illustrated page.
         </p>
       </div>
 
@@ -94,7 +147,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               step > s.id ? "done" : ""
             }`}
             onClick={() => {
-              if (s.id < step || (s.id > step && data.childName.trim())) {
+              if (s.id < step) {
                 setLocalError(null);
                 setStep(s.id);
               }
@@ -118,13 +171,94 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
 
         {step === 1 && (
           <div>
-            <h2 className="wizard-step-title">Who is the star of this story?</h2>
+            <h2 className="wizard-step-title">
+              Upload a prominent face photo of your child
+            </h2>
             <p className="wizard-step-subtitle">
-              Tell us a little about your child. Uploading a photo lets Gemini
-              illustrate them right onto the cover and every page.
+              Gemini AI preserves your child&apos;s exact face in the art style
+              you choose so they star on the cover and every page of the book.
             </p>
 
-            <div className="form-grid">
+            {/* Primary Face Upload Hero */}
+            <div className="form-field" style={{ marginBottom: 24 }}>
+              <input
+                ref={mainFileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleMainPhotoSelect}
+                style={{ display: "none" }}
+              />
+              <div
+                id="adv-photo-dropzone"
+                className={`upload-zone face-upload-hero ${
+                  data.photo ? "has-photo" : ""
+                }`}
+                role="button"
+                tabIndex={0}
+                onClick={() => mainFileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    mainFileInputRef.current?.click();
+                  }
+                }}
+              >
+                {data.photo ? (
+                  <img
+                    src={data.photo.dataUrl}
+                    alt="Uploaded child face preview"
+                    className="upload-preview face-preview-lg"
+                  />
+                ) : (
+                  <div className="upload-icon-box">
+                    <Camera size={30} />
+                  </div>
+                )}
+                <div style={{ flex: 1 }}>
+                  <strong
+                    style={{
+                      display: "block",
+                      fontSize: "1.05rem",
+                      marginBottom: 4,
+                    }}
+                  >
+                    {data.photo
+                      ? "Face photo ready! Tap to swap photo"
+                      : "Tap to upload your child's photo"}
+                  </strong>
+                  <span
+                    style={{
+                      display: "block",
+                      fontSize: "0.86rem",
+                      color: "var(--ink-muted)",
+                      marginBottom: 8,
+                    }}
+                  >
+                    Best results: clear, well-lit, front-facing photo where your
+                    child&apos;s face is prominent and smiling.
+                  </span>
+                  <div className="face-tips-row">
+                    <span>Clear face</span>
+                    <span>Good lighting</span>
+                    <span>No sunglasses</span>
+                  </div>
+                </div>
+                {data.photo && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onChange({ photo: null });
+                    }}
+                  >
+                    <Trash2 size={15} /> Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="form-grid" style={{ marginBottom: 24 }}>
               <div className="form-field">
                 <label htmlFor="adv-child-name" className="form-label">
                   Child&apos;s First Name *
@@ -141,7 +275,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
 
               <div className="form-field">
                 <label htmlFor="adv-child-age" className="form-label">
-                  Child&apos;s Age (adjusts reading level)
+                  Child&apos;s Age
                 </label>
                 <select
                   id="adv-child-age"
@@ -155,7 +289,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                     <option key={age} value={age}>
                       {age} {age === 1 ? "year old" : "years old"}
                       {age <= 2
-                        ? " (Board book rhythm)"
+                        ? " (Board book)"
                         : age <= 4
                           ? " (Toddler read-aloud)"
                           : " (Early reader)"}
@@ -163,83 +297,99 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                   ))}
                 </select>
               </div>
+            </div>
 
-              <div className="form-field full">
-                <label className="form-label">
-                  Child&apos;s Photo (Optional — turns into illustrated character art)
-                </label>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoSelect}
-                  style={{ display: "none" }}
-                />
-                <div
-                  id="adv-photo-dropzone"
-                  className="upload-zone"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => fileInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                >
-                  {data.photo ? (
-                    <img
-                      src={data.photo.dataUrl}
-                      alt="Uploaded child preview"
-                      className="upload-preview"
-                    />
-                  ) : (
-                    <div className="upload-icon-box">
-                      <Camera size={28} />
-                    </div>
-                  )}
-                  <div style={{ flex: 1 }}>
-                    <strong style={{ display: "block", marginBottom: 4 }}>
-                      {data.photo
-                        ? "Photo ready! Click to swap photo"
-                        : "Upload a clear front-facing photo"}
-                    </strong>
-                    <span
-                      style={{ fontSize: "0.85rem", color: "var(--ink-muted)" }}
-                    >
-                      PNG, JPG, or WEBP — resized automatically in your browser
-                      for fast, private illustration.
-                    </span>
-                  </div>
-                  {data.photo && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onChange({ photo: null });
-                      }}
-                    >
-                      <Trash2 size={15} /> Remove
-                    </button>
-                  )}
+            {/* Optional Additional Faces (Sibling, Parent, Pet) */}
+            <div className="extra-faces-section">
+              <div className="extra-faces-header">
+                <div>
+                  <span className="form-label">
+                    Want more faces in the book? (Optional)
+                  </span>
+                  <p
+                    style={{
+                      margin: "2px 0 0",
+                      fontSize: "0.82rem",
+                      color: "var(--ink-subtle)",
+                    }}
+                  >
+                    Add a sibling, parent, grandparent, or pet so they appear
+                    right alongside {data.childName || "your child"}.
+                  </p>
                 </div>
+                {data.extraCharacters.length < 3 && (
+                  <button
+                    id="adv-add-face-btn"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleAddExtraCharacter}
+                  >
+                    <UserPlus size={14} /> Add Face
+                  </button>
+                )}
               </div>
 
-              <div className="form-field full">
-                <label htmlFor="adv-favorite-detail" className="form-label">
-                  Favorite Toy, Pet, or Special Detail (Optional)
-                </label>
-                <input
-                  id="adv-favorite-detail"
-                  type="text"
-                  className="input"
-                  value={data.favoriteDetail}
-                  onChange={(e) => onChange({ favoriteDetail: e.target.value })}
-                  placeholder="e.g., their blue dinosaur Barnaby, red rain boots, or puppy Biscuit"
-                />
-              </div>
+              {data.extraCharacters.length > 0 && (
+                <div className="extra-faces-list">
+                  {data.extraCharacters.map((char) => (
+                    <div key={char.id} className="extra-face-row">
+                      <label className="extra-face-upload">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: "none" }}
+                          onChange={(e) => handleExtraPhotoSelect(char.id, e)}
+                        />
+                        {char.photo ? (
+                          <img
+                            src={char.photo.dataUrl}
+                            alt={char.name || "Co-star face"}
+                          />
+                        ) : (
+                          <span>
+                            <Plus size={18} />
+                          </span>
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        className="input"
+                        value={char.name}
+                        onChange={(e) =>
+                          handleUpdateExtraCharacter(char.id, {
+                            name: e.target.value,
+                          })
+                        }
+                        placeholder="Name (e.g., Sam)"
+                      />
+                      <select
+                        className="select"
+                        value={char.role}
+                        onChange={(e) =>
+                          handleUpdateExtraCharacter(char.id, {
+                            role: e.target.value,
+                          })
+                        }
+                      >
+                        <option value="Sibling">Sibling</option>
+                        <option value="Mom">Mom</option>
+                        <option value="Dad">Dad</option>
+                        <option value="Grandparent">Grandparent</option>
+                        <option value="Best Friend">Best Friend</option>
+                        <option value="Pet">Pet</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => handleRemoveExtraCharacter(char.id)}
+                        aria-label="Remove character"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -247,15 +397,15 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
         {step === 2 && (
           <div>
             <h2 className="wizard-step-title">
-              Choose the adventure, goal &amp; illustration style
+              Pick the book type &amp; illustration art style
             </h2>
             <p className="wizard-step-subtitle">
-              Shape the world {data.childName || "your child"} will explore and
-              what you&apos;d like the story to celebrate.
+              Gemini will illustrate {data.childName || "your child"}&apos;s
+              uploaded face into this exact world and art style.
             </p>
 
             <div className="form-field" style={{ marginBottom: 24 }}>
-              <span className="form-label">Adventure Theme</span>
+              <span className="form-label">Type of Book</span>
               <div className="option-grid-3">
                 {ADVENTURE_THEMES.map((theme) => (
                   <button
@@ -281,19 +431,19 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
             </div>
 
             <div className="form-field" style={{ marginBottom: 24 }}>
-              <span className="form-label">Story Purpose</span>
+              <span className="form-label">Art Style</span>
               <div className="option-grid-3">
-                {LEARNING_GOALS.map((goal) => (
+                {ART_STYLES.map((style) => (
                   <button
-                    key={goal.id}
+                    key={style.id}
                     type="button"
                     className={`choice-card ${
-                      data.goal === goal.id ? "selected" : ""
+                      data.artStyle === style.id ? "selected" : ""
                     }`}
-                    onClick={() => onChange({ goal: goal.id })}
+                    onClick={() => onChange({ artStyle: style.id })}
                   >
-                    <strong>{goal.title}</strong>
-                    <span>{goal.description}</span>
+                    <strong>{style.label}</strong>
+                    <span>{style.description}</span>
                   </button>
                 ))}
               </div>
@@ -319,7 +469,21 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               </div>
 
               <div className="form-field">
-                <span className="form-label">Book Length</span>
+                <span className="form-label">Story Focus &amp; Pages</span>
+                <div className="chip-group" style={{ marginBottom: 8 }}>
+                  {LEARNING_GOALS.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      className={`chip-btn ${
+                        data.goal === g.id ? "selected" : ""
+                      }`}
+                      onClick={() => onChange({ goal: g.id })}
+                    >
+                      {g.id}
+                    </button>
+                  ))}
+                </div>
                 <div className="chip-group">
                   {([4, 6, 8] as const).map((count) => (
                     <button
@@ -330,88 +494,47 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                       }`}
                       onClick={() => onChange({ pageCount: count })}
                     >
-                      {count} Pages
+                      {count} Pages{count === 4 ? " (Fast)" : ""}
                     </button>
                   ))}
                 </div>
               </div>
-            </div>
 
-            <div className="form-field">
-              <span className="form-label">Illustration Style</span>
-              <div className="option-grid-2">
-                {ART_STYLES.map((style) => (
-                  <button
-                    key={style.id}
-                    type="button"
-                    className={`choice-card ${
-                      data.artStyle === style.id ? "selected" : ""
-                    }`}
-                    onClick={() => onChange({ artStyle: style.id })}
-                  >
-                    <strong>{style.label}</strong>
-                    <span>{style.description}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div>
-            <h2 className="wizard-step-title">Add a personal dedication</h2>
-            <p className="wizard-step-subtitle">
-              Printed in warm handwritten script on the opening page of{" "}
-              {data.childName || "your child"}&apos;s book.
-            </p>
-
-            <div className="form-field" style={{ marginBottom: 20 }}>
-              <label htmlFor="adv-dedication" className="form-label">
-                Dedication Message
-              </label>
-              <textarea
-                id="adv-dedication"
-                className="textarea"
-                rows={4}
-                value={data.dedication}
-                onChange={(e) => onChange({ dedication: e.target.value })}
-                placeholder={`To our dearest ${data.childName || "little one"}, may you always find magic in every day. Love, Mom & Dad`}
-              />
-            </div>
-
-            <div className="form-field" style={{ marginBottom: 16 }}>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  cursor: "pointer",
-                  fontSize: "0.92rem",
-                }}
-              >
+              <div className="form-field">
+                <label htmlFor="adv-favorite-detail" className="form-label">
+                  Favorite Toy or Detail (Optional)
+                </label>
                 <input
-                  type="checkbox"
-                  checked={data.includePhotoSpots}
-                  onChange={(e) =>
-                    onChange({ includePhotoSpots: e.target.checked })
-                  }
+                  id="adv-favorite-detail"
+                  type="text"
+                  className="input"
+                  value={data.favoriteDetail}
+                  onChange={(e) => onChange({ favoriteDetail: e.target.value })}
+                  placeholder="e.g., blue dinosaur, yellow boots, teddy"
                 />
-                <span>
-                  Include scrapbook photo callouts like{" "}
-                  <strong>[Photo of {data.childName || "Child"}]</strong> inside
-                  the story for physical printing
-                </span>
-              </label>
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="adv-dedication" className="form-label">
+                  Dedication Note (Optional)
+                </label>
+                <input
+                  id="adv-dedication"
+                  type="text"
+                  className="input"
+                  value={data.dedication}
+                  onChange={(e) => onChange({ dedication: e.target.value })}
+                  placeholder={`For ${data.childName || "our star"}, with all our love!`}
+                />
+              </div>
             </div>
 
             {!aiConnected && (
               <div className="mode-callout">
                 <div>
-                  <strong>Instant Magic Preview Ready:</strong> No Gemini API
-                  key is connected yet. You can generate a personalized Magic
-                  Preview right now, or connect a Gemini key for bespoke AI text
-                  &amp; custom illustrations.
+                  <strong>Connect Gemini AI for face-personalized art:</strong>{" "}
+                  Without a Gemini API key, BookMagic runs in Magic Preview
+                  mode.
                 </div>
                 <button
                   type="button"
@@ -430,20 +553,23 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
             id="adv-back-btn"
             type="button"
             className="btn btn-ghost"
-            onClick={handleBack}
+            onClick={() => {
+              setLocalError(null);
+              setStep(1);
+            }}
             disabled={step === 1}
           >
             <ArrowLeft size={16} /> Back
           </button>
 
-          {step < 3 ? (
+          {step === 1 ? (
             <button
               id="adv-next-btn"
               type="button"
               className="btn btn-primary"
               onClick={handleNext}
             >
-              Continue <ArrowRight size={16} />
+              Choose Book &amp; Art Style <ArrowRight size={16} />
             </button>
           ) : (
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -453,7 +579,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                   className="btn btn-secondary"
                   onClick={() => onGenerate(false)}
                 >
-                  Quick Preview
+                  Instant Demo Preview
                 </button>
               )}
               <button
@@ -464,7 +590,9 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               >
                 <Sparkles size={16} />
                 {aiConnected
-                  ? "Illustrate My Book with Gemini"
+                  ? uploadedFaceCount > 1
+                    ? `Generate Book (${uploadedFaceCount} Faces)`
+                    : `Generate Book with ${data.childName || "Child"}'s Face`
                   : "Create Magic Preview Book"}
               </button>
             </div>

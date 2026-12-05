@@ -113,6 +113,12 @@ export function buildPreviewAdventureBook(data: AdventureFormData): Storybook {
       occasionOrTone: data.occasion,
     },
     referencePhoto: data.photo,
+    referenceFaces: [
+      ...(data.photo
+        ? [{ id: "main", name, role: "Main Star", photo: data.photo }]
+        : []),
+      ...data.extraCharacters.filter((c) => c.photo),
+    ],
     pages: selectedPages,
   };
 }

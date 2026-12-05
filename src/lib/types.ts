@@ -28,8 +28,10 @@ export type Occasion =
 export type ArtStyle =
   | "Warm Watercolor"
   | "Whimsical Gouache"
+  | "3D Animated Storybook"
   | "Classic Storybook"
-  | "Playful Paper Cutout";
+  | "Playful Paper Cutout"
+  | "Storybook Anime";
 
 export type StoryTone = "Sentimental" | "Funny" | "Adventurous" | "Poetic";
 
@@ -37,6 +39,13 @@ export interface PhotoPayload {
   base64: string;
   mimeType: string;
   dataUrl: string;
+}
+
+export interface CharacterFace {
+  id: string;
+  name: string;
+  role: string;
+  photo: PhotoPayload | null;
 }
 
 export interface AdventureFormData {
@@ -50,6 +59,7 @@ export interface AdventureFormData {
   dedication: string;
   favoriteDetail: string;
   photo: PhotoPayload | null;
+  extraCharacters: CharacterFace[];
   includePhotoSpots: boolean;
 }
 
@@ -90,6 +100,7 @@ export interface BookPage {
   text: string;
   imagePrompt: string;
   imageUrl: string;
+  imageError?: string;
   isGeneratingImage?: boolean;
 }
 
@@ -100,16 +111,20 @@ export interface Storybook {
   subtitle: string;
   dedication: string;
   coverImageUrl: string;
+  coverImageError?: string;
+  isRegeneratingCover?: boolean;
   coverPrompt: string;
   artStyle: ArtStyle;
   createdAt: string;
   mode: "gemini" | "preview";
+  imageModel?: string;
   meta: {
     heroName: string;
     themeLabel: string;
     occasionOrTone: string;
   };
   referencePhoto?: PhotoPayload | null;
+  referenceFaces?: CharacterFace[];
   pages: BookPage[];
 }
 

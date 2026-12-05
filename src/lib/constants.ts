@@ -60,6 +60,11 @@ export const LEARNING_GOALS: {
   description: string;
 }[] = [
   {
+    id: "Fun",
+    title: "Pure Joy & Giggles",
+    description: "Playful imagination, silly surprises, and warm read-aloud delight.",
+  },
+  {
     id: "Skill",
     title: "Build a Gentle Skill",
     description: "Brushing teeth, tidying toys, trying new foods, or taking turns.",
@@ -69,19 +74,14 @@ export const LEARNING_GOALS: {
     title: "Discover Something New",
     description: "Colors, counting, gentle animals, nature, or how things work.",
   },
-  {
-    id: "Fun",
-    title: "Pure Joy & Giggles",
-    description: "Playful imagination, silly surprises, and warm read-aloud delight.",
-  },
 ];
 
 export const OCCASIONS: Occasion[] = [
   "Birthday",
+  "Just Because",
   "New Baby",
   "Holiday",
   "Milestone",
-  "Just Because",
 ];
 
 export const ART_STYLES: {
@@ -94,28 +94,42 @@ export const ART_STYLES: {
     id: "Warm Watercolor",
     label: "Warm Watercolor",
     promptStyle:
-      "soft hand-painted watercolor children's picture book illustration on textured cotton paper, warm golden sunlit tones, gentle ink linework",
+      "soft hand-painted watercolor children's picture book illustration on textured cotton paper, warm golden sunlit tones, gentle expressive ink linework, faithful storybook portrait likeness",
     description: "Delicate brushwork on textured cream cotton paper.",
+  },
+  {
+    id: "3D Animated Storybook",
+    label: "3D Animated Film",
+    promptStyle:
+      "heartwarming 3D animated feature film storybook illustration in the style of Pixar and Disney picture books, soft cinematic lighting, rich tactile fabrics, highly recognizable stylized facial likeness",
+    description: "Luminous Pixar-inspired 3D storybook characters.",
   },
   {
     id: "Whimsical Gouache",
     label: "Whimsical Gouache",
     promptStyle:
-      "cozy matte gouache children's storybook illustration, rich terracotta, sage green, and honey gold palette, modern heirloom picture book aesthetic",
-    description: "Rich velvety color and expressive storybook charm.",
+      "cozy matte gouache children's storybook illustration, rich terracotta, sage green, and honey gold palette, modern heirloom picture book aesthetic with clear expressive faces",
+    description: "Rich velvety color and modern heirloom charm.",
   },
   {
     id: "Classic Storybook",
-    label: "Classic Storybook",
+    label: "Classic Ink & Wash",
     promptStyle:
-      "timeless Beatrix Potter and classic golden-age picture book illustration, fine ink outlines, soft pastel washes, heartwarming detail",
+      "timeless Beatrix Potter and classic golden-age picture book illustration, fine ink outlines, soft pastel washes, heartwarming detail and recognizable facial features",
     description: "Timeless ink-and-wash art built to be passed down.",
+  },
+  {
+    id: "Storybook Anime",
+    label: "Ghibli Picture Book",
+    promptStyle:
+      "warm hand-painted Studio Ghibli inspired storybook illustration, lush sunlit backgrounds, gentle expressive eyes and faithful likeness, cozy nostalgic atmosphere",
+    description: "Lush hand-painted anime picture book warmth.",
   },
   {
     id: "Playful Paper Cutout",
     label: "Paper Cutout",
     promptStyle:
-      "layered tactile paper collage and pastel picture book illustration inspired by Eric Carle, vibrant playful shapes, soft handcrafted shadows",
+      "layered tactile paper collage and pastel picture book illustration, vibrant playful shapes, soft handcrafted shadows, with a charming clearly illustrated face",
     description: "Tactile layered shapes full of toddler-friendly color.",
   },
 ];
@@ -247,11 +261,12 @@ export const DEFAULT_ADVENTURE_DATA: AdventureFormData = {
   goal: "Fun",
   occasion: "Birthday",
   artStyle: "Warm Watercolor",
-  pageCount: 6,
+  pageCount: 4,
   dedication:
     "To our little explorer — may every page of your life be filled with wonder, kindness, and big giggles.",
   favoriteDetail: "",
   photo: null,
+  extraCharacters: [],
   includePhotoSpots: false,
 };
 
@@ -276,10 +291,10 @@ export const DEFAULT_FAMILY_DATA: FamilyFormData = {
 };
 
 export const LOADING_MESSAGES = [
-  "Opening the inkwell and warming the paper...",
-  "Weaving your memories into gentle sentences...",
-  "Mixing watercolor skies and sunlit paths...",
-  "Drawing every friendly woodland detail...",
+  "Studying your uploaded photo to keep every smile recognizable...",
+  "Writing personalized pages around your child's adventure...",
+  "Painting the illustrated book cover in your chosen art style...",
+  "Drawing every page with your child as the unmistakable hero...",
   "Binding your pages with gold thread...",
 ];
 
@@ -332,7 +347,7 @@ export const SAMPLE_BOOKS: Storybook[] = [
     id: "sample-story-of-us",
     kind: "family",
     title: "How Our Family Bloomed",
-    subtitle: "The Story of Maya, Sam & Little Maya",
+    subtitle: "The Story of Priya, Daniel & Little Maya",
     dedication:
       "Every road we walked led us straight to our favorite adventure of all — becoming your parents.",
     coverImageUrl: "/images/scene-family.jpg",
