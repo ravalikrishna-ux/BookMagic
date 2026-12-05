@@ -6,15 +6,16 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
-  Calendar,
   Camera,
   Check,
   Edit3,
   Heart,
   KeyRound,
+  Library,
   Lock,
   Palette,
   RotateCcw,
+  Settings,
   Sparkles,
   Trash2,
   UserRound,
@@ -38,25 +39,15 @@ interface ValentineWizardProps {
   onChange: (patch: Partial<ValentineFormData>) => void;
   onResetDraft: () => void;
   onGenerate: (useLiveAi: boolean) => void;
-  onReadSample?: () => void;
+  onReadSample: () => void;
+  onOpenBookshelf: () => void;
+  savedCount: number;
   aiConnected: boolean;
   onOpenSettings: () => void;
   error: string | null;
 }
 
-const TOTAL_GUIDED_STEPS = 9;
-
-const STEP_META: { step: number; shortLabel: string; pageJob: string }[] = [
-  { step: 1, shortLabel: "Names", pageJob: "Cover & All 12 Spreads" },
-  { step: 2, shortLabel: "The Meeting", pageJob: "True Thing 1 • Page 2" },
-  { step: 3, shortLabel: "Tiny Detail", pageJob: "True Thing 2 • Pages 1, 6, 12" },
-  { step: 4, shortLabel: "Private Language", pageJob: "True Thing 3 • Pages 3 & 10" },
-  { step: 5, shortLabel: "Hard Chapter", pageJob: "True Thing 4 • Page 5" },
-  { step: 6, shortLabel: "Your Ritual", pageJob: "True Thing 5 • Pages 4 & 10" },
-  { step: 7, shortLabel: "Your Child", pageJob: "True Thing 6 • Pages 8–10" },
-  { step: 8, shortLabel: "Characters", pageJob: "Photos or Illustrated" },
-  { step: 9, shortLabel: "Page 11 Note", pageJob: "Verbatim Gift Page" },
-];
+const TOTAL_STEPS = 9;
 
 export const ValentineWizard: React.FC<ValentineWizardProps> = ({
   data,
@@ -66,6 +57,8 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
   onResetDraft,
   onGenerate,
   onReadSample,
+  onOpenBookshelf,
+  savedCount,
   aiConnected,
   onOpenSettings,
   error,
@@ -75,38 +68,39 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
   const coupleInputRef = useRef<HTMLInputElement>(null);
   const childInputRef = useRef<HTMLInputElement>(null);
 
-  const safeStep = Math.max(0, Math.min(TOTAL_GUIDED_STEPS, step));
+  const safeStep = Math.max(1, Math.min(TOTAL_STEPS, step || 1));
   const livePage11Preview = useMemo(() => buildVerbatimPage11Text(data), [data]);
 
-  const hasStartedDraft = Boolean(
-    data.giverName.trim() ||
-      data.partnerName.trim() ||
-      data.childName.trim() ||
+  const giver = data.giverName.trim();
+  const partner = data.partnerName.trim();
+  const child = data.childName.trim();
+
+  const giverDisplay = giver || "You";
+  const partnerDisplay = partner || "your partner";
+  const childDisplay = child || "your little one";
+
+  const hasAnyDraft = Boolean(
+    giver ||
+      partner ||
+      child ||
+      data.meetingPlace.trim() ||
       data.detailOnlyYouKnow.trim() ||
       data.ordinaryMagic.trim()
   );
 
-  const giverDisplay = data.giverName.trim() || "You";
-  const partnerDisplay = data.partnerName.trim() || "your partner";
-  const childDisplay = data.childName.trim() || "your child";
-
   const goToStep = (next: number) => {
     setLocalError(null);
-    onStepChange(Math.max(0, Math.min(TOTAL_GUIDED_STEPS, next)));
+    onStepChange(Math.max(1, Math.min(TOTAL_STEPS, next)));
   };
 
   const handleNext = () => {
     if (safeStep === 1) {
-      if (!data.giverName.trim() || !data.partnerName.trim()) {
-        setLocalError(
-          "Please enter both your name and your partner's name to continue."
-        );
+      if (!partner || !giver) {
+        setLocalError("Enter your partner's name and your name to personalize the cover.");
         return;
       }
-      if (!data.childName.trim()) {
-        setLocalError(
-          "Please enter your child's name so we can weave them into the story."
-        );
+      if (!child) {
+        setLocalError("Add your child's name so we can weave them into the newest chapter.");
         return;
       }
     }
@@ -151,15 +145,9 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
   };
 
   const validateAndGenerate = (useLiveAi: boolean) => {
-    if (
-      !data.giverName.trim() ||
-      !data.partnerName.trim() ||
-      !data.childName.trim()
-    ) {
-      setLocalError(
-        "Please add your name, your partner's name, and your child's name first."
-      );
-      onStepChange(1);
+    if (!giver || !partner || !child) {
+      setLocalError("Add your three names first so every page is personalized.");
+      goToStep(1);
       return;
     }
     setLocalError(null);
@@ -171,1045 +159,1021 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
       ? VALENTINE_INSPIRATION.privateLanguageNickname
       : VALENTINE_INSPIRATION.privateLanguagePhrase;
 
-  const currentMeta = STEP_META.find((m) => m.step === safeStep);
+  const progressPct = Math.round((safeStep / TOTAL_STEPS) * 100);
 
-  // =========================================================================
-  // STEP 0 — WARM GUIDED WELCOME
-  // =========================================================================
-  if (safeStep === 0) {
-    return (
-      <div className="container wizard-shell valentine-guided-shell">
-        <div className="valentine-welcome-grid">
-          <div className="valentine-welcome-copy">
-            <span className="valentine-pill">
-              <Heart size={13} fill="currentColor" />
-              Valentine&apos;s Edition &bull; For New Parents (1 Child)
-            </span>
+  // Live "carrot" quote preview that updates as they type on Steps 2–6
+  const liveBookWhisper = useMemo(() => {
+    if (safeStep === 2) {
+      const place =
+        data.meetingPlace.trim() ||
+        VALENTINE_MEETING_CHIPS.find((c) => c.id === data.meetingChip)
+          ?.defaultPlace ||
+        "that afternoon";
+      return {
+        page: "Page 2 Preview",
+        line: `“Then came ${place}. ${partnerDisplay} was there. ${giverDisplay} was there.”`,
+      };
+    }
+    if (safeStep === 3) {
+      const detail = data.detailOnlyYouKnow.trim() || "a spilled iced latte";
+      return {
+        page: "Page 1 Motif Preview",
+        line: `“Neither of them knew that ${detail} was about to change everything.”`,
+      };
+    }
+    if (safeStep === 4) {
+      const phrase =
+        data.privateLanguage.trim() ||
+        (data.privateLanguageKind === "nickname" ? "Honeybee" : "Same team, always");
+      return {
+        page: "Page 3 Dialogue Preview",
+        line:
+          data.privateLanguageKind === "nickname"
+            ? `“By the end of it, ${giverDisplay} had a new name for ${partnerDisplay}: ‘${phrase}.’ It stuck.”`
+            : `“Soon they had a language all their own: ‘${phrase}.’ It stuck.”`,
+      };
+    }
+    if (safeStep === 5) {
+      const chip =
+        VALENTINE_HARD_CHAPTER_CHIPS.find((c) => c.id === data.hardChapterChip)
+          ?.proseClause || "a hard chapter";
+      const custom = data.hardChapterNote.trim();
+      return {
+        page: "Page 5 Honest Beat",
+        line: `“It wasn't all easy. There was ${custom || chip}. They didn't stop. That's the whole thing.”`,
+      };
+    }
+    if (safeStep === 6) {
+      const ritual = data.ordinaryMagic.trim() || "Sunday morning pancakes";
+      return {
+        page: "Page 10 Peak Preview",
+        line: `“Now ${ritual} has a third person in it. The house is messier. The hearts are exactly full.”`,
+      };
+    }
+    return null;
+  }, [
+    safeStep,
+    data.meetingPlace,
+    data.meetingChip,
+    data.detailOnlyYouKnow,
+    data.privateLanguage,
+    data.privateLanguageKind,
+    data.hardChapterChip,
+    data.hardChapterNote,
+    data.ordinaryMagic,
+    giverDisplay,
+    partnerDisplay,
+  ]);
 
-            <h1 className="valentine-welcome-title">
-              Look What Love Made.
-            </h1>
-
-            <p className="valentine-welcome-lead">
-              A 12-spread personalized hardcover about how you two met, what you
-              weathered, and the little person who just joined your favorite
-              ritual — ending with{" "}
-              <strong>Page 11 printed verbatim in your own words.</strong>
-            </p>
-
-            <div className="valentine-welcome-steps">
-              <div className="valentine-welcome-step">
-                <span className="welcome-step-num">1</span>
-                <div>
-                  <strong>Guided 3-minute story</strong>
-                  <span>
-                    One calm question at a time, auto-saved on your phone.
-                  </span>
-                </div>
-              </div>
-              <div className="valentine-welcome-step">
-                <span className="welcome-step-num">2</span>
-                <div>
-                  <strong>Photos completely optional</strong>
-                  <span>
-                    Upload your photos — or skip them and use charming
-                    illustrated characters.
-                  </span>
-                </div>
-              </div>
-              <div className="valentine-welcome-step">
-                <span className="welcome-step-num">3</span>
-                <div>
-                  <strong>Heirloom 30-page hardcover</strong>
-                  <span>
-                    Order by <strong>Fri, Jan 29, 2027</strong> for Feb 12
-                    delivery. Instant digital copy ready tonight.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="valentine-welcome-ctas">
-              <button
-                id="val-welcome-start"
-                type="button"
-                className="btn btn-primary btn-lg"
-                onClick={() => goToStep(1)}
-              >
-                <Heart size={17} />
-                {hasStartedDraft
-                  ? "Continue Your Story"
-                  : "Begin Your Story (3 min)"}
-                <ArrowRight size={17} />
-              </button>
-              {onReadSample && (
-                <button
-                  id="val-welcome-sample"
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={onReadSample}
-                >
-                  <BookOpen size={16} /> Peek Inside Sample Book
-                </button>
-              )}
-            </div>
-
-            {hasStartedDraft && (
-              <p className="valentine-resume-note">
-                <Check size={13} /> We saved your draft for{" "}
-                <strong>
-                  {data.giverName || "you"} &amp; {data.partnerName || "your partner"}
-                </strong>
-                .{" "}
-                <button
-                  type="button"
-                  className="inline-link-btn"
-                  onClick={onResetDraft}
-                >
-                  Start fresh
-                </button>
-              </p>
-            )}
-          </div>
-
-          <div className="valentine-welcome-preview" aria-hidden="true">
-            <div className="valentine-welcome-photo-card">
-              <img
-                src="/images/scene-family.jpg"
-                alt="Warm watercolor couple and baby keepsake book preview"
-              />
-              <span className="welcome-cover-badge">
-                12 Spreads &bull; 30 Print Pages
-              </span>
-            </div>
-            <div className="valentine-welcome-letter-card">
-              <span className="valentine-letter-kicker">
-                Page 11 &bull; Printed Verbatim
-              </span>
-              <p className="valentine-letter-handwriting">
-                &ldquo;A note, from Jordan to Maya:
-                <br />
-                I knew it was you when you laughed until you cried over burnt
-                toast and didn&apos;t care at all.
-                <br />
-                I was right. Look what love made.
-                <br />
-                Happy Valentine&apos;s Day.&rdquo;
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // STEPS 1–9 — GUIDED ONE-MOMENT-AT-A-TIME EXPERIENCE
-  // =========================================================================
   return (
-    <div className="container wizard-shell valentine-guided-shell">
-      {/* Compact Guided Progress Top Bar */}
-      <div className="guided-topbar">
-        <div className="guided-topbar-row">
-          <div className="guided-step-counter">
-            <span className="valentine-pill">
-              <Heart size={12} fill="currentColor" />
-              Step {safeStep} of {TOTAL_GUIDED_STEPS}
-            </span>
-            {currentMeta && (
-              <span className="guided-step-job">{currentMeta.pageJob}</span>
-            )}
-          </div>
-          <div className="valentine-hero-meta">
-            <span className="valentine-autosave-badge">
-              <Check size={12} /> Auto-saved
-            </span>
+    <div className="fs-guided-shell">
+      {/* Ultra-Minimal Full-Screen Top Bar */}
+      <header className="fs-topbar">
+        <div className="fs-topbar-left">
+          {safeStep > 1 ? (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={onResetDraft}
-              style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+              className="fs-icon-link"
+              onClick={() => goToStep(safeStep - 1)}
+              aria-label="Go to previous step"
             >
-              <RotateCcw size={12} /> Reset
+              <ArrowLeft size={16} />
+              <span>Back</span>
             </button>
+          ) : (
+            <span className="fs-brand-mini">
+              <Heart size={15} fill="currentColor" />
+              <strong>BookMagic</strong>
+            </span>
+          )}
+        </div>
+
+        <div className="fs-topbar-center">
+          <div className="fs-progress-meta">
+            <span>
+              Step <strong>{safeStep}</strong> of {TOTAL_STEPS}
+            </span>
+            <span className="fs-autosave-dot" title="Progress saved automatically">
+              <Check size={11} /> Saved
+            </span>
+          </div>
+          <div className="fs-progress-bar" aria-hidden="true">
+            <div
+              className="fs-progress-fill"
+              style={{ width: `${progressPct}%` }}
+            />
           </div>
         </div>
 
-        <div className="guided-progress-track" aria-hidden="true">
-          <div
-            className="guided-progress-fill"
-            style={{
-              width: `${Math.round((safeStep / TOTAL_GUIDED_STEPS) * 100)}%`,
-            }}
-          />
+        <div className="fs-topbar-right">
+          <button
+            type="button"
+            className="fs-icon-link"
+            onClick={onReadSample}
+            title="Peek inside a sample finished book"
+          >
+            <BookOpen size={15} />
+            <span className="fs-hide-mobile">Sample</span>
+          </button>
+          {savedCount > 0 && (
+            <button
+              type="button"
+              className="fs-icon-link"
+              onClick={onOpenBookshelf}
+              title="Open your saved books"
+            >
+              <Library size={15} />
+              <span className="fs-hide-mobile">Saved ({savedCount})</span>
+            </button>
+          )}
+          {hasAnyDraft && (
+            <button
+              type="button"
+              className="fs-icon-link"
+              onClick={onResetDraft}
+              title="Start over"
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="fs-icon-link"
+            onClick={onOpenSettings}
+            aria-label="AI Settings"
+            title={
+              aiConnected
+                ? "Gemini AI Connected"
+                : "Preview Mode — click to connect Gemini API key"
+            }
+          >
+            <span
+              className={`status-dot ${aiConnected ? "connected" : ""}`}
+              style={{ width: 7, height: 7 }}
+            />
+            <Settings size={14} />
+          </button>
         </div>
+      </header>
 
-        <div className="guided-step-pills" role="tablist" aria-label="Story steps">
-          {STEP_META.map((m) => {
-            const isActive = m.step === safeStep;
-            const isPast = m.step < safeStep;
-            return (
-              <button
-                key={m.step}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`guided-pill-dot ${
-                  isActive ? "active" : isPast ? "done" : ""
-                }`}
-                onClick={() => {
-                  // Only allow jumping forward past Step 1 if names are entered
-                  if (
-                    m.step > 1 &&
-                    (!data.giverName.trim() ||
-                      !data.partnerName.trim() ||
-                      !data.childName.trim())
-                  ) {
-                    setLocalError(
-                      "Add your three names first so every step personalizes to your family."
-                    );
-                    goToStep(1);
-                    return;
-                  }
-                  goToStep(m.step);
-                }}
-              >
-                <span>{m.step}</span>
-                <span className="guided-pill-text">{m.shortLabel}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {(localError || error) && (
-        <div className="error-banner" role="alert">
-          <AlertCircle size={18} />
-          <span>{localError || error}</span>
-        </div>
-      )}
-
-      {/* Focused Guided Card */}
-      <div className="wizard-card guided-stage-card" key={safeStep}>
-        {/* STEP 1: NAMES */}
-        {safeStep === 1 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">Let&apos;s begin</span>
-            <h1 className="guided-question">
-              First, who is inside this love story?
-            </h1>
-            <p className="guided-helper">
-              We&apos;ll weave your three names naturally across the cover and
-              all 12 heirloom spreads.
-            </p>
-
-            <div className="guided-names-stack">
-              <div className="form-group">
-                <label htmlFor="val-giver">Your Name (the giver)</label>
-                <input
-                  id="val-giver"
-                  type="text"
-                  className="text-input guided-input-lg"
-                  placeholder="e.g., Jordan"
-                  maxLength={MAX_NAME_LENGTH}
-                  value={data.giverName}
-                  onChange={(e) => onChange({ giverName: e.target.value })}
-                  onKeyDown={handleKeyAdvance}
-                  autoFocus
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="val-partner">
-                  Your Partner&apos;s Name (the recipient)
-                </label>
-                <input
-                  id="val-partner"
-                  type="text"
-                  className="text-input guided-input-lg"
-                  placeholder="e.g., Maya"
-                  maxLength={MAX_NAME_LENGTH}
-                  value={data.partnerName}
-                  onChange={(e) => onChange({ partnerName: e.target.value })}
-                  onKeyDown={handleKeyAdvance}
-                />
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="val-child">
-                  Your Child&apos;s Name (the newest chapter)
-                </label>
-                <input
-                  id="val-child"
-                  type="text"
-                  className="text-input guided-input-lg"
-                  placeholder="e.g., Leo"
-                  maxLength={MAX_NAME_LENGTH}
-                  value={data.childName}
-                  onChange={(e) => onChange({ childName: e.target.value })}
-                  onKeyDown={handleKeyAdvance}
-                />
-              </div>
+      {/* Centered Single-Viewport Guided Stage */}
+      <div className="fs-stage-wrap">
+        <div className="fs-stage-inner" key={safeStep}>
+          {(localError || error) && (
+            <div className="error-banner" role="alert" style={{ marginBottom: 18 }}>
+              <AlertCircle size={17} />
+              <span>{localError || error}</span>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 2: TRUE THING 1 — THE MEETING */}
-        {safeStep === 2 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">True Thing 1 of 6</span>
-            <h1 className="guided-question">
-              Where did you and {partnerDisplay} first meet?
-            </h1>
-            <p className="guided-helper">
-              Tap one below, then add one specific line if you&apos;d like. This
-              becomes the Page 2 scene everyone still retells.
-            </p>
+          {/* =============================================================== */}
+          {/* STEP 1 — IMMEDIATE CARROT + START KEYING IN FROM SECOND ZERO    */}
+          {/* =============================================================== */}
+          {safeStep === 1 && (
+            <div className="fs-step-block">
+              {/* Live Dangling-Carrot Keepsake Book Preview */}
+              <div className="carrot-book-teaser">
+                <div className="carrot-book-cover">
+                  <img
+                    src="/images/scene-family.jpg"
+                    alt="Look What Love Made keepsake hardcover preview"
+                  />
+                  <div className="carrot-book-overlay">
+                    <span className="carrot-book-kicker">
+                      Valentine&apos;s Keepsake &bull; 12 Spreads
+                    </span>
+                    <strong className="carrot-book-title">
+                      Look What Love Made
+                    </strong>
+                    <span className="carrot-book-sub">
+                      {partner || giver || child
+                        ? `For ${partner || "___"}, from ${giver || "___"} — with ${child || "___"}`
+                        : "Your love story + Page 11 in your own words"}
+                    </span>
+                  </div>
+                </div>
+                <div className="carrot-book-pitch">
+                  <span className="valentine-pill">
+                    <Heart size={12} fill="currentColor" />
+                    Takes 3 minutes &bull; Free instant reveal at the end
+                  </span>
+                  <h1 className="fs-question">
+                    Let&apos;s build <em>your</em> love story. Who&apos;s in it?
+                  </h1>
+                  <p className="fs-sub">
+                    Key in six small, true things — we&apos;ll bind them into a
+                    30-page hardcover you can preview free right away.
+                  </p>
+                </div>
+              </div>
 
-            <div className="chip-grid" style={{ marginBottom: 18 }}>
-              {VALENTINE_MEETING_CHIPS.map((chip) => (
+              <div className="fs-names-row">
+                <div className="fs-field">
+                  <label htmlFor="val-partner">Partner&apos;s name (the gift is for)</label>
+                  <input
+                    id="val-partner"
+                    type="text"
+                    className="fs-input"
+                    placeholder="e.g., Maya"
+                    maxLength={MAX_NAME_LENGTH}
+                    value={data.partnerName}
+                    onChange={(e) => onChange({ partnerName: e.target.value })}
+                    onKeyDown={handleKeyAdvance}
+                    autoFocus
+                  />
+                </div>
+                <div className="fs-field">
+                  <label htmlFor="val-giver">Your name (from)</label>
+                  <input
+                    id="val-giver"
+                    type="text"
+                    className="fs-input"
+                    placeholder="e.g., Jordan"
+                    maxLength={MAX_NAME_LENGTH}
+                    value={data.giverName}
+                    onChange={(e) => onChange({ giverName: e.target.value })}
+                    onKeyDown={handleKeyAdvance}
+                  />
+                </div>
+                <div className="fs-field">
+                  <label htmlFor="val-child">Your child&apos;s name</label>
+                  <input
+                    id="val-child"
+                    type="text"
+                    className="fs-input"
+                    placeholder="e.g., Leo"
+                    maxLength={MAX_NAME_LENGTH}
+                    value={data.childName}
+                    onChange={(e) => onChange({ childName: e.target.value })}
+                    onKeyDown={handleKeyAdvance}
+                  />
+                </div>
+              </div>
+
+              <div className="fs-cta-row">
                 <button
-                  key={chip.id}
+                  id="val-guided-next"
                   type="button"
-                  className={`chip-btn ${
-                    data.meetingChip === chip.id ? "selected" : ""
-                  }`}
-                  onClick={() => onChange({ meetingChip: chip.id })}
+                  className="btn btn-primary btn-lg fs-primary-btn"
+                  onClick={handleNext}
                 >
-                  {chip.label}
+                  Start Building {partner ? `${partner}'s` : "Their"} Book
+                  <ArrowRight size={18} />
                 </button>
-              ))}
+              </div>
+              <p className="fs-micro-trust">
+                Photos are optional &bull; Order hardcover by Fri, Jan 29 for
+                Feb 12 delivery (digital edition ready tonight)
+              </p>
             </div>
+          )}
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="val-meeting-place">
-                Optional specific place (one line)
-              </label>
+          {/* =============================================================== */}
+          {/* STEP 2 — TRUE THING 1: THE MEETING                              */}
+          {/* =============================================================== */}
+          {safeStep === 2 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker">True Thing 1 of 6 &bull; Page 2</span>
+              <h1 className="fs-question">
+                Where did you and {partnerDisplay} first meet?
+              </h1>
+              <p className="fs-sub">
+                Tap one, then add the specific spot if you like.
+              </p>
+
+              <div className="chip-grid fs-chips">
+                {VALENTINE_MEETING_CHIPS.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className={`chip-btn ${
+                      data.meetingChip === chip.id ? "selected" : ""
+                    }`}
+                    onClick={() => onChange({ meetingChip: chip.id })}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+
               <input
                 id="val-meeting-place"
                 type="text"
-                className="text-input guided-input-lg"
-                placeholder="e.g., Blue Bottle on 4th Street, or Sarah's rainy rooftop party"
+                className="fs-input"
+                placeholder="Optional: e.g., Blue Bottle on 4th Street, or Sarah's rainy rooftop"
                 value={data.meetingPlace}
                 onChange={(e) => onChange({ meetingPlace: e.target.value })}
                 onKeyDown={handleKeyAdvance}
                 autoFocus
               />
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 3: TRUE THING 2 — THE DETAIL ONLY YOU TWO KNOW */}
-        {safeStep === 3 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">True Thing 2 of 6</span>
-            <h1 className="guided-question">
-              What&apos;s one tiny thing about that day only you two remember?
-            </h1>
-            <p className="guided-helper">
-              This becomes your book&apos;s recurring thread — it opens Page 1,
-              returns at the quiet promise on Page 6, and signs off Page 12.
-            </p>
+          {/* =============================================================== */}
+          {/* STEP 3 — TRUE THING 2: THE TINY DETAIL (RECURRING MOTIF)        */}
+          {/* =============================================================== */}
+          {safeStep === 3 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker">
+                True Thing 2 of 6 &bull; Recurring Motif (Pages 1, 6 &amp; 12)
+              </span>
+              <h1 className="fs-question">
+                What&apos;s one tiny detail from that day only you two remember?
+              </h1>
+              <p className="fs-sub">
+                This becomes the secret thread woven through the opening, the
+                promise, and the final page.
+              </p>
 
-            <input
-              id="val-detail"
-              type="text"
-              className="text-input guided-input-lg"
-              placeholder="e.g., a spilled iced latte, the rainstorm outside, a borrowed green jacket"
-              value={data.detailOnlyYouKnow}
-              onChange={(e) => onChange({ detailOnlyYouKnow: e.target.value })}
-              onKeyDown={handleKeyAdvance}
-              autoFocus
-            />
+              <input
+                id="val-detail"
+                type="text"
+                className="fs-input"
+                placeholder="e.g., a spilled iced latte, the rainstorm outside, a borrowed green jacket"
+                value={data.detailOnlyYouKnow}
+                onChange={(e) => onChange({ detailOnlyYouKnow: e.target.value })}
+                onKeyDown={handleKeyAdvance}
+                autoFocus
+              />
 
-            <div className="valentine-inspo-row">
-              <span className="valentine-inspo-label">Quick ideas:</span>
-              {VALENTINE_INSPIRATION.detail.map((idea) => (
-                <button
-                  key={idea}
-                  type="button"
-                  className="valentine-inspo-pill"
-                  onClick={() => onChange({ detailOnlyYouKnow: idea })}
-                >
-                  {idea}
-                </button>
-              ))}
+              <div className="valentine-inspo-row">
+                <span className="valentine-inspo-label">Tap an idea:</span>
+                {VALENTINE_INSPIRATION.detail.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    className="valentine-inspo-pill"
+                    onClick={() => onChange({ detailOnlyYouKnow: idea })}
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 4: TRUE THING 3 — PRIVATE LANGUAGE */}
-        {safeStep === 4 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">True Thing 3 of 6</span>
-            <h1 className="guided-question">
-              What&apos;s a nickname or phrase you always say to each other?
-            </h1>
-            <p className="guided-helper">
-              This appears verbatim in dialogue on Page 3 — and again in a
-              sleepier 3 a.m. voice on Page 10.
-            </p>
+          {/* =============================================================== */}
+          {/* STEP 4 — TRUE THING 3: PRIVATE LANGUAGE                         */}
+          {/* =============================================================== */}
+          {safeStep === 4 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker">
+                True Thing 3 of 6 &bull; Dialogue (Pages 3 &amp; 10)
+              </span>
+              <h1 className="fs-question">
+                A nickname or phrase you always say to each other?
+              </h1>
+              <p className="fs-sub">
+                The moment {partnerDisplay} reads the book and thinks,{" "}
+                <em>&ldquo;how did it know?&rdquo;</em>
+              </p>
 
-            <div className="valentine-toggle-row">
-              <button
-                type="button"
-                className={`chip-btn ${
-                  data.privateLanguageKind === "nickname" ? "selected" : ""
-                }`}
-                onClick={() => onChange({ privateLanguageKind: "nickname" })}
-              >
-                It&apos;s a nickname
-              </button>
-              <button
-                type="button"
-                className={`chip-btn ${
-                  data.privateLanguageKind === "phrase" ? "selected" : ""
-                }`}
-                onClick={() => onChange({ privateLanguageKind: "phrase" })}
-              >
-                It&apos;s an inside joke / phrase
-              </button>
-            </div>
-
-            <input
-              id="val-private-language"
-              type="text"
-              className="text-input guided-input-lg"
-              placeholder={
-                data.privateLanguageKind === "nickname"
-                  ? "e.g., Honeybee, Bug, Captain"
-                  : "e.g., Same team, always — or Did you lock the door?"
-              }
-              value={data.privateLanguage}
-              onChange={(e) => onChange({ privateLanguage: e.target.value })}
-              onKeyDown={handleKeyAdvance}
-              autoFocus
-            />
-
-            <div className="valentine-inspo-row">
-              <span className="valentine-inspo-label">Examples:</span>
-              {privateLangSuggestions.map((idea) => (
+              <div className="valentine-toggle-row">
                 <button
-                  key={idea}
-                  type="button"
-                  className="valentine-inspo-pill"
-                  onClick={() => onChange({ privateLanguage: idea })}
-                >
-                  {idea}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* STEP 5: TRUE THING 4 — THE HARD CHAPTER */}
-        {safeStep === 5 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">True Thing 4 of 6</span>
-            <h1 className="guided-question">
-              Pick one honest season you weathered together.
-            </h1>
-            <p className="guided-helper">
-              Told gently on one quiet page (Page 5). Real love stories
-              aren&apos;t greeting cards — honoring what was hard earns the joy
-              later.
-            </p>
-
-            <div className="chip-grid" style={{ marginBottom: 18 }}>
-              {VALENTINE_HARD_CHAPTER_CHIPS.map((chip) => (
-                <button
-                  key={chip.id}
                   type="button"
                   className={`chip-btn ${
-                    data.hardChapterChip === chip.id ? "selected" : ""
+                    data.privateLanguageKind === "nickname" ? "selected" : ""
                   }`}
-                  onClick={() => onChange({ hardChapterChip: chip.id })}
+                  onClick={() => onChange({ privateLanguageKind: "nickname" })}
                 >
-                  {chip.label}
+                  Nickname
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  className={`chip-btn ${
+                    data.privateLanguageKind === "phrase" ? "selected" : ""
+                  }`}
+                  onClick={() => onChange({ privateLanguageKind: "phrase" })}
+                >
+                  Inside joke / phrase
+                </button>
+              </div>
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="val-hard-note">
-                Optional one-line memory (or leave blank — we&apos;ll write it
-                gently)
-              </label>
+              <input
+                id="val-private-language"
+                type="text"
+                className="fs-input"
+                placeholder={
+                  data.privateLanguageKind === "nickname"
+                    ? "e.g., Honeybee, Bug, Captain"
+                    : "e.g., Same team, always"
+                }
+                value={data.privateLanguage}
+                onChange={(e) => onChange({ privateLanguage: e.target.value })}
+                onKeyDown={handleKeyAdvance}
+                autoFocus
+              />
+
+              <div className="valentine-inspo-row">
+                <span className="valentine-inspo-label">Examples:</span>
+                {privateLangSuggestions.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    className="valentine-inspo-pill"
+                    onClick={() => onChange({ privateLanguage: idea })}
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* STEP 5 — TRUE THING 4: THE HARD CHAPTER                         */}
+          {/* =============================================================== */}
+          {safeStep === 5 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker">
+                True Thing 4 of 6 &bull; One Honest Page (Page 5)
+              </span>
+              <h1 className="fs-question">
+                One real season you weathered together?
+              </h1>
+              <p className="fs-sub">
+                Told gently in one quiet spread — because real love stories
+                aren&apos;t greeting cards.
+              </p>
+
+              <div className="chip-grid fs-chips">
+                {VALENTINE_HARD_CHAPTER_CHIPS.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className={`chip-btn ${
+                      data.hardChapterChip === chip.id ? "selected" : ""
+                    }`}
+                    onClick={() => onChange({ hardChapterChip: chip.id })}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+
               <input
                 id="val-hard-note"
                 type="text"
-                className="text-input guided-input-lg"
-                placeholder="e.g., two years of Sunday airport goodbyes"
+                className="fs-input"
+                placeholder="Optional one line — e.g., two years of Sunday airport goodbyes"
                 value={data.hardChapterNote}
                 onChange={(e) => onChange({ hardChapterNote: e.target.value })}
                 onKeyDown={handleKeyAdvance}
               />
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 6: TRUE THING 5 — ORDINARY MAGIC */}
-        {safeStep === 6 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">True Thing 5 of 6</span>
-            <h1 className="guided-question">
-              What&apos;s &ldquo;your thing&rdquo; — your everyday ritual?
-            </h1>
-            <p className="guided-helper">
-              The emotional peak of the book: illustrated first as just you and{" "}
-              {partnerDisplay} on Page 4, then redrawn on Page 10 with{" "}
-              {childDisplay} right in the middle of it.
-            </p>
+          {/* =============================================================== */}
+          {/* STEP 6 — TRUE THING 5: THE ORDINARY MAGIC (RITUAL)              */}
+          {/* =============================================================== */}
+          {safeStep === 6 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker">
+                True Thing 5 of 6 &bull; Before &amp; After Peak (Pages 4 &amp; 10)
+              </span>
+              <h1 className="fs-question">
+                What&apos;s &ldquo;your thing&rdquo; — your everyday ritual?
+              </h1>
+              <p className="fs-sub">
+                Illustrated first as just you two, then redrawn with{" "}
+                {childDisplay} right in the middle of the chaos.
+              </p>
 
-            <input
-              id="val-ordinary-magic"
-              type="text"
-              className="text-input guided-input-lg"
-              placeholder="e.g., Sunday morning pancakes, or our 8 p.m. walk around the block"
-              value={data.ordinaryMagic}
-              onChange={(e) => onChange({ ordinaryMagic: e.target.value })}
-              onKeyDown={handleKeyAdvance}
-              autoFocus
-            />
+              <input
+                id="val-ordinary-magic"
+                type="text"
+                className="fs-input"
+                placeholder="e.g., Sunday morning pancakes, or our evening walk around the block"
+                value={data.ordinaryMagic}
+                onChange={(e) => onChange({ ordinaryMagic: e.target.value })}
+                onKeyDown={handleKeyAdvance}
+                autoFocus
+              />
 
-            <div className="valentine-inspo-row">
-              <span className="valentine-inspo-label">Quick ideas:</span>
-              {VALENTINE_INSPIRATION.ordinaryMagic.map((idea) => (
-                <button
-                  key={idea}
-                  type="button"
-                  className="valentine-inspo-pill"
-                  onClick={() => onChange({ ordinaryMagic: idea })}
-                >
-                  {idea}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* STEP 7: TRUE THING 6 — THE CHILD & MAKING ROOM */}
-        {safeStep === 7 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">True Thing 6 of 6</span>
-            <h1 className="guided-question">
-              What&apos;s something {childDisplay} does that&apos;s so{" "}
-              <em>you two</em>?
-            </h1>
-            <p className="guided-helper">
-              Lands on Page 9 when {childDisplay} arrives — the newest chapter,
-              not an epilogue.
-            </p>
-
-            <div className="valentine-traits-grid">
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="val-trait-giver">From {giverDisplay}</label>
-                <input
-                  id="val-trait-giver"
-                  type="text"
-                  className="text-input guided-input-lg"
-                  placeholder="e.g., his eyebrows"
-                  value={data.childTraitGiver}
-                  onChange={(e) =>
-                    onChange({ childTraitGiver: e.target.value })
-                  }
-                  onKeyDown={handleKeyAdvance}
-                  autoFocus
-                />
-              </div>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="val-trait-partner">From {partnerDisplay}</label>
-                <input
-                  id="val-trait-partner"
-                  type="text"
-                  className="text-input guided-input-lg"
-                  placeholder="e.g., her stubbornness"
-                  value={data.childTraitPartner}
-                  onChange={(e) =>
-                    onChange({ childTraitPartner: e.target.value })
-                  }
-                  onKeyDown={handleKeyAdvance}
-                />
-              </div>
-            </div>
-
-            <div className="form-group" style={{ marginTop: 22, marginBottom: 0 }}>
-              <label>
-                How should Page 8 (&ldquo;Making Room&rdquo;) be illustrated?
-              </label>
-              <div className="valentine-arrival-grid">
-                {VALENTINE_ARRIVAL_OPTIONS.map((opt) => (
+              <div className="valentine-inspo-row">
+                <span className="valentine-inspo-label">Tap an idea:</span>
+                {VALENTINE_INSPIRATION.ordinaryMagic.map((idea) => (
                   <button
-                    key={opt.id}
+                    key={idea}
                     type="button"
-                    className={`valentine-arrival-card ${
-                      data.arrivalStyle === opt.id ? "selected" : ""
-                    }`}
-                    onClick={() => onChange({ arrivalStyle: opt.id })}
+                    className="valentine-inspo-pill"
+                    onClick={() => onChange({ ordinaryMagic: idea })}
                   >
-                    <strong>{opt.label}</strong>
-                    <span>{opt.hint}</span>
+                    {idea}
                   </button>
                 ))}
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 8: PHOTOS OR GENERIC ILLUSTRATED CHARACTERS */}
-        {safeStep === 8 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag">Illustrations</span>
-            <h1 className="guided-question">
-              How should we draw your family?
-            </h1>
-            <p className="guided-helper">
-              Upload real photos for custom portrait likeness — or skip photos
-              entirely and use charming storybook characters.
-            </p>
+          {/* =============================================================== */}
+          {/* STEP 7 — TRUE THING 6: THE CHILD                                */}
+          {/* =============================================================== */}
+          {safeStep === 7 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker">
+                True Thing 6 of 6 &bull; Newest Chapter (Pages 8–10)
+              </span>
+              <h1 className="fs-question">
+                What makes {childDisplay} so unmistakably <em>you two</em>?
+              </h1>
+              <p className="fs-sub">
+                Two tiny details — like &ldquo;his eyebrows&rdquo; and
+                &ldquo;her stubbornness.&rdquo;
+              </p>
 
-            {/* Primary 2-Way Character Mode Chooser */}
-            <div className="character-mode-grid">
-              <button
-                id="mode-use-photos"
-                type="button"
-                className={`character-mode-card ${
-                  data.characterMode === "photos" ? "selected" : ""
-                }`}
-                onClick={() => onChange({ characterMode: "photos" })}
-              >
-                <span className="character-mode-icon">
-                  <Camera size={20} />
-                </span>
-                <div>
-                  <strong>Use Our Real Photos</strong>
-                  <span>
-                    Illustrates your real likeness &amp; prints your couple
-                    photo framed opposite Page 11.
-                  </span>
+              <div className="valentine-traits-grid">
+                <div className="fs-field">
+                  <label htmlFor="val-trait-giver">From {giverDisplay}</label>
+                  <input
+                    id="val-trait-giver"
+                    type="text"
+                    className="fs-input"
+                    placeholder="e.g., his eyebrows"
+                    value={data.childTraitGiver}
+                    onChange={(e) =>
+                      onChange({ childTraitGiver: e.target.value })
+                    }
+                    onKeyDown={handleKeyAdvance}
+                    autoFocus
+                  />
                 </div>
-              </button>
-
-              <button
-                id="mode-skip-photos"
-                type="button"
-                className={`character-mode-card ${
-                  data.characterMode === "illustrated" ? "selected" : ""
-                }`}
-                onClick={() => onChange({ characterMode: "illustrated" })}
-              >
-                <span className="character-mode-icon">
-                  <UserRound size={20} />
-                </span>
-                <div>
-                  <strong>Skip Photos — Generic Characters</strong>
-                  <span>
-                    No photo needed. Pick a quick storybook look (or use our
-                    timeless classic default).
-                  </span>
+                <div className="fs-field">
+                  <label htmlFor="val-trait-partner">From {partnerDisplay}</label>
+                  <input
+                    id="val-trait-partner"
+                    type="text"
+                    className="fs-input"
+                    placeholder="e.g., her stubbornness"
+                    value={data.childTraitPartner}
+                    onChange={(e) =>
+                      onChange({ childTraitPartner: e.target.value })
+                    }
+                    onKeyDown={handleKeyAdvance}
+                  />
                 </div>
-              </button>
+              </div>
+
+              <div className="fs-sub-choice">
+                <span className="fs-sub-label">Page 8 (&ldquo;Making Room&rdquo;) scene:</span>
+                <div className="valentine-arrival-grid">
+                  {VALENTINE_ARRIVAL_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`valentine-arrival-card ${
+                        data.arrivalStyle === opt.id ? "selected" : ""
+                      }`}
+                      onClick={() => onChange({ arrivalStyle: opt.id })}
+                    >
+                      <strong>{opt.label}</strong>
+                      <span>{opt.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
+          )}
 
-            {data.characterMode === "photos" ? (
-              <>
-                <div className="valentine-photos-grid">
-                  <div className="valentine-photo-box">
-                    <label>Couple Photo</label>
-                    <p className="valentine-photo-hint">
-                      Used across Pages 1–12 and framed opposite your Page 11
-                      letter.
-                    </p>
-                    <input
-                      ref={coupleInputRef}
-                      type="file"
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      onChange={(e) => handlePhotoUpload("couplePhoto", e)}
-                    />
-                    {data.couplePhoto ? (
-                      <div className="valentine-photo-preview">
-                        <img
-                          src={data.couplePhoto.dataUrl}
-                          alt="Uploaded couple photo"
-                        />
-                        <div className="valentine-photo-actions">
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => coupleInputRef.current?.click()}
-                          >
-                            Replace
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => onChange({ couplePhoto: null })}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="valentine-upload-drop"
-                        onClick={() => coupleInputRef.current?.click()}
-                      >
-                        <Camera size={22} />
-                        <strong>Upload Couple Photo</strong>
-                        <span>Clear, sunlit faces work best</span>
-                      </button>
-                    )}
-                    {data.couplePhoto && (
+          {/* =============================================================== */}
+          {/* STEP 8 — PHOTOS OR SKIP & USE GENERIC CHARACTERS                */}
+          {/* =============================================================== */}
+          {safeStep === 8 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker">Almost there &bull; Characters</span>
+              <h1 className="fs-question">
+                Add photos, or use illustrated characters?
+              </h1>
+              <p className="fs-sub">
+                No photos on hand? Skip them in one tap — our classic
+                illustrated characters look heirloom-ready without a single
+                upload.
+              </p>
+
+              <div className="character-mode-grid">
+                <button
+                  id="mode-skip-photos"
+                  type="button"
+                  className={`character-mode-card ${
+                    data.characterMode === "illustrated" ? "selected" : ""
+                  }`}
+                  onClick={() => onChange({ characterMode: "illustrated" })}
+                >
+                  <span className="character-mode-icon">
+                    <UserRound size={20} />
+                  </span>
+                  <div>
+                    <strong>Skip Photos — Generic Characters</strong>
+                    <span>
+                      Fastest option. Pick quick looks or keep our timeless
+                      classic default.
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  id="mode-use-photos"
+                  type="button"
+                  className={`character-mode-card ${
+                    data.characterMode === "photos" ? "selected" : ""
+                  }`}
+                  onClick={() => onChange({ characterMode: "photos" })}
+                >
+                  <span className="character-mode-icon">
+                    <Camera size={20} />
+                  </span>
+                  <div>
+                    <strong>Use Our Real Photos</strong>
+                    <span>
+                      Draws your real likeness &amp; frames your couple photo
+                      opposite Page 11.
+                    </span>
+                  </div>
+                </button>
+              </div>
+
+              {data.characterMode === "photos" ? (
+                <>
+                  <div className="valentine-photos-grid">
+                    <div className="valentine-photo-box">
+                      <label>Couple Photo</label>
                       <input
-                        type="text"
-                        className="text-input"
-                        style={{
-                          marginTop: 8,
-                          fontSize: "0.84rem",
-                          padding: "8px 12px",
-                        }}
-                        placeholder={`Optional cue: e.g., ${giverDisplay} on left, ${partnerDisplay} on right`}
-                        value={data.couplePhotoCue}
-                        onChange={(e) =>
-                          onChange({ couplePhotoCue: e.target.value })
-                        }
+                        ref={coupleInputRef}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: "none" }}
+                        onChange={(e) => handlePhotoUpload("couplePhoto", e)}
                       />
-                    )}
-                  </div>
-
-                  <div className="valentine-photo-box">
-                    <label>{childDisplay}&apos;s Photo</label>
-                    <p className="valentine-photo-hint">
-                      Appears on the cover and Pages 9, 10 &amp; 12 (never before
-                      arrival!).
-                    </p>
-                    <input
-                      ref={childInputRef}
-                      type="file"
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      onChange={(e) => handlePhotoUpload("childPhoto", e)}
-                    />
-                    {data.childPhoto ? (
-                      <div className="valentine-photo-preview">
-                        <img
-                          src={data.childPhoto.dataUrl}
-                          alt="Uploaded child photo"
-                        />
-                        <div className="valentine-photo-actions">
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => childInputRef.current?.click()}
-                          >
-                            Replace
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => onChange({ childPhoto: null })}
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                      {data.couplePhoto ? (
+                        <div className="valentine-photo-preview">
+                          <img
+                            src={data.couplePhoto.dataUrl}
+                            alt="Uploaded couple photo"
+                          />
+                          <div className="valentine-photo-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => coupleInputRef.current?.click()}
+                            >
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => onChange({ couplePhoto: null })}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="valentine-upload-drop"
-                        onClick={() => childInputRef.current?.click()}
-                      >
-                        <Camera size={22} />
-                        <strong>Upload Child Photo</strong>
-                        <span>Smiling front-facing portrait</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="valentine-upload-drop"
+                          onClick={() => coupleInputRef.current?.click()}
+                        >
+                          <Camera size={20} />
+                          <strong>Upload Couple Photo</strong>
+                          <span>Also frames opposite Page 11</span>
+                        </button>
+                      )}
+                      {data.couplePhoto && (
+                        <input
+                          type="text"
+                          className="text-input"
+                          style={{
+                            marginTop: 8,
+                            fontSize: "0.84rem",
+                            padding: "8px 12px",
+                          }}
+                          placeholder={`Optional: e.g., ${giverDisplay} on left, ${partnerDisplay} on right`}
+                          value={data.couplePhotoCue}
+                          onChange={(e) =>
+                            onChange({ couplePhotoCue: e.target.value })
+                          }
+                        />
+                      )}
+                    </div>
 
-                <div className="skip-photo-nudge">
-                  <p className="valentine-privacy-note" style={{ margin: 0 }}>
-                    <Lock size={13} /> Photos stay private in your browser and
-                    are never used to train AI.
-                  </p>
-                  <button
-                    type="button"
-                    className="inline-link-btn"
-                    onClick={() => {
-                      onChange({ characterMode: "illustrated" });
-                      goToStep(9);
-                    }}
-                  >
-                    Skip photos &amp; use generic characters instead &rarr;
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="generic-character-panel">
-                <p className="generic-panel-intro">
-                  <strong>No photo required!</strong> Leave these on{" "}
-                  <em>Classic Storybook</em> for instant charm, or tap a look
-                  for each character:
-                </p>
-
-                {(
-                  [
-                    { key: "giverLook", label: `${giverDisplay} (You)` },
-                    { key: "partnerLook", label: `${partnerDisplay}` },
-                    { key: "childLook", label: `${childDisplay}` },
-                  ] as const
-                ).map((person) => (
-                  <div key={person.key} className="generic-person-row">
-                    <span className="generic-person-label">{person.label}</span>
-                    <div className="look-swatch-grid">
-                      {VALENTINE_CHARACTER_LOOKS.map((preset) => {
-                        const selected =
-                          data.genericAppearance[person.key] === preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            className={`look-swatch-pill ${
-                              selected ? "selected" : ""
-                            }`}
-                            onClick={() =>
-                              updateGenericLook(person.key, preset.id)
-                            }
-                          >
-                            <span className="swatch-pair" aria-hidden="true">
-                              <span
-                                className="swatch-dot"
-                                style={{ background: preset.skinSwatch }}
-                              />
-                              <span
-                                className="swatch-dot"
-                                style={{ background: preset.hairSwatch }}
-                              />
-                            </span>
-                            <span>{preset.label}</span>
-                          </button>
-                        );
-                      })}
+                    <div className="valentine-photo-box">
+                      <label>{childDisplay}&apos;s Photo</label>
+                      <input
+                        ref={childInputRef}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: "none" }}
+                        onChange={(e) => handlePhotoUpload("childPhoto", e)}
+                      />
+                      {data.childPhoto ? (
+                        <div className="valentine-photo-preview">
+                          <img
+                            src={data.childPhoto.dataUrl}
+                            alt="Uploaded child photo"
+                          />
+                          <div className="valentine-photo-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => childInputRef.current?.click()}
+                            >
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => onChange({ childPhoto: null })}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="valentine-upload-drop"
+                          onClick={() => childInputRef.current?.click()}
+                        >
+                          <Camera size={20} />
+                          <strong>Upload Child Photo</strong>
+                          <span>Used from Page 9 onward</span>
+                        </button>
+                      )}
                     </div>
                   </div>
-                ))}
 
-                <div className="form-group" style={{ marginTop: 14, marginBottom: 0 }}>
-                  <label htmlFor="val-generic-extra">
-                    Optional character details (one line)
-                  </label>
+                  <div className="skip-photo-nudge">
+                    <span className="valentine-privacy-note" style={{ margin: 0 }}>
+                      <Lock size={12} /> Private in your browser
+                    </span>
+                    <button
+                      type="button"
+                      className="inline-link-btn"
+                      onClick={() => {
+                        onChange({ characterMode: "illustrated" });
+                        goToStep(9);
+                      }}
+                    >
+                      Skip photos &amp; use generic characters &rarr;
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="generic-character-panel">
+                  <p className="generic-panel-intro">
+                    Keep <strong>Classic Storybook</strong> for instant charm,
+                    or tap a quick look for each person:
+                  </p>
+                  {(
+                    [
+                      { key: "giverLook", label: `${giverDisplay} (You)` },
+                      { key: "partnerLook", label: `${partnerDisplay}` },
+                      { key: "childLook", label: `${childDisplay}` },
+                    ] as const
+                  ).map((person) => (
+                    <div key={person.key} className="generic-person-row">
+                      <span className="generic-person-label">
+                        {person.label}
+                      </span>
+                      <div className="look-swatch-grid">
+                        {VALENTINE_CHARACTER_LOOKS.map((preset) => {
+                          const selected =
+                            data.genericAppearance[person.key] === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              className={`look-swatch-pill ${
+                                selected ? "selected" : ""
+                              }`}
+                              onClick={() =>
+                                updateGenericLook(person.key, preset.id)
+                              }
+                            >
+                              <span className="swatch-pair" aria-hidden="true">
+                                <span
+                                  className="swatch-dot"
+                                  style={{ background: preset.skinSwatch }}
+                                />
+                                <span
+                                  className="swatch-dot"
+                                  style={{ background: preset.hairSwatch }}
+                                />
+                              </span>
+                              <span>{preset.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                   <input
                     id="val-generic-extra"
                     type="text"
                     className="text-input"
-                    placeholder="e.g., Jordan wears round glasses and a short beard; Maya has a messy bun"
+                    style={{ marginTop: 6, fontSize: "0.86rem", padding: "9px 12px" }}
+                    placeholder="Optional detail — e.g., round glasses, curly bun, short beard"
                     value={data.genericAppearance.extraNote}
                     onChange={(e) =>
                       updateGenericLook("extraNote", e.target.value)
                     }
                   />
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Compact Illustration Style Selector */}
-            <div className="guided-art-style-box">
-              <div className="valentine-art-toggle-bar">
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Palette size={15} style={{ color: "var(--accent)" }} />
-                  <div>
-                    <strong style={{ fontSize: "0.9rem" }}>
+              <div className="guided-art-style-box">
+                <div className="valentine-art-toggle-bar">
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <Palette size={15} style={{ color: "var(--accent)" }} />
+                    <strong style={{ fontSize: "0.86rem" }}>
                       Art Style: {data.artStyle}
                     </strong>
-                    <span className="valentine-art-rec">
-                      Warm Watercolor is recommended for heirloom couples books.
-                    </span>
                   </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                    onClick={() => setShowArtStyles((v) => !v)}
+                  >
+                    {showArtStyles ? "Hide" : "Change"}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setShowArtStyles((v) => !v)}
-                >
-                  {showArtStyles ? "Hide Styles" : "Change Style"}
-                </button>
+                {showArtStyles && (
+                  <div className="style-grid" style={{ marginTop: 12 }}>
+                    {ART_STYLES.map((style) => (
+                      <button
+                        key={style.id}
+                        type="button"
+                        className={`style-card ${
+                          data.artStyle === style.id ? "selected" : ""
+                        }`}
+                        onClick={() => onChange({ artStyle: style.id })}
+                      >
+                        <strong>{style.label}</strong>
+                        <span>{style.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-
-              {showArtStyles && (
-                <div className="style-grid" style={{ marginTop: 12 }}>
-                  {ART_STYLES.map((style) => (
-                    <button
-                      key={style.id}
-                      type="button"
-                      className={`style-card ${
-                        data.artStyle === style.id ? "selected" : ""
-                      }`}
-                      onClick={() => onChange({ artStyle: style.id })}
-                    >
-                      <strong>{style.label}</strong>
-                      <span>{style.description}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 9: THE FINALE — PAGE 11 VERBATIM GIFT LETTER & CREATE */}
-        {safeStep === 9 && (
-          <div className="guided-stage-body">
-            <span className="valentine-step-tag valentine-step-tag-gold">
-              The Finale &bull; Page 11 (Printed Verbatim)
-            </span>
-            <h1 className="guided-question">
-              Finish this sentence:{" "}
-              <em>&ldquo;I knew it was you when...&rdquo;</em>
-            </h1>
-            <p className="guided-helper">
-              This is the page {partnerDisplay} will keep forever. Your exact
-              words are printed verbatim — never AI-paraphrased — opposite{" "}
-              {data.characterMode === "photos" && data.couplePhoto
-                ? "your framed real couple photo."
-                : "an illustrated keepsake portrait of you two."}
-            </p>
-
-            <textarea
-              id="val-knew-it"
-              className="text-input valentine-gift-textarea"
-              rows={2}
-              placeholder="e.g., you laughed until you cried over burnt toast and didn't care at all"
-              value={data.knewItWasYouWhen}
-              onChange={(e) => onChange({ knewItWasYouWhen: e.target.value })}
-              autoFocus
-            />
-
-            <div className="valentine-inspo-row">
-              <span className="valentine-inspo-label">Starters:</span>
-              {VALENTINE_INSPIRATION.knewItWasYou.map((idea) => (
-                <button
-                  key={idea}
-                  type="button"
-                  className="valentine-inspo-pill"
-                  onClick={() => onChange({ knewItWasYouWhen: idea })}
-                >
-                  {idea}
-                </button>
-              ))}
-            </div>
-
-            {/* Live Handwritten Page 11 Stationery Preview */}
-            <div className="valentine-letter-preview">
-              <span className="valentine-letter-kicker">
-                Live Page 11 Preview (Exact Words)
+          {/* =============================================================== */}
+          {/* STEP 9 — THE PAYOUT FINALE: PAGE 11 VERBATIM & REVEAL           */}
+          {/* =============================================================== */}
+          {safeStep === 9 && (
+            <div className="fs-step-block">
+              <span className="fs-kicker fs-kicker-gold">
+                Final Step &bull; Page 11 (Printed Verbatim)
               </span>
-              <p className="valentine-letter-handwriting">
-                {livePage11Preview}
+              <h1 className="fs-question">
+                One last line: <em>&ldquo;I knew it was you when...&rdquo;</em>
+              </h1>
+              <p className="fs-sub">
+                Printed word-for-word on heirloom stationery — the page{" "}
+                {partnerDisplay} will keep forever.
               </p>
-            </div>
 
-            {/* Quick Story Review Strip */}
-            <div className="guided-summary-box">
-              <div className="guided-summary-head">
-                <strong>Your Story at a Glance</strong>
-                <span>Tap any item to tweak</span>
+              <textarea
+                id="val-knew-it"
+                className="fs-input valentine-gift-textarea"
+                rows={2}
+                placeholder="e.g., you laughed until you cried over burnt toast and didn't care at all"
+                value={data.knewItWasYouWhen}
+                onChange={(e) => onChange({ knewItWasYouWhen: e.target.value })}
+                autoFocus
+              />
+
+              <div className="valentine-inspo-row">
+                <span className="valentine-inspo-label">Starters:</span>
+                {VALENTINE_INSPIRATION.knewItWasYou.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    className="valentine-inspo-pill"
+                    onClick={() => onChange({ knewItWasYouWhen: idea })}
+                  >
+                    {idea}
+                  </button>
+                ))}
               </div>
-              <div className="guided-summary-grid">
-                <button
-                  type="button"
-                  className="summary-chip-btn"
-                  onClick={() => goToStep(1)}
-                >
-                  <span>Names</span>
+
+              {/* Live Handwritten Stationery Preview */}
+              <div className="valentine-letter-preview">
+                <span className="valentine-letter-kicker">
+                  Page 11 &bull; Exact Verbatim Preview
+                </span>
+                <p className="valentine-letter-handwriting">
+                  {livePage11Preview}
+                </p>
+              </div>
+
+              {/* Celebratory Payout Reveal Box */}
+              <div className="payout-reveal-box">
+                <div className="payout-reveal-copy">
+                  <span className="payout-ready-badge">
+                    <Sparkles size={13} /> All 12 spreads ready to unwrap
+                  </span>
                   <strong>
-                    {giverDisplay}, {partnerDisplay} &amp; {childDisplay}
+                    Look What Love Made — For {partnerDisplay}, from{" "}
+                    {giverDisplay}
                   </strong>
-                  <Edit3 size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="summary-chip-btn"
-                  onClick={() => goToStep(2)}
-                >
-                  <span>Met</span>
-                  <strong>{data.meetingPlace.trim() || data.meetingChip}</strong>
-                  <Edit3 size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="summary-chip-btn"
-                  onClick={() => goToStep(3)}
-                >
-                  <span>Motif</span>
-                  <strong>
-                    {data.detailOnlyYouKnow.trim() || "Spilled iced coffee"}
-                  </strong>
-                  <Edit3 size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="summary-chip-btn"
-                  onClick={() => goToStep(5)}
-                >
-                  <span>Hard Chapter</span>
-                  <strong>{data.hardChapterChip}</strong>
-                  <Edit3 size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="summary-chip-btn"
-                  onClick={() => goToStep(6)}
-                >
-                  <span>Your Thing</span>
-                  <strong>
-                    {data.ordinaryMagic.trim() || "Sunday morning pancakes"}
-                  </strong>
-                  <Edit3 size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="summary-chip-btn"
-                  onClick={() => goToStep(8)}
-                >
-                  <span>Characters</span>
-                  <strong>
+                  <span>
+                    30-page hardcover PDF ready to inspect &amp; edit free.
                     {data.characterMode === "illustrated"
-                      ? "Illustrated Characters (No Photo)"
+                      ? " Using illustrated characters."
                       : data.couplePhoto || data.childPhoto
-                        ? "Real Photos Uploaded"
-                        : "Illustrated Characters"}
-                  </strong>
-                  <Edit3 size={12} />
+                        ? " Using your uploaded photos."
+                        : " Using illustrated characters."}
+                  </span>
+                </div>
+
+                <div className="payout-reveal-actions">
+                  {aiConnected ? (
+                    <>
+                      <button
+                        id="val-generate-ai"
+                        type="button"
+                        className="btn btn-primary btn-lg fs-primary-btn"
+                        onClick={() => validateAndGenerate(true)}
+                      >
+                        <Sparkles size={18} />
+                        Reveal Your Illustrated Book
+                      </button>
+                      <button
+                        id="val-generate-preview"
+                        type="button"
+                        className="inline-link-btn"
+                        onClick={() => validateAndGenerate(false)}
+                      >
+                        Or open instant template preview
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        id="val-generate-preview"
+                        type="button"
+                        className="btn btn-primary btn-lg fs-primary-btn"
+                        onClick={() => validateAndGenerate(false)}
+                      >
+                        <Heart size={18} />
+                        Reveal Your 12-Spread Book Free
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-link-btn"
+                        onClick={onOpenSettings}
+                      >
+                        <KeyRound
+                          size={12}
+                          style={{ display: "inline", marginRight: 4 }}
+                        />
+                        Connect Gemini AI for custom illustrations
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Compact 1-tap edit chips */}
+              <div className="payout-tweak-row">
+                <span>Need to tweak?</span>
+                <button type="button" onClick={() => goToStep(1)}>
+                  <Edit3 size={11} /> Names
+                </button>
+                <button type="button" onClick={() => goToStep(2)}>
+                  <Edit3 size={11} /> Meeting
+                </button>
+                <button type="button" onClick={() => goToStep(3)}>
+                  <Edit3 size={11} /> Detail
+                </button>
+                <button type="button" onClick={() => goToStep(5)}>
+                  <Edit3 size={11} /> Hard Chapter
+                </button>
+                <button type="button" onClick={() => goToStep(6)}>
+                  <Edit3 size={11} /> Ritual
+                </button>
+                <button type="button" onClick={() => goToStep(8)}>
+                  <Edit3 size={11} /> Characters
                 </button>
               </div>
             </div>
+          )}
 
-            <div className="valentine-deadline-strip" style={{ marginTop: 16, marginBottom: 0 }}>
-              <Calendar size={15} />
-              <span>
-                <strong>Print Cutoff:</strong> Order hardcover by{" "}
-                <strong>Fri, Jan 29, 2027</strong> for Feb 12 delivery. Instant
-                digital edition ready tonight.
-              </span>
+          {/* Live Carrot Whisper Strip on Steps 2–6 */}
+          {liveBookWhisper && (
+            <div className="live-whisper-card" aria-live="polite">
+              <span className="live-whisper-badge">{liveBookWhisper.page}</span>
+              <p>{liveBookWhisper.line}</p>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Guided Footer Navigation */}
-        <div className="guided-footer-nav">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => goToStep(safeStep - 1)}
-          >
-            <ArrowLeft size={16} /> Back
-          </button>
-
-          {safeStep < TOTAL_GUIDED_STEPS ? (
-            <div className="guided-footer-right">
-              {safeStep >= 2 && safeStep <= 7 && (
+          {/* Clean Bottom Navigation (Steps 2–8) */}
+          {safeStep >= 2 && safeStep <= 8 && (
+            <div className="fs-nav-row">
+              {safeStep <= 7 ? (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -1217,74 +1181,28 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                 >
                   Skip for now
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    onChange({ characterMode: "illustrated" });
+                    goToStep(9);
+                  }}
+                >
+                  Skip Photos (Use Generic)
+                </button>
               )}
-              {safeStep === 8 &&
-                data.characterMode === "photos" &&
-                !data.couplePhoto &&
-                !data.childPhoto && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      onChange({ characterMode: "illustrated" });
-                      goToStep(9);
-                    }}
-                  >
-                    Skip Photos (Use Generic)
-                  </button>
-                )}
+
               <button
                 id="val-guided-next"
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary btn-lg"
                 onClick={handleNext}
               >
                 {safeStep === 8 ? "Continue to Page 11" : "Continue"}
-                <ArrowRight size={16} />
+                <ArrowRight size={17} />
               </button>
-            </div>
-          ) : (
-            <div className="guided-footer-right">
-              {aiConnected ? (
-                <>
-                  <button
-                    id="val-generate-preview"
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => validateAndGenerate(false)}
-                  >
-                    Quick Preview
-                  </button>
-                  <button
-                    id="val-generate-ai"
-                    type="button"
-                    className="btn btn-primary btn-lg"
-                    onClick={() => validateAndGenerate(true)}
-                  >
-                    <Sparkles size={17} />
-                    Create Illustrated Book
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={onOpenSettings}
-                  >
-                    <KeyRound size={14} /> Connect Gemini AI
-                  </button>
-                  <button
-                    id="val-generate-preview"
-                    type="button"
-                    className="btn btn-primary btn-lg"
-                    onClick={() => validateAndGenerate(false)}
-                  >
-                    <Heart size={17} />
-                    Preview Your 12-Spread Keepsake
-                  </button>
-                </>
-              )}
             </div>
           )}
         </div>

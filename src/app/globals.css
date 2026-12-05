@@ -3964,6 +3964,473 @@ a {
   }
 }
 
+/* ---------- Full-Screen Simplified Guided Experience ---------- */
+
+.main-content-fullscreen {
+  padding-bottom: 0;
+}
+
+.fs-guided-shell {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(200, 85, 61, 0.07), transparent 40%),
+    radial-gradient(circle at 82% 88%, rgba(184, 138, 62, 0.09), transparent 44%),
+    var(--bg-paper);
+}
+
+.fs-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr minmax(160px, 280px) 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 24px;
+  background: rgba(250, 246, 238, 0.86);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(31, 36, 43, 0.07);
+}
+
+.fs-topbar-left {
+  display: flex;
+  align-items: center;
+}
+
+.fs-brand-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.fs-brand-mini strong {
+  color: var(--ink);
+}
+
+.fs-topbar-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.fs-progress-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.fs-autosave-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--sage);
+  font-weight: 600;
+}
+
+.fs-progress-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(31, 36, 43, 0.09);
+  overflow: hidden;
+}
+
+.fs-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--accent) 0%, var(--gold) 100%);
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fs-topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.fs-icon-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  transition: all 0.15s ease;
+}
+
+.fs-icon-link:hover {
+  background: rgba(31, 36, 43, 0.05);
+  color: var(--ink);
+}
+
+/* Centered Viewport Stage */
+.fs-stage-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px 44px;
+}
+
+.fs-stage-inner {
+  width: 100%;
+  max-width: 680px;
+  animation: guidedFadeUp 0.25s ease;
+}
+
+.fs-step-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.fs-kicker {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+
+.fs-kicker-gold {
+  color: var(--gold);
+}
+
+.fs-question {
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3.4vw, 2.35rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin: 0 0 10px;
+  color: var(--ink);
+}
+
+.fs-sub {
+  margin: 0 0 22px;
+  font-size: 0.98rem;
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.fs-chips {
+  margin-bottom: 16px;
+}
+
+.fs-input {
+  width: 100%;
+  padding: 15px 18px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid rgba(31, 36, 43, 0.16);
+  background: var(--bg-card);
+  font-size: 1.06rem;
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.fs-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(200, 85, 61, 0.12);
+}
+
+.fs-input::placeholder {
+  color: var(--ink-subtle);
+}
+
+.fs-field label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+/* Step 1 — Dangling Carrot Live Keepsake Book Teaser */
+.carrot-book-teaser {
+  display: grid;
+  grid-template-columns: 185px 1fr;
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.carrot-book-cover {
+  position: relative;
+  border-radius: 14px 16px 16px 14px;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  box-shadow:
+    -6px 0 0 rgba(184, 138, 62, 0.35),
+    0 18px 38px rgba(38, 26, 15, 0.18);
+  border: 1px solid rgba(184, 138, 62, 0.45);
+  background: #2b211a;
+}
+
+.carrot-book-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.76);
+}
+
+.carrot-book-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(
+    180deg,
+    rgba(24, 17, 13, 0.48) 0%,
+    rgba(24, 17, 13, 0.08) 45%,
+    rgba(24, 17, 13, 0.78) 100%
+  );
+  color: #fffdf9;
+  text-align: center;
+}
+
+.carrot-book-kicker {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+  color: #f6d79c;
+}
+
+.carrot-book-title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.15;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.carrot-book-sub {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: rgba(255, 253, 249, 0.92);
+}
+
+.carrot-book-pitch .fs-question {
+  margin-top: 10px;
+}
+
+.carrot-book-pitch .fs-sub {
+  margin-bottom: 0;
+}
+
+.fs-names-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.fs-cta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fs-primary-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 15px 24px;
+  font-size: 1.02rem;
+}
+
+.fs-micro-trust {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--ink-subtle);
+}
+
+.fs-sub-choice {
+  margin-top: 20px;
+}
+
+.fs-sub-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+/* Live Book Quote Whisper Strip */
+.live-whisper-card {
+  margin-top: 22px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 253, 249, 0.85);
+  border: 1px solid rgba(184, 138, 62, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.live-whisper-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+}
+
+.live-whisper-card p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 0.98rem;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+/* Clean Bottom Nav Row (Steps 2–8) */
+.fs-nav-row {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Step 9 — Payout Reveal Box */
+.payout-reveal-box {
+  margin-top: 18px;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #fffdf9 0%, #f9ebe3 100%);
+  border: 1.5px solid rgba(200, 85, 61, 0.28);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.payout-reveal-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.payout-ready-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.payout-reveal-copy strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+
+.payout-reveal-copy > span:last-child {
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.payout-reveal-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.payout-tweak-row {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  color: var(--ink-subtle);
+}
+
+.payout-tweak-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.payout-tweak-row button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .fs-topbar {
+    padding: 12px 14px;
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .fs-hide-mobile {
+    display: none;
+  }
+
+  .fs-stage-wrap {
+    align-items: flex-start;
+    padding: 20px 16px 36px;
+  }
+
+  .carrot-book-teaser {
+    grid-template-columns: 112px 1fr;
+    gap: 16px;
+  }
+
+  .carrot-book-title {
+    font-size: 0.92rem;
+  }
+
+  .carrot-book-sub {
+    font-size: 0.64rem;
+  }
+
+  .fs-names-row {
+    grid-template-columns: 1fr;
+  }
+
+  .fs-nav-row {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .fs-nav-row .btn-primary {
+    justify-content: center;
+  }
+}
+
+
 
 
 

@@ -111,7 +111,7 @@ export const BookMagicApp: React.FC = () => {
   );
   const [adventureStep, setAdventureStep] = useState(1);
   const [familyStep, setFamilyStep] = useState(1);
-  const [valentineStep, setValentineStep] = useState(0);
+  const [valentineStep, setValentineStep] = useState(1);
   const [adventureData, setAdventureData] = useState<AdventureFormData>(
     DEFAULT_ADVENTURE_DATA
   );
@@ -290,7 +290,7 @@ export const BookMagicApp: React.FC = () => {
         if (draft.adventureStep) setAdventureStep(draft.adventureStep);
         if (draft.familyStep) setFamilyStep(draft.familyStep);
         if (typeof draft.valentineStep === "number") {
-          setValentineStep(draft.valentineStep);
+          setValentineStep(Math.max(1, draft.valentineStep));
         }
 
         const hashView =
@@ -1200,7 +1200,7 @@ export const BookMagicApp: React.FC = () => {
 
   const handleResetValentineDraft = async () => {
     setValentineData(DEFAULT_VALENTINE_DATA);
-    setValentineStep(0);
+    setValentineStep(1);
     await clearWizardDraft();
   };
 
@@ -1208,32 +1208,33 @@ export const BookMagicApp: React.FC = () => {
     (b) => b.kind === "valentine"
   ).length;
 
+  const isFullScreenGuided = view === "valentine" && !isGenerating;
+
   return (
     <div className="app-shell">
-      <Header
-        activeView={view}
-        onNavigate={(next) => {
-          if (next === "valentine" && view === "valentine" && valentineStep === 0) {
-            setValentineStep(1);
+      {!isFullScreenGuided && (
+        <Header
+          activeView={view}
+          onNavigate={navigateTo}
+          onReadSample={() =>
+            openBookInReader(
+              VALENTINE_ONLY_MODE ? SAMPLE_VALENTINE_BOOK : SAMPLE_BOOKS[0]
+            )
           }
-          navigateTo(next);
-        }}
-        onReadSample={() =>
-          openBookInReader(
-            VALENTINE_ONLY_MODE ? SAMPLE_VALENTINE_BOOK : SAMPLE_BOOKS[0]
-          )
-        }
-        savedCount={
-          VALENTINE_ONLY_MODE
-            ? valentineSavedCount
-            : savedBooks.length + savedPortraits.length
-        }
-        aiConnected={aiConnected}
-        aiStatusLoading={aiStatusLoading}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+          savedCount={
+            VALENTINE_ONLY_MODE
+              ? valentineSavedCount
+              : savedBooks.length + savedPortraits.length
+          }
+          aiConnected={aiConnected}
+          aiStatusLoading={aiStatusLoading}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
 
-      <main className="main-content">
+      <main
+        className={`main-content ${isFullScreenGuided ? "main-content-fullscreen" : ""}`}
+      >
         {isGenerating ? (
           <GeneratingOverlay
             title={genTitle}
@@ -1304,6 +1305,8 @@ export const BookMagicApp: React.FC = () => {
                 onResetDraft={handleResetValentineDraft}
                 onGenerate={handleGenerateValentine}
                 onReadSample={() => openBookInReader(SAMPLE_VALENTINE_BOOK)}
+                onOpenBookshelf={() => navigateTo("bookshelf")}
+                savedCount={valentineSavedCount}
                 aiConnected={aiConnected}
                 onOpenSettings={() => setSettingsOpen(true)}
                 error={genError}
@@ -1370,19 +1373,21 @@ export const BookMagicApp: React.FC = () => {
         </div>
       )}
 
-      <footer className="site-footer no-print">
-        <div className="container footer-inner">
-          <span>
-            <strong>BookMagic</strong> —{" "}
-            {VALENTINE_ONLY_MODE
-              ? "Look What Love Made • Valentine's Edition"
-              : "Personalized AI Storybooks & Family Keepsakes"}
-          </span>
-          <span>
-            {`Powered by ${PRIMARY_STORY_MODEL} & ${PRIMARY_IMAGE_MODEL}`}
-          </span>
-        </div>
-      </footer>
+      {!isFullScreenGuided && (
+        <footer className="site-footer no-print">
+          <div className="container footer-inner">
+            <span>
+              <strong>BookMagic</strong> —{" "}
+              {VALENTINE_ONLY_MODE
+                ? "Look What Love Made • Valentine's Edition"
+                : "Personalized AI Storybooks & Family Keepsakes"}
+            </span>
+            <span>
+              {`Powered by ${PRIMARY_STORY_MODEL} & ${PRIMARY_IMAGE_MODEL}`}
+            </span>
+          </div>
+        </footer>
+      )}
 
       <SettingsModal
         isOpen={settingsOpen}
