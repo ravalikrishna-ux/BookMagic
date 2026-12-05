@@ -139,7 +139,7 @@ export const Header: React.FC<HeaderProps> = ({
                 aiStatusLoading
                   ? "Checking Gemini AI status..."
                   : aiConnected
-                    ? "Gemini 4 Neon Connected — Click to manage API key"
+                    ? "Gemini 4 Hydrogen Connected — Click to manage API key"
                     : "Preview Mode — Click to connect Gemini API key"
               }
             >

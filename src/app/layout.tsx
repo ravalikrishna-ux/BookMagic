@@ -24,7 +24,7 @@ const caveat = Caveat({
 export const metadata: Metadata = {
   title: "BookMagic — Personalized AI Storybooks & Family Keepsakes",
   description:
-    "Create, illustrate, read aloud, and print personalized children's storybooks, family origin keepsakes, and magical childhood portraits powered by Gemini AI.",
+    "Create, illustrate, and print personalized children's storybooks, family origin keepsakes, and magical childhood portraits powered by Gemini AI.",
 };
 
 export default function RootLayout({

@@ -283,7 +283,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <span className="how-step-num">2</span>
             <h3>Preview Every Page Free</h3>
             <p>
-              Gemini 4 Neon writes your personalized read-aloud edition and
+              Gemini 4 Hydrogen quickly writes your personalized story and
               illustrates your child&apos;s face across every spread — edit any
               line before printing.
             </p>
@@ -316,8 +316,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
             Every BookMagic edition is a simple one-time purchase —{" "}
             <strong>{`$${ONE_TIME_PRICE.toFixed(2)}`}</strong> with zero
             recurring commitments. Printed on thick 80# coated full-color pages
-            with sturdy casewrap binding, plus instant digital read-aloud access
-            in your family bookshelf.
+            with sturdy casewrap binding, plus instant digital access in your
+            family bookshelf.
           </p>
           <ul className="heirloom-perks">
             <li>
@@ -327,7 +327,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               <Check size={15} /> 1-tap character reuse across books
             </li>
             <li>
-              <Check size={15} /> Free interactive read-aloud digital copy
+              <Check size={15} /> Free interactive digital storybook copy
             </li>
             <li>
               <Check size={15} /> Printed to order in 3–5 business days

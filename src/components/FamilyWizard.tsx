@@ -355,8 +355,8 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               Your favorite memories &amp; style
             </h2>
             <p className="wizard-step-subtitle">
-              Fill in as much or as little as you like — Gemini 4 Neon weaves it
-              into a cozy 6-spread keepsake.
+              Fill in as much or as little as you like — Gemini 4 Hydrogen
+              weaves it into a cozy 6-spread keepsake.
             </p>
 
             <div className="form-grid" style={{ marginBottom: 22 }}>

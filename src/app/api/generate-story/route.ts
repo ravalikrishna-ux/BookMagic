@@ -292,7 +292,7 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
             ...(isGemini4
               ? {
                   thinkingConfig: {
-                    thinkingLevel: ThinkingLevel.MEDIUM,
+                    thinkingLevel: ThinkingLevel.LOW,
                   },
                 }
               : {

@@ -427,11 +427,11 @@ export const PARENT_REVIEWS = [
 export const PARENT_FAQS = [
   {
     q: "How does a personalized BookMagic book work?",
-    a: "Pick any story from our shelf, upload one clear front-facing photo of your child, and enter their name. Gemini 4 Neon writes your personalized read-aloud edition and illustrates your child's recognizable likeness across every spread.",
+    a: "Pick any story from our shelf, upload one clear front-facing photo of your child, and enter their name. Gemini 4 Hydrogen writes your personalized edition and illustrates your child's recognizable likeness across every spread.",
   },
   {
     q: "Can I see a free personalized preview before buying a hardcover?",
-    a: "Yes! Preview your personalized book right in your browser for free — no account or credit card required. You can edit any line of text, redraw a page illustration, and read it aloud together before ordering a hardcover.",
+    a: "Yes! Preview your personalized book right in your browser for free — no account or credit card required. You can edit any line of text, redraw a page illustration, and flip through every spread together before ordering a hardcover.",
   },
   {
     q: "Is my child's photo safe and private?",

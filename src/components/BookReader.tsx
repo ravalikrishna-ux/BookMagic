@@ -11,8 +11,6 @@ import {
   Package,
   Printer,
   RefreshCw,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 import { BookPage, Storybook } from "@/lib/types";
 import { LuluPrintModal } from "./LuluPrintModal";
@@ -58,7 +56,6 @@ export const BookReader: React.FC<BookReaderProps> = ({
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [editingPageNum, setEditingPageNum] = useState<number | null>(null);
   const [editingDedication, setEditingDedication] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [luluOpen, setLuluOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -105,13 +102,6 @@ export const BookReader: React.FC<BookReaderProps> = ({
     return list;
   }, [book.pages]);
 
-  const stopSpeech = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsSpeaking(false);
-  };
-
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (luluOpen) {
@@ -135,48 +125,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      stopSpeech();
     };
   }, [spreads.length, luluOpen]);
 
   const currentSpread = spreads[spreadIndex] || [null, null];
-
-  const handleToggleReadAloud = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-
-    if (isSpeaking) {
-      stopSpeech();
-      return;
-    }
-
-    const lines: string[] = [];
-    for (const slot of currentSpread) {
-      if (!slot) continue;
-      if (slot.type === "cover") {
-        lines.push(`${book.title}. ${book.subtitle}`);
-      } else if (slot.type === "dedication") {
-        lines.push(book.dedication);
-      } else if (slot.type === "page") {
-        if (slot.page.soundEffect) {
-          lines.push(slot.page.soundEffect);
-        }
-        lines.push(slot.page.text.replace(/\[Photo of [^\]]+\]/g, ""));
-      } else if (slot.type === "end") {
-        lines.push("The End. Made with love in BookMagic.");
-      }
-    }
-
-    if (lines.length === 0) return;
-
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(lines.join(" "));
-    utterance.rate = 0.92;
-    utterance.pitch = 1.04;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
-  };
 
   const handlePageTextChange = (pageNumber: number, newText: string) => {
     const nextBook: Storybook = {
@@ -558,17 +510,6 @@ export const BookReader: React.FC<BookReaderProps> = ({
               </div>
             )}
             <button
-              id="reader-read-aloud"
-              type="button"
-              className={`btn btn-sm ${
-                isSpeaking ? "btn-primary" : "btn-secondary"
-              }`}
-              onClick={handleToggleReadAloud}
-            >
-              {isSpeaking ? <VolumeX size={15} /> : <Volume2 size={15} />}
-              {isSpeaking ? "Stop Reading" : "Read Aloud"}
-            </button>
-            <button
               id="reader-lulu-print"
               type="button"
               className="btn btn-primary btn-sm"
@@ -685,7 +626,6 @@ export const BookReader: React.FC<BookReaderProps> = ({
             className="btn btn-secondary btn-sm"
             disabled={spreadIndex === 0}
             onClick={() => {
-              stopSpeech();
               setSpreadIndex((prev) => Math.max(prev - 1, 0));
             }}
           >
@@ -698,7 +638,6 @@ export const BookReader: React.FC<BookReaderProps> = ({
             className="btn btn-primary btn-sm"
             disabled={spreadIndex === spreads.length - 1}
             onClick={() => {
-              stopSpeech();
               setSpreadIndex((prev) =>
                 Math.min(prev + 1, spreads.length - 1)
               );

@@ -410,7 +410,7 @@ export const BookMagicApp: React.FC = () => {
     setGenTitle(`Creating ${cleanChildName || "Your"}'s Book`);
     setGenDetail(
       useLiveAi
-        ? "Writing personalized story pages with Gemini 4 Neon..."
+        ? "Writing personalized story pages with Gemini 4 Hydrogen..."
         : "Assembling your free Template Preview..."
     );
     setGenProgress(15);

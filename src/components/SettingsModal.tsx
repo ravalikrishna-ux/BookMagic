@@ -57,8 +57,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", marginTop: 0 }}>
-          BookMagic uses <strong>Gemini 4 Neon</strong> (<code>{PRIMARY_STORY_MODEL}</code>,
-          fallback: <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for story writing
+          BookMagic uses <strong>Gemini 4 Hydrogen</strong> (<code>{PRIMARY_STORY_MODEL}</code>,
+          fallback: <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for fast story writing
           and <strong>{PRIMARY_IMAGE_MODEL}</strong> (fallback:{" "}
           <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for face-personalized
           illustrations.
