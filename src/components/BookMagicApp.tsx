@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
 import {
   DEFAULT_ADVENTURE_DATA,
   DEFAULT_FAMILY_DATA,
@@ -10,13 +11,17 @@ import {
   buildPreviewAdventureBook,
   buildPreviewFamilyBook,
 } from "@/lib/fallbackGenerator";
+import { PRIMARY_IMAGE_MODEL, PRIMARY_STORY_MODEL } from "@/lib/models";
 import {
+  clearWizardDraft,
   deleteBookFromLibrary,
   deletePortraitFromLibrary,
   loadSavedBooks,
   loadSavedPortraits,
+  loadWizardDraft,
   saveBookToLibrary,
   savePortraitToLibrary,
+  saveWizardDraft,
 } from "@/lib/storage";
 import {
   AdventureFormData,
@@ -43,6 +48,10 @@ interface IllustrationResult {
   error?: string;
 }
 
+type UndoItem =
+  | { kind: "book"; item: Storybook }
+  | { kind: "portrait"; item: SavedPortrait };
+
 function extractInlinePhoto(
   dataUrl: string | null | undefined
 ): { base64: string; mimeType: string } | null {
@@ -57,13 +66,24 @@ function extractInlinePhoto(
   };
 }
 
+const VALID_HASH_VIEWS: StudioView[] = [
+  "landing",
+  "adventure",
+  "family",
+  "dreamers",
+  "bookshelf",
+];
+
 export const BookMagicApp: React.FC = () => {
   const [view, setView] = useState<StudioView>("landing");
+  const [adventureStep, setAdventureStep] = useState(1);
+  const [familyStep, setFamilyStep] = useState(1);
   const [adventureData, setAdventureData] = useState<AdventureFormData>(
     DEFAULT_ADVENTURE_DATA
   );
   const [familyData, setFamilyData] =
     useState<FamilyFormData>(DEFAULT_FAMILY_DATA);
+  const [draftHydrated, setDraftHydrated] = useState(false);
 
   const [savedBooks, setSavedBooks] = useState<Storybook[]>([]);
   const [savedPortraits, setSavedPortraits] = useState<SavedPortrait[]>([]);
@@ -73,37 +93,133 @@ export const BookMagicApp: React.FC = () => {
 
   const [hasServerKey, setHasServerKey] = useState(false);
   const [customApiKey, setCustomApiKey] = useState("");
+  const [aiStatusLoading, setAiStatusLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [genTitle, setGenTitle] = useState("Binding your storybook...");
   const [genDetail, setGenDetail] = useState("");
   const [genProgress, setGenProgress] = useState(12);
+  const [genHasPhoto, setGenHasPhoto] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+
+  const [undoToast, setUndoToast] = useState<UndoItem | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   const aiConnected = hasServerKey || Boolean(customApiKey);
 
+  const navigateTo = useCallback((nextView: StudioView) => {
+    setGenError(null);
+    setView(nextView);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      if (VALID_HASH_VIEWS.includes(nextView)) {
+        const nextHash = nextView === "landing" ? "" : `#${nextView}`;
+        if (window.location.hash !== nextHash) {
+          window.history.replaceState(
+            null,
+            "",
+            nextHash || window.location.pathname
+          );
+        }
+      }
+    }
+  }, []);
+
   useEffect(() => {
-    Promise.resolve().then(() => {
+    let active = true;
+
+    const init = async () => {
       const storedKey =
         typeof window !== "undefined"
           ? window.sessionStorage.getItem("bookmagic_gemini_key") || ""
           : "";
-      if (storedKey) setCustomApiKey(storedKey);
-    });
+      if (storedKey && active) setCustomApiKey(storedKey);
 
-    fetch("/api/health")
-      .then((res) => res.json())
-      .then((info) => {
-        if (typeof info?.hasServerKey === "boolean") {
+      try {
+        const res = await fetch("/api/health");
+        const info = await res.json();
+        if (active && typeof info?.hasServerKey === "boolean") {
           setHasServerKey(info.hasServerKey);
         }
-      })
-      .catch(() => {});
+      } catch {
+        // Ignore network errors
+      } finally {
+        if (active) setAiStatusLoading(false);
+      }
+    };
 
-    loadSavedBooks().then(setSavedBooks);
-    loadSavedPortraits().then(setSavedPortraits);
+    init();
+
+    loadSavedBooks().then((books) => {
+      if (active) setSavedBooks(books);
+    });
+    loadSavedPortraits().then((portraits) => {
+      if (active) setSavedPortraits(portraits);
+    });
+
+    loadWizardDraft().then((draft) => {
+      if (!active) return;
+      if (draft) {
+        if (draft.adventureData) {
+          setAdventureData({ ...DEFAULT_ADVENTURE_DATA, ...draft.adventureData });
+        }
+        if (draft.familyData) {
+          setFamilyData({ ...DEFAULT_FAMILY_DATA, ...draft.familyData });
+        }
+        if (draft.adventureStep) setAdventureStep(draft.adventureStep);
+        if (draft.familyStep) setFamilyStep(draft.familyStep);
+
+        const hashView =
+          typeof window !== "undefined"
+            ? (window.location.hash.replace("#", "") as StudioView)
+            : "";
+        if (hashView && VALID_HASH_VIEWS.includes(hashView)) {
+          setView(hashView);
+        } else if (
+          draft.view === "adventure" ||
+          draft.view === "family" ||
+          draft.view === "dreamers" ||
+          draft.view === "bookshelf"
+        ) {
+          setView(draft.view);
+        }
+      } else if (typeof window !== "undefined") {
+        const hashView = window.location.hash.replace("#", "") as StudioView;
+        if (hashView && VALID_HASH_VIEWS.includes(hashView)) {
+          setView(hashView);
+        }
+      }
+      setDraftHydrated(true);
+    });
+
+    return () => {
+      active = false;
+      if (undoTimerRef.current) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
   }, []);
+
+  // Auto-persist wizard drafts so refreshing mid-wizard keeps all work intact
+  useEffect(() => {
+    if (!draftHydrated) return;
+    const persistView: StudioView = view === "reader" ? "landing" : view;
+    saveWizardDraft({
+      view: persistView,
+      adventureStep,
+      familyStep,
+      adventureData,
+      familyData,
+    });
+  }, [
+    draftHydrated,
+    view,
+    adventureStep,
+    familyStep,
+    adventureData,
+    familyData,
+  ]);
 
   const handleSaveCustomKey = (key: string) => {
     setCustomApiKey(key);
@@ -126,12 +242,22 @@ export const BookMagicApp: React.FC = () => {
     return headers;
   }, [customApiKey]);
 
-  const persistAndOpenBook = useCallback(async (book: Storybook) => {
-    await saveBookToLibrary(book);
-    setSavedBooks((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
+  const openBookInReader = useCallback((book: Storybook) => {
     setActiveBook(book);
     setView("reader");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
   }, []);
+
+  const persistAndOpenBook = useCallback(
+    async (book: Storybook) => {
+      await saveBookToLibrary(book);
+      setSavedBooks((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
+      openBookInReader(book);
+    },
+    [openBookInReader]
+  );
 
   const requestIllustration = useCallback(
     async (params: {
@@ -188,18 +314,30 @@ export const BookMagicApp: React.FC = () => {
   );
 
   const handleGenerateAdventure = async (useLiveAi: boolean) => {
+    const hasUploadedFace =
+      Boolean(adventureData.photo) ||
+      adventureData.extraCharacters.some((c) => Boolean(c.photo));
+
     setGenError(null);
+    setGenHasPhoto(hasUploadedFace);
     setIsGenerating(true);
-    setGenTitle(`Creating ${adventureData.childName || "Your"}'s Book`);
-    setGenDetail("Writing personalized story pages with Gemini...");
+    setGenTitle(`Creating ${adventureData.childName.trim() || "Your"}'s Book`);
+    setGenDetail(
+      useLiveAi
+        ? "Writing personalized story pages with Gemini..."
+        : "Assembling your Template Preview..."
+    );
     setGenProgress(15);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
 
     try {
       if (!useLiveAi) {
-        await new Promise((r) => setTimeout(r, 600));
-        setGenProgress(75);
+        await new Promise((r) => setTimeout(r, 500));
+        setGenProgress(78);
         const previewBook = buildPreviewAdventureBook(adventureData);
-        await new Promise((r) => setTimeout(r, 300));
+        await new Promise((r) => setTimeout(r, 250));
         await persistAndOpenBook(previewBook);
         return;
       }
@@ -240,7 +378,9 @@ export const BookMagicApp: React.FC = () => {
       let detectedImageModel: string | undefined;
 
       setGenDetail(
-        `Illustrating the cover with ${adventureData.childName}'s face...`
+        faces.length > 0
+          ? `Illustrating the cover with ${adventureData.childName.trim()}'s face...`
+          : "Illustrating your book cover..."
       );
       setGenProgress(28);
 
@@ -249,7 +389,7 @@ export const BookMagicApp: React.FC = () => {
           storyJson.coverPrompt || `${adventureData.childName} storybook cover`,
         mode: "cover",
         artStyle: adventureData.artStyle,
-        heroName: adventureData.childName,
+        heroName: adventureData.childName.trim(),
         faces,
       });
       if (coverResult.model) detectedImageModel = coverResult.model;
@@ -258,7 +398,6 @@ export const BookMagicApp: React.FC = () => {
       doneArt += 1;
       setGenProgress(28 + Math.round((doneArt / totalArt) * 68));
 
-      // Generate pages in parallel batches of 2 so cover anchor + face likeness stay consistent and fast
       const illustratedPages: BookPage[] = [];
       for (let i = 0; i < rawPages.length; i += 2) {
         const batch = rawPages.slice(i, i + 2);
@@ -267,7 +406,9 @@ export const BookMagicApp: React.FC = () => {
             ? `pages ${i + 1}–${i + batch.length}`
             : `page ${i + 1}`;
         setGenDetail(
-          `Illustrating ${batchRange} of ${rawPages.length} with ${adventureData.childName}'s face...`
+          faces.length > 0
+            ? `Illustrating ${batchRange} of ${rawPages.length} with ${adventureData.childName.trim()}'s face...`
+            : `Illustrating ${batchRange} of ${rawPages.length}...`
         );
 
         const batchResults = await Promise.all(
@@ -276,7 +417,7 @@ export const BookMagicApp: React.FC = () => {
               prompt: p.imagePrompt,
               mode: "page",
               artStyle: adventureData.artStyle,
-              heroName: adventureData.childName,
+              heroName: adventureData.childName.trim(),
               faces,
               styleAnchor: coverAnchor,
             })
@@ -302,10 +443,10 @@ export const BookMagicApp: React.FC = () => {
       const finalBook: Storybook = {
         id: `book-${Date.now()}`,
         kind: "adventure",
-        title: storyJson.title || `${adventureData.childName}'s Adventure`,
+        title: storyJson.title || `${adventureData.childName.trim()}'s Adventure`,
         subtitle:
           storyJson.subtitle ||
-          `A ${adventureData.occasion} Storybook for ${adventureData.childName}`,
+          `A ${adventureData.occasion} Storybook for ${adventureData.childName.trim()}`,
         dedication: adventureData.dedication,
         coverImageUrl: coverResult.imageUrl || "",
         coverImageError: coverResult.error,
@@ -315,7 +456,7 @@ export const BookMagicApp: React.FC = () => {
         mode: "gemini",
         imageModel: detectedImageModel,
         meta: {
-          heroName: adventureData.childName,
+          heroName: adventureData.childName.trim(),
           themeLabel: adventureData.theme,
           occasionOrTone: adventureData.occasion,
         },
@@ -337,18 +478,28 @@ export const BookMagicApp: React.FC = () => {
   };
 
   const handleGenerateFamily = async (useLiveAi: boolean) => {
+    const hasUploadedFace = Boolean(familyData.photo);
+
     setGenError(null);
+    setGenHasPhoto(hasUploadedFace);
     setIsGenerating(true);
     setGenTitle("Writing The Story of Us");
-    setGenDetail("Weaving your family memories together...");
+    setGenDetail(
+      useLiveAi
+        ? "Weaving your family memories together..."
+        : "Assembling your Template Preview..."
+    );
     setGenProgress(15);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
 
     try {
       if (!useLiveAi) {
-        await new Promise((r) => setTimeout(r, 600));
-        setGenProgress(75);
+        await new Promise((r) => setTimeout(r, 500));
+        setGenProgress(78);
         const previewBook = buildPreviewFamilyBook(familyData);
-        await new Promise((r) => setTimeout(r, 300));
+        await new Promise((r) => setTimeout(r, 250));
         await persistAndOpenBook(previewBook);
         return;
       }
@@ -504,10 +655,12 @@ export const BookMagicApp: React.FC = () => {
     return [];
   };
 
-  const handleRegenerateCoverArt = async () => {
-    if (!activeBook) return;
+  const handleRegenerateCoverArt = async (): Promise<string | null> => {
+    if (!activeBook) return "No book is open.";
     setActiveBook((prev) =>
-      prev ? { ...prev, isRegeneratingCover: true, coverImageError: undefined } : prev
+      prev
+        ? { ...prev, isRegeneratingCover: true, coverImageError: undefined }
+        : prev
     );
 
     const res = await requestIllustration({
@@ -533,12 +686,16 @@ export const BookMagicApp: React.FC = () => {
       }
       return next;
     });
+
+    return res.error || null;
   };
 
-  const handleRegeneratePageArt = async (pageNumber: number) => {
-    if (!activeBook) return;
+  const handleRegeneratePageArt = async (
+    pageNumber: number
+  ): Promise<string | null> => {
+    if (!activeBook) return "No book is open.";
     const target = activeBook.pages.find((p) => p.pageNumber === pageNumber);
-    if (!target) return;
+    if (!target) return "Page not found.";
 
     setActiveBook((prev) =>
       prev
@@ -585,6 +742,8 @@ export const BookMagicApp: React.FC = () => {
       }
       return next;
     });
+
+    return res.error || null;
   };
 
   const handleUsePortraitInBook = (dataUrl: string) => {
@@ -595,29 +754,64 @@ export const BookMagicApp: React.FC = () => {
         photo: { base64, mimeType: "image/png", dataUrl },
       }));
     }
-    setView("adventure");
+    setAdventureStep(1);
+    navigateTo("adventure");
+  };
+
+  const showUndoBanner = (item: UndoItem) => {
+    setUndoToast(item);
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    undoTimerRef.current = window.setTimeout(() => setUndoToast(null), 6000);
   };
 
   const handleDeleteBook = async (id: string) => {
+    const removed = savedBooks.find((b) => b.id === id);
     await deleteBookFromLibrary(id);
     setSavedBooks((prev) => prev.filter((b) => b.id !== id));
+    if (removed) showUndoBanner({ kind: "book", item: removed });
   };
 
   const handleDeletePortrait = async (id: string) => {
+    const removed = savedPortraits.find((p) => p.id === id);
     await deletePortraitFromLibrary(id);
     setSavedPortraits((prev) => prev.filter((p) => p.id !== id));
+    if (removed) showUndoBanner({ kind: "portrait", item: removed });
+  };
+
+  const handleUndoDelete = async () => {
+    if (!undoToast) return;
+    if (undoToast.kind === "book") {
+      await saveBookToLibrary(undoToast.item);
+      setSavedBooks((prev) => [undoToast.item, ...prev]);
+    } else {
+      await savePortraitToLibrary(undoToast.item);
+      setSavedPortraits((prev) => [undoToast.item, ...prev]);
+    }
+    setUndoToast(null);
+  };
+
+  const handleResetAdventureDraft = async () => {
+    setAdventureData(DEFAULT_ADVENTURE_DATA);
+    setAdventureStep(1);
+    await clearWizardDraft();
+  };
+
+  const handleResetFamilyDraft = async () => {
+    setFamilyData(DEFAULT_FAMILY_DATA);
+    setFamilyStep(1);
+    await clearWizardDraft();
   };
 
   return (
     <div className="app-shell">
       <Header
         activeView={view}
-        onNavigate={(nextView) => {
-          setGenError(null);
-          setView(nextView);
-        }}
+        onNavigate={navigateTo}
         savedCount={savedBooks.length + savedPortraits.length}
         aiConnected={aiConnected}
+        aiStatusLoading={aiStatusLoading}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -627,28 +821,31 @@ export const BookMagicApp: React.FC = () => {
             title={genTitle}
             statusDetail={genDetail}
             progressPercent={genProgress}
+            hasPhoto={genHasPhoto}
           />
         ) : (
           <>
             {view === "landing" && (
               <LandingView
-                onNavigate={(v) => {
-                  setGenError(null);
-                  setView(v);
-                }}
-                onOpenBook={(book) => {
-                  setActiveBook(book);
-                  setView("reader");
-                }}
+                onNavigate={navigateTo}
+                onOpenBook={openBookInReader}
               />
             )}
 
             {view === "adventure" && (
               <AdventureWizard
                 data={adventureData}
+                step={adventureStep}
+                onStepChange={(s) => {
+                  setAdventureStep(s);
+                  if (typeof window !== "undefined") {
+                    window.scrollTo({ top: 0, behavior: "instant" });
+                  }
+                }}
                 onChange={(patch) =>
                   setAdventureData((prev) => ({ ...prev, ...patch }))
                 }
+                onResetDraft={handleResetAdventureDraft}
                 onGenerate={handleGenerateAdventure}
                 aiConnected={aiConnected}
                 onOpenSettings={() => setSettingsOpen(true)}
@@ -659,9 +856,17 @@ export const BookMagicApp: React.FC = () => {
             {view === "family" && (
               <FamilyWizard
                 data={familyData}
+                step={familyStep}
+                onStepChange={(s) => {
+                  setFamilyStep(s);
+                  if (typeof window !== "undefined") {
+                    window.scrollTo({ top: 0, behavior: "instant" });
+                  }
+                }}
                 onChange={(patch) =>
                   setFamilyData((prev) => ({ ...prev, ...patch }))
                 }
+                onResetDraft={handleResetFamilyDraft}
                 onGenerate={handleGenerateFamily}
                 aiConnected={aiConnected}
                 onOpenSettings={() => setSettingsOpen(true)}
@@ -688,7 +893,7 @@ export const BookMagicApp: React.FC = () => {
                 onUpdateBook={handleUpdateBook}
                 onRegenerateCoverArt={handleRegenerateCoverArt}
                 onRegeneratePageArt={handleRegeneratePageArt}
-                onBackToShelf={() => setView("bookshelf")}
+                onBackToShelf={() => navigateTo("bookshelf")}
                 aiConnected={aiConnected}
               />
             )}
@@ -697,19 +902,37 @@ export const BookMagicApp: React.FC = () => {
               <BookshelfView
                 books={savedBooks}
                 portraits={savedPortraits}
-                onOpenBook={(book) => {
-                  setActiveBook(book);
-                  setView("reader");
-                }}
+                onOpenBook={openBookInReader}
                 onDeleteBook={handleDeleteBook}
                 onDeletePortrait={handleDeletePortrait}
                 onUsePortraitAsCover={handleUsePortraitInBook}
-                onNavigate={(v) => setView(v)}
+                onNavigate={navigateTo}
               />
             )}
           </>
         )}
       </main>
+
+      {undoToast && (
+        <div
+          className="floating-toast no-print info"
+          role="status"
+          aria-live="polite"
+        >
+          <span>
+            {undoToast.kind === "book"
+              ? `Removed "${undoToast.item.title}"`
+              : `Removed ${undoToast.item.themeName} portrait`}
+          </span>
+          <button
+            type="button"
+            className="toast-action-btn"
+            onClick={handleUndoDelete}
+          >
+            <RotateCcw size={13} /> Undo
+          </button>
+        </div>
+      )}
 
       <footer className="site-footer no-print">
         <div className="container footer-inner">
@@ -717,7 +940,9 @@ export const BookMagicApp: React.FC = () => {
             <strong>BookMagic</strong> — Personalized AI Storybooks &amp; Family
             Keepsakes
           </span>
-          <span>Powered by Gemini 3.5 Flash-Lite &amp; Nano Banana 2.1</span>
+          <span>
+            {`Powered by ${PRIMARY_STORY_MODEL} & ${PRIMARY_IMAGE_MODEL}`}
+          </span>
         </div>
       </footer>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -18,8 +18,8 @@ import { BookPage, Storybook } from "@/lib/types";
 interface BookReaderProps {
   book: Storybook;
   onUpdateBook: (updated: Storybook) => void;
-  onRegenerateCoverArt: () => Promise<void>;
-  onRegeneratePageArt: (pageNumber: number) => Promise<void>;
+  onRegenerateCoverArt: () => Promise<string | null>;
+  onRegeneratePageArt: (pageNumber: number) => Promise<string | null>;
   onBackToShelf: () => void;
   aiConnected: boolean;
 }
@@ -57,7 +57,30 @@ export const BookReader: React.FC<BookReaderProps> = ({
   const [editingPageNum, setEditingPageNum] = useState<number | null>(null);
   const [editingDedication, setEditingDedication] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [savedToast, setSavedToast] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: "success" | "info" | "error";
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (
+    message: string,
+    tone: "success" | "info" | "error" = "success"
+  ) => {
+    setToast({ message, tone });
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const spreads = useMemo<[SpreadSlot, SpreadSlot][]>(() => {
     const list: [SpreadSlot, SpreadSlot][] = [];
@@ -151,14 +174,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
       ),
     };
     onUpdateBook(nextBook);
-    setSavedToast(true);
-    window.setTimeout(() => setSavedToast(false), 1800);
   };
 
   const handleDedicationChange = (newDedication: string) => {
     onUpdateBook({ ...book, dedication: newDedication });
-    setSavedToast(true);
-    window.setTimeout(() => setSavedToast(false), 1800);
   };
 
   const getSpreadLabel = () => {
@@ -174,7 +193,48 @@ export const BookReader: React.FC<BookReaderProps> = ({
     return "The End";
   };
 
-  const starringFaces = (book.referenceFaces || []).filter((f) => f.photo?.dataUrl);
+  const starringFaces = (book.referenceFaces || []).filter(
+    (f) => f.photo?.dataUrl
+  );
+  const hasReferenceFace =
+    starringFaces.length > 0 || Boolean(book.referencePhoto?.base64);
+  const isTemplatePreview = book.mode === "preview";
+
+  const handleTriggerRedrawCover = async () => {
+    if (!hasReferenceFace) {
+      showToast("Upload a face photo first to redraw art with Gemini.", "info");
+      return;
+    }
+    const err = await onRegenerateCoverArt();
+    if (err) {
+      showToast(err, "error");
+    } else {
+      showToast("Cover illustration updated!", "success");
+    }
+  };
+
+  const handleTriggerRedrawPage = async (pageNumber: number) => {
+    if (!hasReferenceFace) {
+      showToast("Upload a face photo first to redraw art with Gemini.", "info");
+      return;
+    }
+    const err = await onRegeneratePageArt(pageNumber);
+    if (err) {
+      showToast(err, "error");
+    } else {
+      showToast(`Page ${pageNumber} illustration updated!`, "success");
+    }
+  };
+
+  const metaSubtitleParts = [
+    book.subtitle,
+    book.artStyle,
+    book.imageModel
+      ? book.imageModel
+      : isTemplatePreview
+        ? "Template Preview"
+        : null,
+  ].filter(Boolean);
 
   const renderSlot = (slot: SpreadSlot) => {
     if (!slot) return <div className="spread-half" />;
@@ -208,7 +268,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
                 type="button"
                 className="btn btn-primary btn-sm"
                 style={{ marginTop: 10 }}
-                onClick={() => setEditingDedication(false)}
+                onClick={() => {
+                  setEditingDedication(false);
+                  showToast("Dedication saved to your book.", "success");
+                }}
               >
                 Done Editing
               </button>
@@ -262,8 +325,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
               margin: "0 0 24px",
             }}
           >
-            Bound with love for {book.meta.heroName}. Ready to read again
-            tonight or print as a keepsake booklet.
+            {`Bound with love for ${book.meta.heroName.trim() || "your family"}. Ready to read again tonight or print as a keepsake booklet.`}
           </p>
           <div
             style={{
@@ -300,10 +362,17 @@ export const BookReader: React.FC<BookReaderProps> = ({
           <div>
             <div className="page-illustration-wrap">
               {page.imageUrl ? (
-                <img
-                  src={page.imageUrl}
-                  alt={`Illustration for page ${page.pageNumber}`}
-                />
+                <>
+                  <img
+                    src={page.imageUrl}
+                    alt={`Illustration for page ${page.pageNumber}`}
+                  />
+                  {isTemplatePreview && (
+                    <span className="placeholder-art-badge no-print">
+                      Sample placeholder art
+                    </span>
+                  )}
+                </>
               ) : (
                 <div className="art-error-box">
                   <AlertCircle size={28} />
@@ -316,13 +385,20 @@ export const BookReader: React.FC<BookReaderProps> = ({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={page.isGeneratingImage}
-                      onClick={() => onRegeneratePageArt(page.pageNumber)}
+                      disabled={page.isGeneratingImage || !hasReferenceFace}
+                      onClick={() => handleTriggerRedrawPage(page.pageNumber)}
+                      title={
+                        !hasReferenceFace
+                          ? "Upload a face photo first"
+                          : "Retry generating this illustration"
+                      }
                     >
                       <RefreshCw size={14} />
                       {page.isGeneratingImage
                         ? "Painting..."
-                        : "Retry Illustration"}
+                        : !hasReferenceFace
+                          ? "Upload Photo First"
+                          : "Retry Illustration"}
                     </button>
                   )}
                 </div>
@@ -332,12 +408,20 @@ export const BookReader: React.FC<BookReaderProps> = ({
                 <button
                   type="button"
                   className="regen-art-btn no-print"
-                  disabled={page.isGeneratingImage}
-                  onClick={() => onRegeneratePageArt(page.pageNumber)}
-                  title="Redraw this page illustration with your uploaded face"
+                  disabled={page.isGeneratingImage || !hasReferenceFace}
+                  onClick={() => handleTriggerRedrawPage(page.pageNumber)}
+                  title={
+                    !hasReferenceFace
+                      ? "Upload a face photo first to redraw art with Gemini"
+                      : "Redraw this page illustration with your uploaded face"
+                  }
                 >
                   <RefreshCw size={12} />
-                  {page.isGeneratingImage ? "Painting..." : "Redraw Art"}
+                  {page.isGeneratingImage
+                    ? "Painting..."
+                    : !hasReferenceFace
+                      ? "Needs Face Photo"
+                      : "Redraw Art"}
                 </button>
               )}
             </div>
@@ -355,7 +439,13 @@ export const BookReader: React.FC<BookReaderProps> = ({
                   type="button"
                   className="btn btn-primary btn-sm"
                   style={{ marginTop: 8 }}
-                  onClick={() => setEditingPageNum(null)}
+                  onClick={() => {
+                    setEditingPageNum(null);
+                    showToast(
+                      `Page ${page.pageNumber} saved to your book.`,
+                      "success"
+                    );
+                  }}
                 >
                   Save Page Text
                 </button>
@@ -368,7 +458,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
           </div>
 
           <div className="page-footer-bar">
-            <span>Page {page.pageNumber}</span>
+            <span>{`Page ${page.pageNumber}`}</span>
             {!isEditing && (
               <button
                 type="button"
@@ -389,7 +479,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
 
   return (
     <>
-      <div className="container reader-shell no-print">
+      <div id="book-reader-top" className="container reader-shell no-print">
         <div className="reader-toolbar">
           <div className="reader-title-block">
             <button
@@ -401,19 +491,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
               <ArrowLeft size={14} /> Back to Bookshelf
             </button>
             <h1>{book.title}</h1>
-            <p>
-              {book.subtitle} • {book.artStyle}
-              {book.imageModel ? ` • ${book.imageModel}` : ""}
-              {savedToast && (
-                <span style={{ color: "var(--sage)", marginLeft: 10 }}>
-                  <BookmarkCheck
-                    size={14}
-                    style={{ display: "inline", verticalAlign: "-2px" }}
-                  />{" "}
-                  Saved
-                </span>
-              )}
-            </p>
+            <p>{metaSubtitleParts.join(" • ")}</p>
           </div>
 
           <div className="reader-actions">
@@ -428,8 +506,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                   />
                 ))}
                 <span>
-                  Starring{" "}
-                  {starringFaces.map((f) => f.name).join(" & ")}
+                  {`Starring ${starringFaces.map((f) => f.name).join(" & ")}`}
                 </span>
               </div>
             )}
@@ -474,19 +551,32 @@ export const BookReader: React.FC<BookReaderProps> = ({
                         gap: 8,
                       }}
                     >
-                      <span className="cover-kicker">BookMagic Keepsake</span>
+                      <span className="cover-kicker">
+                        {isTemplatePreview
+                          ? "Template Preview"
+                          : "BookMagic Keepsake"}
+                      </span>
                       {aiConnected && (
                         <button
                           type="button"
                           className="regen-art-btn"
                           style={{ position: "static" }}
-                          disabled={book.isRegeneratingCover}
-                          onClick={onRegenerateCoverArt}
+                          disabled={
+                            book.isRegeneratingCover || !hasReferenceFace
+                          }
+                          onClick={handleTriggerRedrawCover}
+                          title={
+                            !hasReferenceFace
+                              ? "Upload a face photo first to redraw cover art"
+                              : "Redraw cover with Gemini"
+                          }
                         >
                           <RefreshCw size={12} />
                           {book.isRegeneratingCover
                             ? "Painting..."
-                            : "Redraw Cover"}
+                            : !hasReferenceFace
+                              ? "Needs Face Photo"
+                              : "Redraw Cover"}
                         </button>
                       )}
                     </div>
@@ -511,13 +601,15 @@ export const BookReader: React.FC<BookReaderProps> = ({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={book.isRegeneratingCover}
-                      onClick={onRegenerateCoverArt}
+                      disabled={book.isRegeneratingCover || !hasReferenceFace}
+                      onClick={handleTriggerRedrawCover}
                     >
                       <RefreshCw size={14} />
                       {book.isRegeneratingCover
                         ? "Painting Cover..."
-                        : "Retry Cover Illustration"}
+                        : !hasReferenceFace
+                          ? "Upload Photo First"
+                          : "Retry Cover Illustration"}
                     </button>
                   )}
                 </div>
@@ -563,6 +655,21 @@ export const BookReader: React.FC<BookReaderProps> = ({
         </div>
       </div>
 
+      {toast && (
+        <div
+          className={`floating-toast no-print ${toast.tone}`}
+          role="status"
+          aria-live="polite"
+        >
+          {toast.tone === "success" ? (
+            <BookmarkCheck size={16} />
+          ) : (
+            <AlertCircle size={16} />
+          )}
+          <span>{toast.message}</span>
+        </div>
+      )}
+
       {/* Dedicated clean print/PDF booklet layout */}
       <div className="print-book-container" aria-hidden="true">
         <section className="print-sheet">
@@ -590,7 +697,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
             )}
             <p>{page.text}</p>
             <span style={{ fontSize: "0.9rem", color: "#666", marginTop: 12 }}>
-              Page {page.pageNumber}
+              {`Page ${page.pageNumber}`}
             </span>
           </section>
         ))}

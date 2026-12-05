@@ -247,7 +247,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <p>{book.subtitle}</p>
                 <div className="book-card-meta">
                   <span className="meta-chip">{book.meta.themeLabel}</span>
-                  <span className="meta-chip">{book.pages.length} Pages</span>
+                  <span className="meta-chip">{`${book.pages.length} Pages`}</span>
                   <span className="meta-chip">{book.artStyle}</span>
                 </div>
                 <button

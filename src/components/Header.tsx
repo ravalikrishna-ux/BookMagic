@@ -16,6 +16,7 @@ interface HeaderProps {
   onNavigate: (view: StudioView) => void;
   savedCount: number;
   aiConnected: boolean;
+  aiStatusLoading: boolean;
   onOpenSettings: () => void;
 }
 
@@ -24,6 +25,7 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigate,
   savedCount,
   aiConnected,
+  aiStatusLoading,
   onOpenSettings,
 }) => {
   return (
@@ -93,10 +95,22 @@ export const Header: React.FC<HeaderProps> = ({
             title="Configure Gemini AI Key"
           >
             <span
-              className={`status-dot ${aiConnected ? "connected" : ""}`}
+              className={`status-dot ${
+                aiStatusLoading
+                  ? "loading"
+                  : aiConnected
+                    ? "connected"
+                    : ""
+              }`}
               aria-hidden="true"
             />
-            <span>{aiConnected ? "Gemini AI Ready" : "Preview Mode"}</span>
+            <span>
+              {aiStatusLoading
+                ? "Checking AI..."
+                : aiConnected
+                  ? "Gemini AI Ready"
+                  : "Preview Mode"}
+            </span>
             <Settings size={14} />
           </button>
         </div>

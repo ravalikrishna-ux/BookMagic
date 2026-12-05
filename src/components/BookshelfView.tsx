@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
+  AlertTriangle,
   BookOpen,
   Camera,
   Download,
@@ -22,6 +23,10 @@ interface BookshelfViewProps {
   onNavigate: (view: StudioView) => void;
 }
 
+type PendingDelete =
+  | { type: "book"; id: string; title: string }
+  | { type: "portrait"; id: string; title: string };
+
 export const BookshelfView: React.FC<BookshelfViewProps> = ({
   books,
   portraits,
@@ -31,6 +36,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   onUsePortraitAsCover,
   onNavigate,
 }) => {
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
+    null
+  );
+
   const handleDownloadPortrait = (portrait: SavedPortrait) => {
     const a = document.createElement("a");
     a.href = portrait.generatedDataUrl;
@@ -38,6 +47,16 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!pendingDelete) return;
+    if (pendingDelete.type === "book") {
+      onDeleteBook(pendingDelete.id);
+    } else {
+      onDeletePortrait(pendingDelete.id);
+    }
+    setPendingDelete(null);
   };
 
   return (
@@ -91,8 +110,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               margin: "0 auto 22px",
             }}
           >
-            Create a personalized Adventure Book or tell The Story of Us, and
-            it will automatically be bound and stored right here.
+            Create a personalized Adventure Book or tell The Story of Us, and it
+            will automatically be bound and stored right here.
           </p>
           <button
             type="button"
@@ -107,16 +126,21 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
           {books.map((book) => (
             <div key={book.id} className="book-shelf-card">
               <div className="book-thumb">
-                <img src={book.coverImageUrl} alt={`Cover of ${book.title}`} />
+                <img
+                  src={book.coverImageUrl || "/images/cover-adventure.jpg"}
+                  alt={`Cover of ${book.title}`}
+                />
               </div>
               <div className="book-card-info">
                 <h3>{book.title}</h3>
                 <p>{book.subtitle}</p>
                 <div className="book-card-meta">
                   <span className="meta-chip">{book.meta.themeLabel}</span>
-                  <span className="meta-chip">{book.pages.length} Pages</span>
                   <span className="meta-chip">
-                    {book.mode === "gemini" ? "Gemini AI" : "Magic Preview"}
+                    {`${book.pages.length} Pages`}
+                  </span>
+                  <span className="meta-chip">
+                    {book.mode === "gemini" ? "Gemini AI" : "Template Preview"}
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -130,7 +154,13 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    onClick={() => onDeleteBook(book.id)}
+                    onClick={() =>
+                      setPendingDelete({
+                        type: "book",
+                        id: book.id,
+                        title: book.title,
+                      })
+                    }
                     aria-label={`Delete ${book.title}`}
                   >
                     <Trash2 size={14} /> Remove
@@ -188,8 +218,14 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      onClick={() => onDeletePortrait(portrait.id)}
-                      aria-label="Delete portrait"
+                      onClick={() =>
+                        setPendingDelete({
+                          type: "portrait",
+                          id: portrait.id,
+                          title: `${portrait.themeName} portrait`,
+                        })
+                      }
+                      aria-label={`Delete ${portrait.themeName} portrait`}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -219,7 +255,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 <p>{book.subtitle}</p>
                 <div className="book-card-meta">
                   <span className="meta-chip">{book.meta.themeLabel}</span>
-                  <span className="meta-chip">{book.pages.length} Pages</span>
+                  <span className="meta-chip">
+                    {`${book.pages.length} Pages`}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -233,6 +271,69 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
           ))}
         </div>
       </section>
+
+      {pendingDelete && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-confirm-title"
+          onClick={() => setPendingDelete(null)}
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: 420 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2
+                id="delete-confirm-title"
+                style={{ display: "flex", alignItems: "center", gap: 8 }}
+              >
+                <AlertTriangle size={20} style={{ color: "var(--accent)" }} />
+                {pendingDelete.type === "book"
+                  ? "Delete this book?"
+                  : "Delete this portrait?"}
+              </h2>
+            </div>
+            <p
+              style={{
+                color: "var(--ink-muted)",
+                fontSize: "0.94rem",
+                margin: "0 0 22px",
+              }}
+            >
+              Are you sure you want to remove{" "}
+              <strong>&ldquo;{pendingDelete.title}&rdquo;</strong> from your
+              Bookshelf? You can also undo right after deleting.
+            </p>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+              }}
+            >
+              <button
+                id="confirm-delete-cancel"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setPendingDelete(null)}
+              >
+                Cancel
+              </button>
+              <button
+                id="confirm-delete-submit"
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleConfirmDelete}
+              >
+                <Trash2 size={14} /> Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

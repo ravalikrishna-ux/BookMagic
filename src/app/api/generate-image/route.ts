@@ -1,16 +1,10 @@
 import { GoogleGenAI, Modality } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 import { ART_STYLES } from "@/lib/constants";
+import { IMAGE_MODELS } from "@/lib/models";
 import { ArtStyle } from "@/lib/types";
 
 export const maxDuration = 60;
-
-const IMAGE_MODELS = [
-  "gemini-nano-banana-2.1",
-  "gemini-3.1-flash-image",
-  "gemini-3.1-flash-lite-image",
-  "gemini-2.5-flash-image",
-];
 
 interface FaceReference {
   name: string;

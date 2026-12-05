@@ -10,6 +10,8 @@ import {
   Storybook,
 } from "./types";
 
+export const MAX_NAME_LENGTH = 35;
+
 export const ADVENTURE_THEMES: {
   id: AdventureTheme;
   label: string;
@@ -195,7 +197,7 @@ export const DREAMER_THEMES: DreamerTheme[] = [
     prompt:
       "A whimsical heirloom fairy tale portrait. The child has delicate translucent fairy wings, peacefully resting among giant soft watercolor blossoms in an enchanted sunlit forest with tiny glowing fireflies. Warm pastel palette, ethereal storybook lighting, photorealistic gentle skin detail.",
     accent: "#D95D48",
-    previewImage: "/images/scene-dreamer.jpg",
+    previewImage: "/images/dreamer-fairy.jpg",
   },
   {
     id: "space",
@@ -204,9 +206,9 @@ export const DREAMER_THEMES: DreamerTheme[] = [
     description:
       "Tucked snugly into a golden crescent moon drifting past soft clouds and twinkling stars.",
     prompt:
-      "A dreamy celestial nursery portrait. The child is wearing a cozy cream knit astronaut sweater and cap, resting peacefully on a glowing golden crescent moon surrounded by fluffy cream clouds and gentle twinkling stars in a warm twilight indigo sky. Studio softbox lighting, magical and serene.",
+      "A dreamy celestial nursery portrait. The child is wearing a cozy cream knit sweater and cap, resting peacefully on a glowing golden crescent moon surrounded by fluffy cream clouds and gentle twinkling stars in a warm twilight indigo sky. Studio softbox lighting, magical and serene.",
     accent: "#3B527A",
-    previewImage: "/images/scene-space.jpg",
+    previewImage: "/images/scene-dreamer.jpg",
   },
   {
     id: "nature",
@@ -217,7 +219,7 @@ export const DREAMER_THEMES: DreamerTheme[] = [
     prompt:
       "A rustic botanical newborn studio portrait. The child is nestled comfortably in a soft woven willow basket lined with cream linen and gentle sage leaves and tiny chamomile wildflowers. Soft dappled window light, organic earthy tones, peaceful heirloom photography.",
     accent: "#466B5E",
-    previewImage: "/images/cover-adventure.jpg",
+    previewImage: "/images/dreamer-woodland.jpg",
   },
   {
     id: "hero",
@@ -228,7 +230,7 @@ export const DREAMER_THEMES: DreamerTheme[] = [
     prompt:
       "A joyful, heartwarming tiny superhero portrait. The child is wearing a cute handmade terracotta linen superhero cape and tiny star emblem, smiling above fluffy golden clouds overlooking a whimsical storybook skyline. Cinematic warm golden-hour studio lighting, adorable and crisp.",
     accent: "#B85C38",
-    previewImage: "/images/scene-kitchen.jpg",
+    previewImage: "/images/dreamer-hero.jpg",
   },
   {
     id: "royal",
@@ -239,7 +241,7 @@ export const DREAMER_THEMES: DreamerTheme[] = [
     prompt:
       "A warm regal storybook portrait. The child wears a delicate tiny antique-gold crown and rests on a plush cream-and-terracotta velvet cushion with soft tassels inside a sunlit castle conservatory. Rich warm tones, timeless fine-art portrait lighting.",
     accent: "#B08235",
-    previewImage: "/images/scene-bedtime.jpg",
+    previewImage: "/images/dreamer-royal.jpg",
   },
   {
     id: "vintage",
@@ -250,7 +252,7 @@ export const DREAMER_THEMES: DreamerTheme[] = [
     prompt:
       "A timeless vintage fine-art children's portrait. The child is wrapped in heirloom cream knit and delicate antique lace beside a vintage leather keepsake suitcase and dried botanicals. Warm muted film tones, delicate grain, nostalgic museum-quality portrait.",
     accent: "#7A5C48",
-    previewImage: "/images/scene-family.jpg",
+    previewImage: "/images/dreamer-vintage.jpg",
   },
 ];
 
@@ -280,8 +282,8 @@ export const DEFAULT_FAMILY_DATA: FamilyFormData = {
   meetingLocation: "",
   meetingDate: "",
   firstImpression: "",
-  sharedHobbies: ["Cooking", "Traveling"],
-  bigMilestones: ["First Trip", "Welcoming Baby"],
+  sharedHobbies: [],
+  bigMilestones: [],
   familyValues: "Kindness, curiosity, and always laughing together.",
   tone: "Sentimental",
   artStyle: "Warm Watercolor",
@@ -290,11 +292,19 @@ export const DEFAULT_FAMILY_DATA: FamilyFormData = {
   photo: null,
 };
 
-export const LOADING_MESSAGES = [
+export const LOADING_MESSAGES_WITH_PHOTO = [
   "Studying your uploaded photo to keep every smile recognizable...",
   "Writing personalized pages around your child's adventure...",
   "Painting the illustrated book cover in your chosen art style...",
   "Drawing every page with your child as the unmistakable hero...",
+  "Binding your pages with gold thread...",
+];
+
+export const LOADING_MESSAGES_NO_PHOTO = [
+  "Opening the inkwell and warming the paper...",
+  "Weaving your details into gentle read-aloud pages...",
+  "Painting the illustrated book cover in your chosen art style...",
+  "Composing warm storybook illustrations for each page...",
   "Binding your pages with gold thread...",
 ];
 
@@ -356,7 +366,7 @@ export const SAMPLE_BOOKS: Storybook[] = [
     createdAt: "2026-11-18T10:00:00.000Z",
     mode: "preview",
     meta: {
-      heroName: "Our Family",
+      heroName: "Maya",
       themeLabel: "Family Origin",
       occasionOrTone: "Sentimental",
     },
@@ -369,9 +379,9 @@ export const SAMPLE_BOOKS: Storybook[] = [
       },
       {
         pageNumber: 2,
-        text: "Together they cooked Sunday pancakes, explored winding forest paths, and turned a little house into a home filled with music and cozy blankets.",
-        imagePrompt: "Sunny kitchen with pancakes and cozy warmth",
-        imageUrl: "/images/scene-kitchen.jpg",
+        text: "Together they wandered sunny trails, packed a well-loved suitcase for weekend adventures, and turned a little house into a home filled with warmth and laughter.",
+        imagePrompt: "Keepsake heirloom storybook scene with vintage suitcase and wildflowers",
+        imageUrl: "/images/dreamer-vintage.jpg",
       },
       {
         pageNumber: 3,
@@ -381,8 +391,8 @@ export const SAMPLE_BOOKS: Storybook[] = [
       },
       {
         pageNumber: 4,
-        text: "Now our blanket under the cherry tree has room for giggles, muddy boots, and a wagging golden pup. That is the magic of us — built with patience, laughter, and endless love.",
-        imagePrompt: "Family picnic under blossoming tree with toddler and golden dog",
+        text: "Now our cozy home has room for giggles, muddy boots, and bedtime stories under the smiling moon. That is the magic of us — built with patience, laughter, and endless love.",
+        imagePrompt: "Cozy nursery bedroom at twilight under a smiling crescent moon",
         imageUrl: "/images/scene-bedtime.jpg",
       },
     ],

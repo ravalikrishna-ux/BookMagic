@@ -9,6 +9,7 @@ import {
   Check,
   KeyRound,
   Plus,
+  RotateCcw,
   Sparkles,
   Trash2,
   UserPlus,
@@ -17,6 +18,7 @@ import {
   ADVENTURE_THEMES,
   ART_STYLES,
   LEARNING_GOALS,
+  MAX_NAME_LENGTH,
   OCCASIONS,
 } from "@/lib/constants";
 import { compressImageFile } from "@/lib/imageUtils";
@@ -24,7 +26,10 @@ import { AdventureFormData, CharacterFace } from "@/lib/types";
 
 interface AdventureWizardProps {
   data: AdventureFormData;
+  step: number;
+  onStepChange: (step: number) => void;
   onChange: (patch: Partial<AdventureFormData>) => void;
+  onResetDraft: () => void;
   onGenerate: (useLiveAi: boolean) => void;
   aiConnected: boolean;
   onOpenSettings: () => void;
@@ -38,13 +43,15 @@ const STEPS = [
 
 export const AdventureWizard: React.FC<AdventureWizardProps> = ({
   data,
+  step,
+  onStepChange,
   onChange,
+  onResetDraft,
   onGenerate,
   aiConnected,
   onOpenSettings,
   error,
 }) => {
-  const [step, setStep] = useState(1);
   const [localError, setLocalError] = useState<string | null>(null);
   const mainFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -121,12 +128,18 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
       return;
     }
     setLocalError(null);
-    setStep(2);
+    onStepChange(2);
   };
 
   const uploadedFaceCount =
     (data.photo ? 1 : 0) +
     data.extraCharacters.filter((c) => c.photo).length;
+
+  const hasDraftInput =
+    Boolean(data.childName.trim()) ||
+    Boolean(data.photo) ||
+    Boolean(data.favoriteDetail.trim()) ||
+    data.extraCharacters.length > 0;
 
   return (
     <div className="container wizard-wrapper">
@@ -149,7 +162,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
             onClick={() => {
               if (s.id < step) {
                 setLocalError(null);
-                setStep(s.id);
+                onStepChange(s.id);
               }
             }}
           >
@@ -171,13 +184,36 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
 
         {step === 1 && (
           <div>
-            <h2 className="wizard-step-title">
-              Upload a prominent face photo of your child
-            </h2>
-            <p className="wizard-step-subtitle">
-              Gemini AI preserves your child&apos;s exact face in the art style
-              you choose so they star on the cover and every page of the book.
-            </p>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <h2 className="wizard-step-title">
+                  Upload a prominent face photo of your child
+                </h2>
+                <p className="wizard-step-subtitle">
+                  Gemini AI preserves your child&apos;s exact face in the art
+                  style you choose so they star on the cover and every page of
+                  the book.
+                </p>
+              </div>
+              {hasDraftInput && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={onResetDraft}
+                  title="Clear draft and start over"
+                >
+                  <RotateCcw size={14} /> Reset
+                </button>
+              )}
+            </div>
 
             {/* Primary Face Upload Hero */}
             <div className="form-field" style={{ marginBottom: 24 }}>
@@ -260,15 +296,29 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
 
             <div className="form-grid" style={{ marginBottom: 24 }}>
               <div className="form-field">
-                <label htmlFor="adv-child-name" className="form-label">
-                  Child&apos;s First Name *
-                </label>
+                <div className="label-row">
+                  <label htmlFor="adv-child-name" className="form-label">
+                    Child&apos;s First Name *
+                  </label>
+                  <span
+                    className={`char-counter ${
+                      data.childName.length >= MAX_NAME_LENGTH ? "at-limit" : ""
+                    }`}
+                  >
+                    {`${data.childName.length}/${MAX_NAME_LENGTH}`}
+                  </span>
+                </div>
                 <input
                   id="adv-child-name"
                   type="text"
+                  maxLength={MAX_NAME_LENGTH}
                   className="input"
                   value={data.childName}
-                  onChange={(e) => onChange({ childName: e.target.value })}
+                  onChange={(e) =>
+                    onChange({
+                      childName: e.target.value.slice(0, MAX_NAME_LENGTH),
+                    })
+                  }
                   placeholder="e.g., Maya, Leo, Aarav"
                 />
               </div>
@@ -285,16 +335,19 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                     onChange({ childAge: Number(e.target.value) })
                   }
                 >
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((age) => (
-                    <option key={age} value={age}>
-                      {age} {age === 1 ? "year old" : "years old"}
-                      {age <= 2
-                        ? " (Board book)"
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((age) => {
+                    const level =
+                      age <= 2
+                        ? "Board book"
                         : age <= 4
-                          ? " (Toddler read-aloud)"
-                          : " (Early reader)"}
-                    </option>
-                  ))}
+                          ? "Toddler read-aloud"
+                          : "Early reader";
+                    return (
+                      <option key={age} value={age}>
+                        {`${age} ${age === 1 ? "year old" : "years old"} (${level})`}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
@@ -313,8 +366,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                       color: "var(--ink-subtle)",
                     }}
                   >
-                    Add a sibling, parent, grandparent, or pet so they appear
-                    right alongside {data.childName || "your child"}.
+                    {`Add a sibling, parent, grandparent, or pet so they appear right alongside ${data.childName.trim() || "your child"}.`}
                   </p>
                 </div>
                 {data.extraCharacters.length < 3 && (
@@ -353,11 +405,12 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                       </label>
                       <input
                         type="text"
+                        maxLength={MAX_NAME_LENGTH}
                         className="input"
                         value={char.name}
                         onChange={(e) =>
                           handleUpdateExtraCharacter(char.id, {
-                            name: e.target.value,
+                            name: e.target.value.slice(0, MAX_NAME_LENGTH),
                           })
                         }
                         placeholder="Name (e.g., Sam)"
@@ -400,8 +453,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               Pick the book type &amp; illustration art style
             </h2>
             <p className="wizard-step-subtitle">
-              Gemini will illustrate {data.childName || "your child"}&apos;s
-              uploaded face into this exact world and art style.
+              {`Gemini will illustrate ${data.childName.trim() || "your child"}'s uploaded face into this exact world and art style.`}
             </p>
 
             <div className="form-field" style={{ marginBottom: 24 }}>
@@ -494,7 +546,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                       }`}
                       onClick={() => onChange({ pageCount: count })}
                     >
-                      {count} Pages{count === 4 ? " (Fast)" : ""}
+                      {count === 4 ? "4 Pages (Fast)" : `${count} Pages`}
                     </button>
                   ))}
                 </div>
@@ -507,6 +559,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                 <input
                   id="adv-favorite-detail"
                   type="text"
+                  maxLength={80}
                   className="input"
                   value={data.favoriteDetail}
                   onChange={(e) => onChange({ favoriteDetail: e.target.value })}
@@ -521,10 +574,11 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                 <input
                   id="adv-dedication"
                   type="text"
+                  maxLength={240}
                   className="input"
                   value={data.dedication}
                   onChange={(e) => onChange({ dedication: e.target.value })}
-                  placeholder={`For ${data.childName || "our star"}, with all our love!`}
+                  placeholder={`For ${data.childName.trim() || "our star"}, with all our love!`}
                 />
               </div>
             </div>
@@ -533,8 +587,8 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               <div className="mode-callout">
                 <div>
                   <strong>Connect Gemini AI for face-personalized art:</strong>{" "}
-                  Without a Gemini API key, BookMagic runs in Magic Preview
-                  mode.
+                  Without a Gemini API key, BookMagic creates a Template Preview
+                  with sample placeholder art.
                 </div>
                 <button
                   type="button"
@@ -555,7 +609,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
             className="btn btn-ghost"
             onClick={() => {
               setLocalError(null);
-              setStep(1);
+              onStepChange(1);
             }}
             disabled={step === 1}
           >
@@ -575,11 +629,12 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
               {aiConnected && (
                 <button
+                  id="adv-template-preview-btn"
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => onGenerate(false)}
                 >
-                  Instant Demo Preview
+                  Template Preview
                 </button>
               )}
               <button
@@ -592,8 +647,8 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                 {aiConnected
                   ? uploadedFaceCount > 1
                     ? `Generate Book (${uploadedFaceCount} Faces)`
-                    : `Generate Book with ${data.childName || "Child"}'s Face`
-                  : "Create Magic Preview Book"}
+                    : `Generate Book with ${data.childName.trim() || "Child"}'s Face`
+                  : "Create Template Preview"}
               </button>
             </div>
           )}

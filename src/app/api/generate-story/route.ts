@@ -1,16 +1,10 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 import { ART_STYLES } from "@/lib/constants";
+import { STORY_MODELS } from "@/lib/models";
 import { AdventureFormData, FamilyFormData } from "@/lib/types";
 
 export const maxDuration = 60;
-
-const STORY_MODELS = [
-  "gemini-3.5-flash-lite",
-  "gemini-flash-latest",
-  "gemini-3.8-flash",
-  "gemini-3.1-flash-lite",
-];
 
 const STORY_SCHEMA = {
   type: Type.OBJECT,

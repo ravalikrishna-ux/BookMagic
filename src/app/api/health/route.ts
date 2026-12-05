@@ -1,4 +1,10 @@
 import { NextResponse } from "next/server";
+import {
+  IMAGE_MODELS,
+  PRIMARY_IMAGE_MODEL,
+  PRIMARY_STORY_MODEL,
+  STORY_MODELS,
+} from "@/lib/models";
 
 export async function GET() {
   const hasServerKey = Boolean(
@@ -9,8 +15,10 @@ export async function GET() {
     status: "ok",
     hasServerKey,
     models: {
-      story: "gemini-3.5-flash-lite",
-      image: "gemini-nano-banana-2.1",
+      story: PRIMARY_STORY_MODEL,
+      image: PRIMARY_IMAGE_MODEL,
+      storyFallbacks: STORY_MODELS.slice(1),
+      imageFallbacks: IMAGE_MODELS.slice(1),
     },
   });
 }

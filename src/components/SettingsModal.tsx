@@ -2,6 +2,11 @@
 
 import React, { useState } from "react";
 import { CheckCircle2, KeyRound, ShieldCheck, X } from "lucide-react";
+import {
+  FALLBACK_IMAGE_MODELS_LABEL,
+  PRIMARY_IMAGE_MODEL,
+  PRIMARY_STORY_MODEL,
+} from "@/lib/models";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -51,9 +56,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", marginTop: 0 }}>
-          BookMagic uses <strong>gemini-3.5-flash-lite</strong> for story writing and{" "}
-          <strong>gemini-nano-banana-2.1</strong> (with Gemini 3.1 Flash Image
-          fallback) for personalized character illustrations and portraits.
+          BookMagic uses <strong>{PRIMARY_STORY_MODEL}</strong> for story
+          writing and <strong>{PRIMARY_IMAGE_MODEL}</strong> (automatic fallback:{" "}
+          <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for personalized character
+          illustrations and portraits.
         </p>
 
         {hasServerKey ? (
@@ -87,9 +93,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             <strong>No server key detected yet.</strong> For production on
             Vercel, add <code>GEMINI_API_KEY</code> under{" "}
-            <strong>Project Settings → Environment Variables</strong>. Or paste a
-            personal Gemini API key below for this browser session (without a key,
-            BookMagic runs in instant Magic Preview mode).
+            <strong>Project Settings → Environment Variables</strong>. Or paste
+            a personal Gemini API key below for this browser session (without a
+            key, BookMagic runs in Template Preview mode).
           </div>
         )}
 
@@ -104,7 +110,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="input"
               value={draftKey}
               onChange={(e) => setDraftKey(e.target.value)}
-              placeholder="AIza..."
+              placeholder="Paste your Gemini API key..."
               autoComplete="off"
             />
             <span

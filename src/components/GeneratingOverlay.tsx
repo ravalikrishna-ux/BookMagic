@@ -1,27 +1,37 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { LOADING_MESSAGES } from "@/lib/constants";
+import {
+  LOADING_MESSAGES_NO_PHOTO,
+  LOADING_MESSAGES_WITH_PHOTO,
+} from "@/lib/constants";
 
 interface GeneratingOverlayProps {
   title: string;
   statusDetail: string;
   progressPercent: number;
+  hasPhoto: boolean;
 }
 
 export const GeneratingOverlay: React.FC<GeneratingOverlayProps> = ({
   title,
   statusDetail,
   progressPercent,
+  hasPhoto,
 }) => {
+  const messages = hasPhoto
+    ? LOADING_MESSAGES_WITH_PHOTO
+    : LOADING_MESSAGES_NO_PHOTO;
   const [msgIndex, setMsgIndex] = useState(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setMsgIndex((prev) => (prev + 1) % LOADING_MESSAGES.length);
+      setMsgIndex((prev) => (prev + 1) % messages.length);
     }, 2600);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [messages.length]);
+
+  const currentMessage = messages[msgIndex % messages.length];
 
   return (
     <div className="container">
@@ -37,7 +47,7 @@ export const GeneratingOverlay: React.FC<GeneratingOverlayProps> = ({
           {title}
         </h2>
         <p style={{ color: "var(--ink-muted)", margin: "0 0 6px" }}>
-          {statusDetail || LOADING_MESSAGES[msgIndex]}
+          {statusDetail || currentMessage}
         </p>
         <div className="progress-track">
           <div
@@ -46,7 +56,7 @@ export const GeneratingOverlay: React.FC<GeneratingOverlayProps> = ({
           />
         </div>
         <p style={{ fontSize: "0.82rem", color: "var(--ink-subtle)", margin: 0 }}>
-          {LOADING_MESSAGES[msgIndex]}
+          {currentMessage}
         </p>
       </div>
     </div>
