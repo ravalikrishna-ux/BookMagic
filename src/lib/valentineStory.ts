@@ -136,6 +136,116 @@ export const VALENTINE_INSPIRATION = {
   ],
 };
 
+export interface CharacterLookPreset {
+  id: string;
+  label: string;
+  skinSwatch: string;
+  hairSwatch: string;
+  adultPrompt: string;
+  childPrompt: string;
+}
+
+export const VALENTINE_CHARACTER_LOOKS: CharacterLookPreset[] = [
+  {
+    id: "classic",
+    label: "Classic Storybook",
+    skinSwatch: "#E8C3A4",
+    hairSwatch: "#5A3D2B",
+    adultPrompt: "warm storybook character with gentle brown hair and cozy timeless knitwear",
+    childPrompt: "sweet storybook baby/toddler with soft fluffy hair and cozy knit romper",
+  },
+  {
+    id: "fair-golden",
+    label: "Fair • Golden Hair",
+    skinSwatch: "#F4D6C1",
+    hairSwatch: "#C99A4E",
+    adultPrompt: "fair-skinned adult with soft golden-blonde hair and warm eyes",
+    childPrompt: "fair-skinned little one with soft golden curls and rosy cheeks",
+  },
+  {
+    id: "fair-auburn",
+    label: "Fair • Warm Brown",
+    skinSwatch: "#F0CCB5",
+    hairSwatch: "#6F3F2A",
+    adultPrompt: "fair-skinned adult with warm chestnut-brown hair and friendly smile",
+    childPrompt: "fair-skinned little one with soft chestnut hair and bright eyes",
+  },
+  {
+    id: "olive-dark",
+    label: "Olive • Dark Wavy",
+    skinSwatch: "#D8A984",
+    hairSwatch: "#2C211B",
+    adultPrompt: "warm olive-skinned adult with dark wavy hair and expressive eyes",
+    childPrompt: "warm olive-skinned little one with soft dark wavy hair and big bright eyes",
+  },
+  {
+    id: "tan-black",
+    label: "Warm Brown • Black",
+    skinSwatch: "#B67D55",
+    hairSwatch: "#1D1A18",
+    adultPrompt: "warm brown-skinned adult with thick dark black hair and a radiant smile",
+    childPrompt: "warm brown-skinned little one with soft dark hair and joyful cheeks",
+  },
+  {
+    id: "deep-coily",
+    label: "Deep Brown • Curly",
+    skinSwatch: "#7A4C32",
+    hairSwatch: "#181412",
+    adultPrompt: "deep brown-skinned adult with natural curly black hair and warm expressive eyes",
+    childPrompt: "deep brown-skinned little one with soft natural dark curls and a beaming grin",
+  },
+  {
+    id: "east-asian",
+    label: "Warm Ivory • Sleek Dark",
+    skinSwatch: "#ECC9AD",
+    hairSwatch: "#1E1B1A",
+    adultPrompt: "warm ivory-skinned adult with sleek dark black hair and gentle kind eyes",
+    childPrompt: "warm ivory-skinned little one with soft dark hair and sweet round cheeks",
+  },
+];
+
+export function describeValentineCharacters(data: ValentineFormData): {
+  isGeneric: boolean;
+  coupleDesc: string;
+  familyDesc: string;
+} {
+  const giver = (data.giverName || "").trim() || "Alex";
+  const partner = (data.partnerName || "").trim() || "Sam";
+  const child = (data.childName || "").trim() || "Milo";
+  const isGeneric =
+    data.characterMode === "illustrated" ||
+    (!data.couplePhoto && !data.childPhoto);
+
+  if (!isGeneric) {
+    return {
+      isGeneric: false,
+      coupleDesc: data.couplePhotoCue.trim()
+        ? `Match ${giver} and ${partner} faithfully from the couple reference photo (${data.couplePhotoCue.trim()}).`
+        : `Match ${giver} and ${partner} faithfully from the couple reference photo.`,
+      familyDesc: `Match ${giver}, ${partner}, and ${child} faithfully from their uploaded reference photos.`,
+    };
+  }
+
+  const gLook =
+    VALENTINE_CHARACTER_LOOKS.find(
+      (l) => l.id === data.genericAppearance?.giverLook
+    ) || VALENTINE_CHARACTER_LOOKS[0];
+  const pLook =
+    VALENTINE_CHARACTER_LOOKS.find(
+      (l) => l.id === data.genericAppearance?.partnerLook
+    ) || VALENTINE_CHARACTER_LOOKS[0];
+  const cLook =
+    VALENTINE_CHARACTER_LOOKS.find(
+      (l) => l.id === data.genericAppearance?.childLook
+    ) || VALENTINE_CHARACTER_LOOKS[0];
+  const extra = (data.genericAppearance?.extraNote || "").trim();
+  const extraSuffix = extra ? ` Extra visual details: ${extra}.` : "";
+
+  const coupleDesc = `Illustrated characters (no photo needed — keep consistent across every page): ${giver} is a ${gLook.adultPrompt}; ${partner} is a ${pLook.adultPrompt}.${extraSuffix}`;
+  const familyDesc = `${coupleDesc} Their child ${child} is a ${cLook.childPrompt}.`;
+  return { isGeneric: true, coupleDesc, familyDesc };
+}
+
 export const DEFAULT_VALENTINE_DATA: ValentineFormData = {
   giverName: "",
   partnerName: "",
@@ -153,6 +263,13 @@ export const DEFAULT_VALENTINE_DATA: ValentineFormData = {
   arrivalStyle: "universal",
   knewItWasYouWhen: "",
   artStyle: "Warm Watercolor",
+  characterMode: "photos",
+  genericAppearance: {
+    giverLook: "classic",
+    partnerLook: "classic",
+    childLook: "classic",
+    extraNote: "",
+  },
   couplePhoto: null,
   couplePhotoCue: "",
   childPhoto: null,
@@ -410,10 +527,14 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
       pageNumber: 11,
       chapterBadge: "In My Own Words",
       text: buildVerbatimPage11Text(data),
-      imagePrompt: `Delicate botanical watercolor keepsake frame with soft cream cotton paper, tiny pressed sprigs, and warm golden light framing a tender portrait of ${giver} and ${partner} smiling together. ${styleInfo}. No text.`,
-      imageUrl: data.couplePhoto?.dataUrl || VALENTINE_PREVIEW_ART[10],
+      imagePrompt: `Delicate botanical watercolor keepsake frame with soft cream cotton paper, tiny pressed sprigs, and warm golden light framing a tender portrait of ${giver} and ${partner} smiling together. ${describeValentineCharacters(data).coupleDesc} ${styleInfo}. No text.`,
+      imageUrl:
+        data.characterMode === "photos" && data.couplePhoto?.dataUrl
+          ? data.couplePhoto.dataUrl
+          : VALENTINE_PREVIEW_ART[10],
       layout: "gift-letter",
-      framedPhotoUrl: data.couplePhoto?.dataUrl,
+      framedPhotoUrl:
+        data.characterMode === "photos" ? data.couplePhoto?.dataUrl : undefined,
       framedPhotoCaption: `${giver} & ${partner}`,
       isVerbatim: true,
     },
@@ -421,11 +542,14 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
       pageNumber: 12,
       chapterBadge: "Still Being Written",
       text: buildVerbatimPage12Text(data),
-      imagePrompt: `Golden morning-light finale illustration of ${giver}, ${partner}, and ${child} together stepping warmly into a bright morning path, all three faces smiling toward the viewer, with a tiny signature motif of "${detail}" nestled gently in the corner. ${styleInfo}. No text.`,
+      imagePrompt: `Golden morning-light finale illustration of ${giver}, ${partner}, and ${child} together stepping warmly into a bright morning path, all three faces smiling toward the viewer, with a tiny signature motif of "${detail}" nestled gently in the corner. ${describeValentineCharacters(data).familyDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[11],
       isVerbatim: true,
     },
   ];
+
+  const useRealPhotos = data.characterMode === "photos";
+  const charInfo = describeValentineCharacters(data);
 
   return {
     id: `valentine-preview-${Date.now()}`,
@@ -435,7 +559,7 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
     dedication: `For ${partner} — every ordinary day with you and ${child} is my favorite story. Happy Valentine's Day.`,
     refrain: "Look what love made.",
     coverImageUrl: "/images/scene-family.jpg",
-    coverPrompt: `Heirloom picture-book front cover of ${giver}, ${partner}, and ${child} wrapped in a warm sunlit embrace, all three faces clearly visible and joyful, with a subtle golden motif of "${detail}" nearby. ${styleInfo}. No text.`,
+    coverPrompt: `Heirloom picture-book front cover of ${giver}, ${partner}, and ${child} wrapped in a warm sunlit embrace, all three faces clearly visible and joyful, with a subtle golden motif of "${detail}" nearby. ${charInfo.familyDesc} ${styleInfo}. No text.`,
     artStyle: data.artStyle,
     createdAt: new Date().toISOString(),
     mode: "preview",
@@ -450,33 +574,35 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
       childName: child,
       motif: detail,
       verbatimGiftNote: buildVerbatimPage11Text(data),
-      couplePhotoDataUrl: data.couplePhoto?.dataUrl,
+      couplePhotoDataUrl: useRealPhotos ? data.couplePhoto?.dataUrl : undefined,
     },
-    referencePhoto: data.couplePhoto || data.childPhoto,
-    referenceFaces: [
-      ...(data.couplePhoto
-        ? [
-            {
-              id: "couple-face",
-              name: `${giver} & ${partner}`,
-              role: data.couplePhotoCue.trim()
-                ? `The Couple (${data.couplePhotoCue.trim()})`
-                : "The Couple (Parents)",
-              photo: data.couplePhoto,
-            },
-          ]
-        : []),
-      ...(data.childPhoto
-        ? [
-            {
-              id: "child-face",
-              name: child,
-              role: "Their Baby / Child",
-              photo: data.childPhoto,
-            },
-          ]
-        : []),
-    ],
+    referencePhoto: useRealPhotos ? data.couplePhoto || data.childPhoto : null,
+    referenceFaces: useRealPhotos
+      ? [
+          ...(data.couplePhoto
+            ? [
+                {
+                  id: "couple-face",
+                  name: `${giver} & ${partner}`,
+                  role: data.couplePhotoCue.trim()
+                    ? `The Couple (${data.couplePhotoCue.trim()})`
+                    : "The Couple (Parents)",
+                  photo: data.couplePhoto,
+                },
+              ]
+            : []),
+          ...(data.childPhoto
+            ? [
+                {
+                  id: "child-face",
+                  name: child,
+                  role: "Their Baby / Child",
+                  photo: data.childPhoto,
+                },
+              ]
+            : []),
+        ]
+      : [],
     pages,
   };
 }
@@ -502,13 +628,16 @@ export function buildValentineGeminiPrompt(data: ValentineFormData): string {
     ART_STYLES[0].promptStyle;
   const page11Exact = buildVerbatimPage11Text(data);
   const page12Exact = buildVerbatimPage12Text(data);
+  const charInfo = describeValentineCharacters(data);
 
   return `
 Craft the 12-spread personalized Valentine's Day keepsake picture book titled "Look What Love Made" for new parents.
 Buyer / Giver: ${giver}
 Recipient / Partner: ${partner}
 Their Child: ${child}
-Couple photo cue (if provided): ${data.couplePhotoCue.trim() || "Match both adults warmly from the couple reference photo"}
+CHARACTER APPEARANCE GUIDANCE:
+- Couple (Pages 1–8 & 11): ${charInfo.coupleDesc}
+- Family (Cover & Pages 9, 10, 12): ${charInfo.familyDesc}
 
 THE SIX TRUE THINGS (EVERY SINGLE ONE HAS A DESIGNATED JOB — NEVER OMIT OR GENERICIZE):
 1. THE MEETING: ${meetingPlace} (category: ${data.meetingChip}) -> Page 2
@@ -546,7 +675,7 @@ TONE & QUALITY GUARDRAILS:
 - Set 'title' to "Look What Love Made", 'subtitle' to "For ${partner}, from ${giver} — with ${child}", 'refrain' to "Look what love made.".
 - Leave 'soundEffect' as an empty string "" and 'interactiveCue' as an empty string "" on EVERY page (this is an intimate adult/couples keepsake, not a toddler activity book).
 - Set 'wonderWord' to { word: "Keepsake", meaning: "A story held close for all the years still to come." }.
-- Every 'imagePrompt' (and 'coverPrompt') MUST specify "${styleInfo}", frame faces clearly (front or three-quarter view), keep ${giver} and ${partner} in consistent likeness across all 12 spreads, NEVER put ${child} in Pages 1–8, and strictly forbid any text or letters inside the artwork.
+- Every 'imagePrompt' (and 'coverPrompt') MUST include the character appearance details above, specify "${styleInfo}", frame faces clearly (front or three-quarter view), keep ${giver} and ${partner} in consistent appearance across all 12 spreads, NEVER put ${child} in Pages 1–8, and strictly forbid any text or letters inside the artwork.
 `;
 }
 
@@ -569,6 +698,13 @@ export const SAMPLE_VALENTINE_BOOK: Storybook = {
     knewItWasYouWhen:
       "you laughed until you cried over burnt toast and didn't care at all",
     artStyle: "Warm Watercolor",
+    characterMode: "illustrated",
+    genericAppearance: {
+      giverLook: "olive-dark",
+      partnerLook: "fair-auburn",
+      childLook: "classic",
+      extraNote: "",
+    },
     couplePhoto: null,
     couplePhotoCue: "",
     childPhoto: null,

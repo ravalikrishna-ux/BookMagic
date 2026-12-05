@@ -166,6 +166,15 @@ export type ValentinePrivateLanguageKind = "nickname" | "phrase";
 
 export type ValentineArrivalStyle = "universal" | "pregnancy" | "adoption";
 
+export type ValentineCharacterMode = "photos" | "illustrated";
+
+export interface ValentineGenericAppearance {
+  giverLook: string;
+  partnerLook: string;
+  childLook: string;
+  extraNote: string;
+}
+
 export interface ValentineFormData {
   giverName: string;
   partnerName: string;
@@ -183,6 +192,8 @@ export interface ValentineFormData {
   arrivalStyle: ValentineArrivalStyle;
   knewItWasYouWhen: string;
   artStyle: ArtStyle;
+  characterMode: ValentineCharacterMode;
+  genericAppearance: ValentineGenericAppearance;
   couplePhoto: PhotoPayload | null;
   couplePhotoCue: string;
   childPhoto: PhotoPayload | null;

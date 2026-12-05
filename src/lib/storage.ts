@@ -21,6 +21,7 @@ export interface WizardDraftState {
   view: StudioView;
   adventureStep: number;
   familyStep: number;
+  valentineStep?: number;
   adventureData: AdventureFormData;
   familyData: FamilyFormData;
   valentineData?: ValentineFormData;

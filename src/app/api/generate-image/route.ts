@@ -118,7 +118,10 @@ export async function POST(req: NextRequest) {
     // Attach the book cover as a visual consistency anchor for interior pages
     if (body.mode === "page" && body.styleAnchor?.base64 && body.styleAnchor?.mimeType) {
       parts.push({
-        text: "COVER STYLE & OUTFIT ANCHOR — Match this exact illustration style, brushwork, color palette, and the main character's outfit from the book cover, while keeping the face(s) 100% faithful to the Reference Face Photo(s) above:",
+        text:
+          faces.length > 0
+            ? "COVER STYLE & OUTFIT ANCHOR — Match this exact illustration style, brushwork, color palette, and the main character's outfit from the book cover, while keeping the face(s) 100% faithful to the Reference Face Photo(s) above:"
+            : "COVER CHARACTER & STYLE ANCHOR — Match this exact illustration style, brushwork, color palette, and keep the illustrated characters' faces, hair, skin tones, and cozy outfits consistent with the book cover:",
       });
       parts.push({
         inlineData: {

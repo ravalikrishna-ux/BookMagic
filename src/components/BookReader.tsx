@@ -162,10 +162,11 @@ export const BookReader: React.FC<BookReaderProps> = ({
   );
   const hasReferenceFace =
     starringFaces.length > 0 || Boolean(book.referencePhoto?.base64);
+  const canRedrawArt = hasReferenceFace || book.kind === "valentine";
   const isTemplatePreview = book.mode === "preview";
 
   const handleTriggerRedrawCover = async () => {
-    if (!hasReferenceFace) {
+    if (!canRedrawArt) {
       showToast("Upload a face photo first to redraw art with Gemini.", "info");
       return;
     }
@@ -178,7 +179,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
   };
 
   const handleTriggerRedrawPage = async (pageNumber: number) => {
-    if (!hasReferenceFace) {
+    if (!canRedrawArt) {
       showToast("Upload a face photo first to redraw art with Gemini.", "info");
       return;
     }
@@ -461,10 +462,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={page.isGeneratingImage || !hasReferenceFace}
+                      disabled={page.isGeneratingImage || !canRedrawArt}
                       onClick={() => handleTriggerRedrawPage(page.pageNumber)}
                       title={
-                        !hasReferenceFace
+                        !canRedrawArt
                           ? "Upload a face photo first"
                           : "Retry generating this illustration"
                       }
@@ -472,7 +473,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                       <RefreshCw size={14} />
                       {page.isGeneratingImage
                         ? "Painting..."
-                        : !hasReferenceFace
+                        : !canRedrawArt
                           ? "Upload Photo First"
                           : "Retry Illustration"}
                     </button>
@@ -484,10 +485,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
                 <button
                   type="button"
                   className="regen-art-btn no-print"
-                  disabled={page.isGeneratingImage || !hasReferenceFace}
+                  disabled={page.isGeneratingImage || !canRedrawArt}
                   onClick={() => handleTriggerRedrawPage(page.pageNumber)}
                   title={
-                    !hasReferenceFace
+                    !canRedrawArt
                       ? "Upload a face photo first to redraw art with Gemini"
                       : "Redraw this page illustration with your uploaded face"
                   }
@@ -495,7 +496,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                   <RefreshCw size={12} />
                   {page.isGeneratingImage
                     ? "Painting..."
-                    : !hasReferenceFace
+                    : !canRedrawArt
                       ? "Needs Face Photo"
                       : "Redraw Art"}
                 </button>
@@ -647,11 +648,11 @@ export const BookReader: React.FC<BookReaderProps> = ({
                           className="regen-art-btn"
                           style={{ position: "static" }}
                           disabled={
-                            book.isRegeneratingCover || !hasReferenceFace
+                            book.isRegeneratingCover || !canRedrawArt
                           }
                           onClick={handleTriggerRedrawCover}
                           title={
-                            !hasReferenceFace
+                            !canRedrawArt
                               ? "Upload a face photo first to redraw cover art"
                               : "Redraw cover with Gemini"
                           }
@@ -659,7 +660,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                           <RefreshCw size={12} />
                           {book.isRegeneratingCover
                             ? "Painting..."
-                            : !hasReferenceFace
+                            : !canRedrawArt
                               ? "Needs Face Photo"
                               : "Redraw Cover"}
                         </button>
@@ -686,13 +687,13 @@ export const BookReader: React.FC<BookReaderProps> = ({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={book.isRegeneratingCover || !hasReferenceFace}
+                      disabled={book.isRegeneratingCover || !canRedrawArt}
                       onClick={handleTriggerRedrawCover}
                     >
                       <RefreshCw size={14} />
                       {book.isRegeneratingCover
                         ? "Painting Cover..."
-                        : !hasReferenceFace
+                        : !canRedrawArt
                           ? "Upload Photo First"
                           : "Retry Cover Illustration"}
                     </button>

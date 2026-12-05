@@ -111,6 +111,7 @@ export const BookMagicApp: React.FC = () => {
   );
   const [adventureStep, setAdventureStep] = useState(1);
   const [familyStep, setFamilyStep] = useState(1);
+  const [valentineStep, setValentineStep] = useState(0);
   const [adventureData, setAdventureData] = useState<AdventureFormData>(
     DEFAULT_ADVENTURE_DATA
   );
@@ -277,10 +278,20 @@ export const BookMagicApp: React.FC = () => {
           setFamilyData({ ...DEFAULT_FAMILY_DATA, ...draft.familyData });
         }
         if (draft.valentineData) {
-          setValentineData({ ...DEFAULT_VALENTINE_DATA, ...draft.valentineData });
+          setValentineData({
+            ...DEFAULT_VALENTINE_DATA,
+            ...draft.valentineData,
+            genericAppearance: {
+              ...DEFAULT_VALENTINE_DATA.genericAppearance,
+              ...(draft.valentineData.genericAppearance || {}),
+            },
+          });
         }
         if (draft.adventureStep) setAdventureStep(draft.adventureStep);
         if (draft.familyStep) setFamilyStep(draft.familyStep);
+        if (typeof draft.valentineStep === "number") {
+          setValentineStep(draft.valentineStep);
+        }
 
         const hashView =
           typeof window !== "undefined"
@@ -323,6 +334,7 @@ export const BookMagicApp: React.FC = () => {
       view: persistView,
       adventureStep,
       familyStep,
+      valentineStep,
       adventureData,
       familyData,
       valentineData,
@@ -332,6 +344,7 @@ export const BookMagicApp: React.FC = () => {
     view,
     adventureStep,
     familyStep,
+    valentineStep,
     adventureData,
     familyData,
     valentineData,
@@ -780,9 +793,10 @@ export const BookMagicApp: React.FC = () => {
     const giver = valentineData.giverName.trim() || "You";
     const partner = valentineData.partnerName.trim() || "Partner";
     const child = valentineData.childName.trim() || "Baby";
-    const hasUploadedFace = Boolean(
-      valentineData.couplePhoto || valentineData.childPhoto
-    );
+    const useRealPhotos = valentineData.characterMode === "photos";
+    const hasUploadedFace =
+      useRealPhotos &&
+      Boolean(valentineData.couplePhoto || valentineData.childPhoto);
 
     setGenError(null);
     setGenHasPhoto(hasUploadedFace);
@@ -829,25 +843,27 @@ export const BookMagicApp: React.FC = () => {
         isVerbatim?: boolean;
       }> = storyJson.pages || [];
 
-      const coupleFace: CharacterFace | null = valentineData.couplePhoto
-        ? {
-            id: "couple-face",
-            name: `${giver} & ${partner}`,
-            role: valentineData.couplePhotoCue.trim()
-              ? `The Couple (${valentineData.couplePhotoCue.trim()})`
-              : "The Couple (Parents)",
-            photo: valentineData.couplePhoto,
-          }
-        : null;
+      const coupleFace: CharacterFace | null =
+        useRealPhotos && valentineData.couplePhoto
+          ? {
+              id: "couple-face",
+              name: `${giver} & ${partner}`,
+              role: valentineData.couplePhotoCue.trim()
+                ? `The Couple (${valentineData.couplePhotoCue.trim()})`
+                : "The Couple (Parents)",
+              photo: valentineData.couplePhoto,
+            }
+          : null;
 
-      const childFace: CharacterFace | null = valentineData.childPhoto
-        ? {
-            id: "child-face",
-            name: child,
-            role: "Their Baby / Child",
-            photo: valentineData.childPhoto,
-          }
-        : null;
+      const childFace: CharacterFace | null =
+        useRealPhotos && valentineData.childPhoto
+          ? {
+              id: "child-face",
+              name: child,
+              role: "Their Baby / Child",
+              photo: valentineData.childPhoto,
+            }
+          : null;
 
       const coupleOnlyFaces = coupleFace ? [coupleFace] : [];
       const allThreeFaces = [coupleFace, childFace].filter(
@@ -895,8 +911,8 @@ export const BookMagicApp: React.FC = () => {
             const pageNum = p.pageNumber || i + idx + 1;
             const isPage11 = pageNum === 11 || i + idx === 10;
 
-            // On Page 11, mount the couple's real photo opposite their verbatim letter if uploaded!
-            if (isPage11 && valentineData.couplePhoto?.dataUrl) {
+            // On Page 11, mount the couple's real photo opposite their verbatim letter when using real photos
+            if (isPage11 && useRealPhotos && valentineData.couplePhoto?.dataUrl) {
               return Promise.resolve<IllustrationResult>({
                 imageUrl: valentineData.couplePhoto.dataUrl,
               });
@@ -939,9 +955,10 @@ export const BookMagicApp: React.FC = () => {
             imageUrl: res.imageUrl || "",
             imageError: res.error,
             layout: isPage11 ? "gift-letter" : "standard",
-            framedPhotoUrl: isPage11
-              ? valentineData.couplePhoto?.dataUrl
-              : undefined,
+            framedPhotoUrl:
+              isPage11 && useRealPhotos
+                ? valentineData.couplePhoto?.dataUrl
+                : undefined,
             framedPhotoCaption: isPage11 ? `${giver} & ${partner}` : undefined,
             isVerbatim: isPage11 || isPage12,
           });
@@ -976,9 +993,13 @@ export const BookMagicApp: React.FC = () => {
           childName: child,
           motif: valentineData.detailOnlyYouKnow.trim(),
           verbatimGiftNote: exactPage11,
-          couplePhotoDataUrl: valentineData.couplePhoto?.dataUrl,
+          couplePhotoDataUrl: useRealPhotos
+            ? valentineData.couplePhoto?.dataUrl
+            : undefined,
         },
-        referencePhoto: valentineData.couplePhoto || valentineData.childPhoto,
+        referencePhoto: useRealPhotos
+          ? valentineData.couplePhoto || valentineData.childPhoto
+          : null,
         referenceFaces: allThreeFaces,
         pages: illustratedPages,
       };
@@ -1179,6 +1200,7 @@ export const BookMagicApp: React.FC = () => {
 
   const handleResetValentineDraft = async () => {
     setValentineData(DEFAULT_VALENTINE_DATA);
+    setValentineStep(0);
     await clearWizardDraft();
   };
 
@@ -1190,7 +1212,12 @@ export const BookMagicApp: React.FC = () => {
     <div className="app-shell">
       <Header
         activeView={view}
-        onNavigate={navigateTo}
+        onNavigate={(next) => {
+          if (next === "valentine" && view === "valentine" && valentineStep === 0) {
+            setValentineStep(1);
+          }
+          navigateTo(next);
+        }}
         onReadSample={() =>
           openBookInReader(
             VALENTINE_ONLY_MODE ? SAMPLE_VALENTINE_BOOK : SAMPLE_BOOKS[0]
@@ -1264,6 +1291,13 @@ export const BookMagicApp: React.FC = () => {
             {view === "valentine" && (
               <ValentineWizard
                 data={valentineData}
+                step={valentineStep}
+                onStepChange={(s) => {
+                  setValentineStep(s);
+                  if (typeof window !== "undefined") {
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }
+                }}
                 onChange={(patch) =>
                   setValentineData((prev) => ({ ...prev, ...patch }))
                 }
