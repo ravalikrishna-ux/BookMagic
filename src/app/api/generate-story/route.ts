@@ -11,11 +11,30 @@ const STORY_SCHEMA = {
   properties: {
     title: {
       type: Type.STRING,
-      description: "A charming, memorable children's book title.",
+      description:
+        "A captivating, gift-worthy children's book title (e.g., 'Rory & the Whispering Star Map').",
     },
     subtitle: {
       type: Type.STRING,
       description: "A warm one-line subtitle for the cover.",
+    },
+    refrain: {
+      type: Type.STRING,
+      description:
+        "A short, joyful recurring 1-line refrain kids can shout or whisper aloud across the book.",
+    },
+    wonderWord: {
+      type: Type.OBJECT,
+      description:
+        "One delicious, age-appropriate 'stretch word' featured naturally in the story (like Wonderbly uses words such as luminous, serendipity, frothy, or valiant).",
+      properties: {
+        word: { type: Type.STRING },
+        meaning: {
+          type: Type.STRING,
+          description: "A warm, child-friendly 6-12 word definition.",
+        },
+      },
+      required: ["word", "meaning"],
     },
     coverPrompt: {
       type: Type.STRING,
@@ -28,9 +47,25 @@ const STORY_SCHEMA = {
         type: Type.OBJECT,
         properties: {
           pageNumber: { type: Type.INTEGER },
+          chapterBadge: {
+            type: Type.STRING,
+            description:
+              "A short playful spread header (e.g., 'Part I • The Missing Spark' or 'Letter R • The Roller-Skating Raccoon').",
+          },
+          soundEffect: {
+            type: Type.STRING,
+            description:
+              "A fun read-aloud sound word matching this page's action (e.g., 'WHOOOSH!', 'POOF-PUFF!', 'SPLISH-SPLASH!', 'SHHH-TWINKLE...').",
+          },
           text: {
             type: Type.STRING,
-            description: "The story text for this page.",
+            description:
+              "The rich read-aloud story text for this page. Use \\n line breaks for poetic stanzas or rhythmic beats.",
+          },
+          interactiveCue: {
+            type: Type.STRING,
+            description:
+              "A Wonderbly-style parent-child interactive prompt (1 short sentence starting with 'Look & Play:', 'Act It Out:', 'Count Together:', or 'Whisper Together:') inviting the child to point, count, wiggle, or answer.",
           },
           imagePrompt: {
             type: Type.STRING,
@@ -38,11 +73,25 @@ const STORY_SCHEMA = {
               "A vivid, text-free scene prompt for an AI illustrator matching this exact page, framed so the child's face is clearly visible (front or three-quarter view, never facing away).",
           },
         },
-        required: ["pageNumber", "text", "imagePrompt"],
+        required: [
+          "pageNumber",
+          "chapterBadge",
+          "soundEffect",
+          "text",
+          "interactiveCue",
+          "imagePrompt",
+        ],
       },
     },
   },
-  required: ["title", "subtitle", "coverPrompt", "pages"],
+  required: [
+    "title",
+    "subtitle",
+    "refrain",
+    "wonderWord",
+    "coverPrompt",
+    "pages",
+  ],
 };
 
 function resolveApiKey(req: NextRequest): string | null {
@@ -83,20 +132,45 @@ export async function POST(req: NextRequest) {
     const ai = new GoogleGenAI({ apiKey });
 
     let prompt = "";
-    let systemInstruction =
-      "You are an award-winning children's picture book author known for warmth, vivid sensory imagery, gentle rhythm, and emotional resonance. Never include markdown or extra commentary outside JSON.";
+    const systemInstruction =
+      "You are an acclaimed Wonderbly-caliber children's picture book author. You craft unforgettable, read-aloud personalized books that kids demand 'READ IT AGAIN!' and parents tear up over. Your writing blends crisp rhythmic meter, irresistible page-turn curiosity hooks, delightfully quirky named companion creatures, vivid sensory details, one tasty 'wonder word' kids feel proud learning, interactive Look & Play prompts, and a heartwarming 'you are extraordinary' emotional landing. Output strictly valid JSON matching the schema.";
 
     if (body.kind === "adventure") {
       const d = body.data;
       const styleInfo =
         ART_STYLES.find((s) => s.id === d.artStyle)?.promptStyle ||
         ART_STYLES[0].promptStyle;
-      const sentenceGuide =
+
+      const narrativeStyle = d.narrativeStyle || "rhyme";
+      const qualities =
+        d.qualities && d.qualities.length > 0
+          ? d.qualities.join(" and ")
+          : "Curiosity and Kindness";
+      const hometown = d.hometown?.trim() || "";
+
+      const ageCraft =
         d.childAge <= 2
-          ? "1 short, rhythmic sentence (6-12 words) per page suited for a toddler."
+          ? "Toddler read-aloud (age 1–2): 3–4 short bouncy lines per page, playful repetition, warm sensory words, crystal-clear rhythm."
           : d.childAge <= 4
-            ? "1-2 warm, simple sentences per page with playful read-aloud rhythm."
-            : "2-3 vivid, engaging sentences per page for an early reader.";
+            ? "Preschool read-aloud (age 3–4): 4–6 musical lines per page with vivid imagery, quirky dialogue, and a page-turn surprise."
+            : "Early reader adventure (age 5–8): 5–7 rich, imaginative lines per page with clever humor, juicy vocabulary, and a heartfelt climax.";
+
+      const styleCraft =
+        narrativeStyle === "name-quest"
+          ? `NAME-LETTER QUEST FORMAT (inspired by Wonderbly's 'Lost My Name'):
+- Build the entire quest around the letters of "${d.childName.trim().toUpperCase()}"!
+- On Page 1, introduce a magical mystery (the glowing letters of ${d.childName}'s name have floated off into a wondrous ${d.theme.toLowerCase()} world!).
+- Across the middle pages, ${d.childName} meets quirky, delightfully specific creatures whose names start with the letters of "${d.childName.trim().toUpperCase()}" (for example, a Roller-skating Raccoon, an Opera-singing Otter, a Marshmallow-juggling Moose) and each gifts a glowing letter after ${d.childName} uses ${qualities}!
+- Set each page's chapterBadge to highlight the letter(s) discovered (e.g., "Letter ${d.childName.trim().charAt(0).toUpperCase()} • ...").
+- Write in bouncy, musical read-aloud rhyming couplets (AABB with crisp meter and \\n line breaks).`
+          : narrativeStyle === "rhyme"
+            ? `BOUNCY WONDERBLY VERSE FORMAT:
+- Write every page in joyful, true-meter rhyming couplets (AABB or ABCB) formatted with \\n line breaks so parents naturally bounce when reading aloud!
+- Never force clunky rhymes — keep the cadence effortless like Julia Donaldson & Wonderbly bestsellers.
+- Weave the recurring 'refrain' naturally into at least 2 spreads so kids can chant along!`
+            : `LYRICAL STORYBOOK PROSE FORMAT:
+- Write lush, rhythmic, read-aloud picture book prose with vivid sensory details, quirky dialogue, and a memorable repeating refrain woven across spreads.`;
+
       const photoNote = d.includePhotoSpots
         ? `Include at least two natural photo spots in the text formatted exactly as "[Photo of ${d.childName}]".`
         : "Do not include any photo placeholders in the text.";
@@ -107,33 +181,38 @@ export async function POST(req: NextRequest) {
         .join(", ");
 
       prompt = `
-Create a personalized ${d.pageCount}-page children's picture book.
+Craft a Wonderbly-caliber ${d.pageCount}-page personalized children's picture book.
 
-Book Details:
-- Main Star (Child's Name): ${d.childName}
-- Child's Age: ${d.childAge} years old
-- Co-Stars to Feature Alongside ${d.childName}: ${coStars || "None"}
-- Adventure Theme: ${d.theme}
-- Learning Goal: ${d.goal} (${
+BOOK PERSONALIZATION:
+- Main Star: ${d.childName} (Age ${d.childAge})
+- Co-Stars Alongside ${d.childName}: ${coStars || "None"}
+- Adventure World / Book Type: ${d.theme}
+- Story Focus / Goal: ${d.goal} (${
         d.goal === "Skill"
-          ? "gently model an everyday skill"
+          ? "gently model an everyday skill with pride and playfulness"
           : d.goal === "Knowledge"
-            ? "weave in fun discovery like colors, counting, or nature"
-            : "pure warmth, imagination, and giggles"
+            ? "weave in joyful discovery (colors, counting, nature, or how things work)"
+            : "pure wonder, giggles, and imaginative magic"
       })
+- Special Qualities / Superpowers to Celebrate: ${qualities}
 - Occasion: ${d.occasion}
-- Special Favorite Detail to Include: ${d.favoriteDetail || "None specified"}
+- Favorite Toy / Detail to Weave In: ${d.favoriteDetail || "None specified"}
+- Child's Real-World Hometown / Cozy Place (bring them home here on the final page!): ${hometown || "their cozy bedroom"}
 - Photo Spots: ${photoNote}
 - Visual Art Direction: ${styleInfo}
 
-Requirements:
-1. Return exactly ${d.pageCount} pages numbered 1 to ${d.pageCount}.
-2. Mention "${d.childName}" naturally across the story (at least 3 times)${
-        coStars ? ` and include ${coStars} warmly in the story and illustrations` : ""
-      }.
-3. Each page's text must follow: ${sentenceGuide}
-4. CRITICAL FOR FACE CONSISTENCY: Every imagePrompt (and coverPrompt) MUST describe a warm medium or medium-close-up scene starring ${d.childName} (wearing the SAME signature cozy outfit throughout the whole book) facing toward the viewer or in clear three-quarter view so ${d.childName}'s face and expression are prominently visible — NEVER facing away or obscured. Specify "${styleInfo}" and explicitly avoid any text or letters inside the artwork.
-5. Make the ending cozy, affirming, and celebratory for "${d.occasion}".
+${styleCraft}
+
+WONDERBLY STORYTELLING RULES (FOLLOW ALL):
+1. Return EXACTLY ${d.pageCount} pages numbered 1 to ${d.pageCount}.
+2. TRUE NARRATIVE ARC (never a flat list of disconnected scenes!):
+   - Page 1 (The Inciting Spark): Open with an irresistible surprise or mystery right away and end with a page-turn hook.
+   - Middle Pages (Escalating Wonder): Introduce delightfully specific, quirky companion characters (NOT generic "a bear" — e.g. "Barnaby the tea-pouring badger in striped socks"), celebrate ${d.childName}'s ${qualities}, and end each spread with a curiosity bridge pulling the reader to turn the page!
+   - Final Page (The Parent-Melting Landing): Bring ${d.childName} safely back to ${hometown || "their cozy home"} with an emotional Wonderbly payoff reminding them they are never ordinary — they are extraordinary and deeply loved on this ${d.occasion}.
+3. AGE-CALIBRATED READING LEVEL: ${ageCraft}
+4. DELICIOUS WONDER WORD: Choose ONE delightful stretch word (like "luminous", "magnificent", "whimsical", "jubilant", "intrepid") and use it naturally in the story, then explain it warmly in 'wonderWord'.
+5. PLAYFUL SOUND EFFECTS & INTERACTIVE CUES: Give EVERY page a distinct read-aloud 'soundEffect' (e.g., "WHOOOSH!", "POOF-PUFF!") and a warm 'interactiveCue' inviting the child to point, count, act out, or whisper something with their parent!
+6. CRITICAL FOR FACE CONSISTENCY: Every 'imagePrompt' (and 'coverPrompt') MUST describe a warm medium or medium-close-up scene starring ${d.childName} (wearing the SAME signature cozy outfit throughout the whole book) facing toward the viewer or in clear three-quarter view so ${d.childName}'s face and joyful expression are prominently visible — NEVER facing away or obscured. Include the page's quirky companion/prop in the art prompt so the interactiveCue matches the picture! Specify "${styleInfo}" and explicitly forbid any text or letters inside the artwork.
 `;
     } else if (body.kind === "family") {
       const d = body.data;
@@ -149,28 +228,36 @@ Requirements:
         .filter(Boolean)
         .join(", ");
 
-      systemInstruction =
-        "You are a beloved children's picture book author who turns real family histories into tender, read-aloud heirloom keepsakes.";
-
       prompt = `
-Create a heartwarming 6-page children's picture book titled around how this family came to be.
+Craft a Wonderbly-caliber 6-page personalized family origin picture book ("The Story of Us") that makes children giggle and parents tear up with joy.
 
-Family Details:
+FAMILY DETAILS:
 - Parents: ${parents || "Mom and Dad"}
 - Children: ${children || "our little one"}
 - Pets: ${d.pets || "None"}
-- How Parents Met: ${d.meetingLocation || "a serendipitous day"} around ${d.meetingDate || "a bright season"}
+- How Parents Met: ${d.meetingLocation || "a serendipitous afternoon"} around ${d.meetingDate || "a bright season"}
 - First Impression / Spark: ${d.firstImpression || "warm laughter and instant comfort"}
-- Shared Hobbies: ${d.sharedHobbies.join(", ") || "cooking and adventuring together"}
+- Shared Hobbies: ${d.sharedHobbies.join(", ") || "exploring and laughing together"}
 - Big Milestones: ${d.bigMilestones.join(", ") || "building a warm home together"}
 - Family Values: ${d.familyValues || "kindness, curiosity, and love"}
 - Story Tone: ${d.tone}
 - Visual Art Direction: ${styleInfo}
 
-Requirements:
-1. Return exactly 6 pages numbered 1 to 6 explaining to the children how their family was built with love.
-2. Write 2-3 warm, read-aloud sentences per page matching the "${d.tone}" tone${d.tone === "Poetic" ? " with gentle rhyming cadence" : ""}.
-3. Each imagePrompt (and coverPrompt) should describe a heartwarming front-or-three-quarter facing scene where the family's faces are clearly visible, in "${styleInfo}" style with NO text or letters in the artwork.
+WONDERBLY FAMILY BOOK CRAFT RULES:
+1. Return EXACTLY 6 pages numbered 1 to 6 tracing a real emotional arc:
+   - Page 1: The lucky spark before the kids arrived (how ${parents || "Mom and Dad"} met).
+   - Page 2: The laughter & first-impression magic that made them a team.
+   - Page 3: Their favorite shared adventures and everyday traditions.
+   - Page 4: Big milestones & building a cozy nest (with a tender teaser: "something wonderful was still missing...").
+   - Page 5: The showstopping arrival of ${children || "our little one"} — the brightest star in the whole sky!
+   - Page 6: Heart-melting finale weaving in their family values ("${d.familyValues || "kindness, curiosity, and love"}") and reminding ${children || "our little one"} they are the heart of the story.
+2. ${
+        d.tone === "Poetic" || d.tone === "Sentimental"
+          ? "Write in warm, musical rhyming couplets with \\n line breaks and a tender repeating 'refrain' woven across spreads."
+          : `Write in lively, sensory read-aloud prose matching the "${d.tone}" tone with a warm repeating 'refrain' and natural \\n rhythm breaks.`
+      }
+3. Include a delightful 'wonderWord' (such as "serendipity", "belonging", or "treasured"), a distinct 'soundEffect', a 'chapterBadge', and a warm parent-child 'interactiveCue' (like giving a squeeze, pointing to a detail, or sharing a family memory) on EVERY page.
+4. Each 'imagePrompt' (and 'coverPrompt') must depict a heartwarming front-or-three-quarter facing scene where the family's faces are clearly visible, in "${styleInfo}" style with NO text or letters in the artwork.
 `;
     } else {
       return NextResponse.json(
@@ -189,7 +276,7 @@ Requirements:
             systemInstruction,
             responseMimeType: "application/json",
             responseSchema: STORY_SCHEMA,
-            temperature: 0.75,
+            temperature: 0.82,
           },
         });
 

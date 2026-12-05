@@ -35,6 +35,16 @@ export type ArtStyle =
 
 export type StoryTone = "Sentimental" | "Funny" | "Adventurous" | "Poetic";
 
+export type NarrativeStyle = "rhyme" | "name-quest" | "lyrical";
+
+export type ChildQuality =
+  | "Bravery"
+  | "Curiosity"
+  | "Kindness"
+  | "Imagination"
+  | "Big Giggles"
+  | "Gentle Heart";
+
 export interface PhotoPayload {
   base64: string;
   mimeType: string;
@@ -55,6 +65,9 @@ export interface AdventureFormData {
   goal: LearningGoal;
   occasion: Occasion;
   artStyle: ArtStyle;
+  narrativeStyle: NarrativeStyle;
+  qualities: ChildQuality[];
+  hometown: string;
   pageCount: 4 | 6 | 8;
   dedication: string;
   favoriteDetail: string;
@@ -95,9 +108,17 @@ export interface DreamerTheme {
   previewImage: string;
 }
 
+export interface WonderWord {
+  word: string;
+  meaning: string;
+}
+
 export interface BookPage {
   pageNumber: number;
+  chapterBadge?: string;
+  soundEffect?: string;
   text: string;
+  interactiveCue?: string;
   imagePrompt: string;
   imageUrl: string;
   imageError?: string;
@@ -110,6 +131,8 @@ export interface Storybook {
   title: string;
   subtitle: string;
   dedication: string;
+  refrain?: string;
+  wonderWord?: WonderWord;
   coverImageUrl: string;
   coverImageError?: string;
   isRegeneratingCover?: boolean;

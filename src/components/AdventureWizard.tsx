@@ -17,12 +17,14 @@ import {
 import {
   ADVENTURE_THEMES,
   ART_STYLES,
+  CHILD_QUALITIES,
   LEARNING_GOALS,
   MAX_NAME_LENGTH,
+  NARRATIVE_STYLES,
   OCCASIONS,
 } from "@/lib/constants";
 import { compressImageFile } from "@/lib/imageUtils";
-import { AdventureFormData, CharacterFace } from "@/lib/types";
+import { AdventureFormData, CharacterFace, ChildQuality } from "@/lib/types";
 
 interface AdventureWizardProps {
   data: AdventureFormData;
@@ -501,6 +503,61 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               </div>
             </div>
 
+            <div className="form-field" style={{ marginBottom: 24 }}>
+              <span className="form-label">Storytelling Style</span>
+              <div className="option-grid-3">
+                {NARRATIVE_STYLES.map((ns) => (
+                  <button
+                    key={ns.id}
+                    type="button"
+                    className={`choice-card ${
+                      (data.narrativeStyle || "rhyme") === ns.id
+                        ? "selected"
+                        : ""
+                    }`}
+                    onClick={() => onChange({ narrativeStyle: ns.id })}
+                  >
+                    <strong>{ns.label}</strong>
+                    <span>{ns.description}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="form-field" style={{ marginBottom: 24 }}>
+              <span className="form-label">
+                Child&apos;s Superpowers to Celebrate (Pick up to 2)
+              </span>
+              <div className="chip-group">
+                {CHILD_QUALITIES.map((q: ChildQuality) => {
+                  const selected = (data.qualities || []).includes(q);
+                  return (
+                    <button
+                      key={q}
+                      type="button"
+                      className={`chip-btn ${selected ? "selected" : ""}`}
+                      onClick={() => {
+                        const current = data.qualities || [];
+                        if (selected) {
+                          onChange({
+                            qualities: current.filter((item) => item !== q),
+                          });
+                        } else {
+                          const next =
+                            current.length >= 2
+                              ? [...current.slice(1), q]
+                              : [...current, q];
+                          onChange({ qualities: next });
+                        }
+                      }}
+                    >
+                      {q}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="form-grid" style={{ marginBottom: 22 }}>
               <div className="form-field">
                 <span className="form-label">Occasion</span>
@@ -553,6 +610,21 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               </div>
 
               <div className="form-field">
+                <label htmlFor="adv-hometown" className="form-label">
+                  Hometown or Cozy Place (Optional)
+                </label>
+                <input
+                  id="adv-hometown"
+                  type="text"
+                  maxLength={60}
+                  className="input"
+                  value={data.hometown || ""}
+                  onChange={(e) => onChange({ hometown: e.target.value })}
+                  placeholder="e.g., Seattle, our yellow kitchen, Grandma's porch"
+                />
+              </div>
+
+              <div className="form-field">
                 <label htmlFor="adv-favorite-detail" className="form-label">
                   Favorite Toy or Detail (Optional)
                 </label>
@@ -567,7 +639,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                 />
               </div>
 
-              <div className="form-field">
+              <div className="form-field full">
                 <label htmlFor="adv-dedication" className="form-label">
                   Dedication Note (Optional)
                 </label>

@@ -2,15 +2,51 @@ import {
   AdventureFormData,
   AdventureTheme,
   ArtStyle,
+  ChildQuality,
   DreamerTheme,
   FamilyFormData,
   LearningGoal,
+  NarrativeStyle,
   Occasion,
   StoryTone,
   Storybook,
 } from "./types";
 
 export const MAX_NAME_LENGTH = 35;
+
+export const NARRATIVE_STYLES: {
+  id: NarrativeStyle;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: "rhyme",
+    label: "Bouncy Rhyme",
+    description:
+      "Musical read-aloud couplets, playful sound effects, and a catchy refrain.",
+  },
+  {
+    id: "name-quest",
+    label: "Name-Letter Quest",
+    description:
+      "Meet quirky creatures for each letter of your child's name to solve a mystery!",
+  },
+  {
+    id: "lyrical",
+    label: "Cozy Storybook",
+    description:
+      "Warm, sensory picture-book prose with page-turn surprises and heart.",
+  },
+];
+
+export const CHILD_QUALITIES: ChildQuality[] = [
+  "Bravery",
+  "Curiosity",
+  "Kindness",
+  "Imagination",
+  "Big Giggles",
+  "Gentle Heart",
+];
 
 export const ADVENTURE_THEMES: {
   id: AdventureTheme;
@@ -263,6 +299,9 @@ export const DEFAULT_ADVENTURE_DATA: AdventureFormData = {
   goal: "Fun",
   occasion: "Birthday",
   artStyle: "Warm Watercolor",
+  narrativeStyle: "rhyme",
+  qualities: ["Curiosity", "Kindness"],
+  hometown: "",
   pageCount: 4,
   dedication:
     "To our little explorer — may every page of your life be filled with wonder, kindness, and big giggles.",
@@ -294,15 +333,15 @@ export const DEFAULT_FAMILY_DATA: FamilyFormData = {
 
 export const LOADING_MESSAGES_WITH_PHOTO = [
   "Studying your uploaded photo to keep every smile recognizable...",
-  "Writing personalized pages around your child's adventure...",
+  "Weaving rhyming rhythm, playful sound effects, and curious companions...",
   "Painting the illustrated book cover in your chosen art style...",
   "Drawing every page with your child as the unmistakable hero...",
   "Binding your pages with gold thread...",
 ];
 
 export const LOADING_MESSAGES_NO_PHOTO = [
-  "Opening the inkwell and warming the paper...",
-  "Weaving your details into gentle read-aloud pages...",
+  "Opening the inkwell and warming the archival paper...",
+  "Weaving rhyming rhythm, playful sound effects, and curious companions...",
   "Painting the illustrated book cover in your chosen art style...",
   "Composing warm storybook illustrations for each page...",
   "Binding your pages with gold thread...",
@@ -312,10 +351,15 @@ export const SAMPLE_BOOKS: Storybook[] = [
   {
     id: "sample-milo-adventure",
     kind: "adventure",
-    title: "Milo & the Paper Boat Stream",
-    subtitle: "A Personalized Woodland Adventure",
+    title: "Milo & the Paper Boat Mystery",
+    subtitle: "A Personalized Woodland Quest in Rhyme",
     dedication:
-      "For our dearest Milo on your 3rd birthday — may you always follow your curiosity down sunny streams. Love, Mom & Dad",
+      "For our dearest Milo on your 3rd birthday — remember you are never ordinary; you are wondrous, brave, and deeply loved. Love, Mom & Dad",
+    refrain: "Step by step, with a spark so bright — Milo can make any puzzle right!",
+    wonderWord: {
+      word: "luminous",
+      meaning: "glowing softly with warm, friendly light in the dark",
+    },
     coverImageUrl: "/images/cover-adventure.jpg",
     coverPrompt: "Milo walking along a sunlit woodland stream with a little red fox",
     artStyle: "Warm Watercolor",
@@ -329,26 +373,46 @@ export const SAMPLE_BOOKS: Storybook[] = [
     pages: [
       {
         pageNumber: 1,
-        text: "One bright golden morning, Milo buckled his explorer satchel and stepped onto the whispering woodland path. A tiny red fox trotted right beside him, tail wagging like a furry flag.",
-        imagePrompt: "Toddler walking on a sunlit forest trail with a friendly little red fox",
+        chapterBadge: "Part I • The Whispering Map",
+        soundEffect: "RUSTLE-PLINK!",
+        text: "One honey-gold morning, just after eight,\nMilo found four paper boats by the gate!\nA red fox named Pip bowed low with a grin:\n\"Our river's lost sparkles — hop aboard, let's begin!\"\n\nStep by step, with a spark so bright —\nMilo can make any puzzle right!",
+        interactiveCue:
+          "Look & Play: Can you count the floating paper boats on the stream and wave hello to Pip the fox?",
+        imagePrompt:
+          "Toddler walking on a sunlit forest trail with a friendly little red fox and paper boats",
         imageUrl: "/images/cover-adventure.jpg",
       },
       {
         pageNumber: 2,
-        text: "Before setting off, Milo whisked up warm berry pancakes in the sunny kitchen. A puff of flour landed right on his nose, and even the striped kitty purred for a bite!",
-        imagePrompt: "Toddler in a polka dot apron mixing pancake batter with a curious cat",
+        chapterBadge: "Part II • The Flour-Cloud Kitchen",
+        soundEffect: "POOF-PUFF!",
+        text: "First stop: a kitchen that smelled sweet and warm,\nWhere berries went dancing in a cinnamon storm.\nMilo stirred pancakes with a big wooden spoon,\nWhile Marmalade Cat hummed a whisk-whirling tune!\n\nWAIT A SECOND — what shimmered inside the bowl?\nA tiny brass star map, tucked safe as a goal!",
+        interactiveCue:
+          "Act It Out: Pretend to stir a giant pancake bowl three times and puff flour off your nose!",
+        imagePrompt:
+          "Toddler in a polka dot apron mixing pancake batter with a curious cat",
         imageUrl: "/images/scene-kitchen.jpg",
       },
       {
         pageNumber: 3,
-        text: "When afternoon clouds drifted overhead, Milo strapped on his cardboard rocket pack and zoomed past smiling planets. 'Hello, Mister Comet!' Milo giggled as golden stars winked hello.",
-        imagePrompt: "Child with a cardboard rocket flying among smiling planets and stars",
+        chapterBadge: "Part III • Across the Starry Sky",
+        soundEffect: "WHOOOSH!",
+        text: "With a cardboard-and-brass rocket strapped snug to his back,\nMilo zoomed up the luminous, star-sprinkled track.\nA giggly green planet tipped its shiny gold ring:\n\"The sparkles you're seeking? They're the kindness you bring!\"\n\nStep by step, with a spark so bright —\nMilo had carried the magic in sight!",
+        interactiveCue:
+          "Count Together: Point to the smiling comet and count five twinkling golden stars!",
+        imagePrompt:
+          "Child with a cardboard rocket flying among smiling planets and stars",
         imageUrl: "/images/scene-space.jpg",
       },
       {
         pageNumber: 4,
-        text: "At last, the smiling crescent moon peeked through the nursery window. Milo snuggled under his patchwork quilt beside his teddy bear, dreaming of tomorrow's brand-new adventure.",
-        imagePrompt: "Cozy nursery at twilight with smiling crescent moon and teddy bear",
+        chapterBadge: "Part IV • Home & Extraordinary",
+        soundEffect: "SHHH-TWINKLE...",
+        text: "Back in his bedroom, the crescent moon smiled,\nSoft golden lantern light warming the child.\nPip tucked the boats neatly beside Teddy's paw;\nMilo was braver than anyone saw.\n\nNo ordinary kid could dream quite this wide —\nHappy Birthday, dear Milo, our joy and our pride.",
+        interactiveCue:
+          "Bedtime Whisper: Give Teddy (or someone beside you) a cozy squeeze and whisper \"Goodnight, Moon!\"",
+        imagePrompt:
+          "Cozy nursery at twilight with smiling crescent moon and teddy bear",
         imageUrl: "/images/scene-bedtime.jpg",
       },
     ],
@@ -356,10 +420,15 @@ export const SAMPLE_BOOKS: Storybook[] = [
   {
     id: "sample-story-of-us",
     kind: "family",
-    title: "How Our Family Bloomed",
+    title: "The Day Our Hearts Found Home",
     subtitle: "The Story of Priya, Daniel & Little Maya",
     dedication:
-      "Every road we walked led us straight to our favorite adventure of all — becoming your parents.",
+      "Every winding road we walked led us straight to our favorite wonder of all — becoming your parents.",
+    refrain: "Two hearts, one laugh, and a love that grew — all along, it was leading to you.",
+    wonderWord: {
+      word: "serendipity",
+      meaning: "finding something wonderfully lucky when you least expect it",
+    },
     coverImageUrl: "/images/scene-family.jpg",
     coverPrompt: "Loving family picnicking beneath a blossoming cherry tree",
     artStyle: "Warm Watercolor",
@@ -373,26 +442,46 @@ export const SAMPLE_BOOKS: Storybook[] = [
     pages: [
       {
         pageNumber: 1,
-        text: "Long before your tiny shoes sat by the front door, Priya and Daniel met on a rainy autumn afternoon over two warm mugs of cocoa. From the very first laugh, they knew they made the best team.",
-        imagePrompt: "Happy couple sharing a warm golden moment under a blooming tree",
+        chapterBadge: "Chapter I • A Lucky Spark",
+        soundEffect: "CLINK-CLINK!",
+        text: "Long before tiny sneakers lined up by our door,\nPriya met Daniel one day — and what's more,\nTwo mugs of warm cocoa went clinking in cheer,\nAnd a grand serendipity started right here!\n\nTwo hearts, one laugh, and a love that grew —\nAll along, it was leading to you.",
+        interactiveCue:
+          "Story Question: Can you point to the blossoming tree and imagine what the picnic sandwiches taste like?",
+        imagePrompt:
+          "Happy couple sharing a warm golden moment under a blooming tree",
         imageUrl: "/images/scene-family.jpg",
       },
       {
         pageNumber: 2,
-        text: "Together they wandered sunny trails, packed a well-loved suitcase for weekend adventures, and turned a little house into a home filled with warmth and laughter.",
-        imagePrompt: "Keepsake heirloom storybook scene with vintage suitcase and wildflowers",
+        chapterBadge: "Chapter II • Suitcases & Secrets",
+        soundEffect: "ZIP-SNAP!",
+        text: "They packed a brown suitcase with sweaters and maps,\nTook windy-day hikes and cozy porch naps.\nEach funny mishap turned into a song,\nBecause side by side was where they belonged.\n\nYet one empty space stayed tucked in their heart —\nWaiting for someone to make the best part...",
+        interactiveCue:
+          "Look & Play: Spot the little brown keepsake suitcase and guess where your next family trip should be!",
+        imagePrompt:
+          "Keepsake heirloom storybook scene with vintage suitcase and wildflowers",
         imageUrl: "/images/dreamer-vintage.jpg",
       },
       {
         pageNumber: 3,
-        text: "Then came the brightest star in their whole sky — the day you arrived! Suddenly every lullaby sounded sweeter and every moonlit night felt full of wonder.",
-        imagePrompt: "Sleeping baby tucked inside a golden crescent moon",
+        chapterBadge: "Chapter III • Our Brightest Star",
+        soundEffect: "TWINKLE-GLOW!",
+        text: "Then came the morning the whole world stood still —\nYou arrived with a coo and a magic-sized thrill!\nEven the moon leaned down low from the sky,\nTo hum you our very first soft lullaby.\n\nTwo hearts, one laugh, and a love that grew —\nOur favorite miracle, Maya, is YOU.",
+        interactiveCue:
+          "Sweet Moment: Count the glowing fireflies around the crescent moon and give a big bedtime hug!",
+        imagePrompt:
+          "Sleeping baby tucked inside a golden crescent moon",
         imageUrl: "/images/scene-dreamer.jpg",
       },
       {
         pageNumber: 4,
-        text: "Now our cozy home has room for giggles, muddy boots, and bedtime stories under the smiling moon. That is the magic of us — built with patience, laughter, and endless love.",
-        imagePrompt: "Cozy nursery bedroom at twilight under a smiling crescent moon",
+        chapterBadge: "Chapter IV • Forever & Always",
+        soundEffect: "SHHH-COZY...",
+        text: "Now muddy-boot trails and pancakes at dawn,\nAnd bedtime-book giggles go on and on.\nWhenever you wonder how families are made:\nIt's patience, and laughter, and love that won't fade.\n\nNo matter how tall or how far you may roam,\nRight here in our arms is your forever home.",
+        interactiveCue:
+          "Together Time: Say together — \"We love you to the moon and back!\"",
+        imagePrompt:
+          "Cozy nursery bedroom at twilight under a smiling crescent moon",
         imageUrl: "/images/scene-bedtime.jpg",
       },
     ],

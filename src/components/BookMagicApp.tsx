@@ -354,7 +354,10 @@ export const BookMagicApp: React.FC = () => {
 
       const rawPages: Array<{
         pageNumber: number;
+        chapterBadge?: string;
+        soundEffect?: string;
         text: string;
+        interactiveCue?: string;
         imagePrompt: string;
       }> = storyJson.pages || [];
 
@@ -429,7 +432,10 @@ export const BookMagicApp: React.FC = () => {
           if (res.model) detectedImageModel = res.model;
           illustratedPages.push({
             pageNumber: p.pageNumber || i + idx + 1,
+            chapterBadge: p.chapterBadge,
+            soundEffect: p.soundEffect,
             text: p.text,
+            interactiveCue: p.interactiveCue,
             imagePrompt: p.imagePrompt,
             imageUrl: res.imageUrl || "",
             imageError: res.error,
@@ -448,6 +454,8 @@ export const BookMagicApp: React.FC = () => {
           storyJson.subtitle ||
           `A ${adventureData.occasion} Storybook for ${adventureData.childName.trim()}`,
         dedication: adventureData.dedication,
+        refrain: storyJson.refrain,
+        wonderWord: storyJson.wonderWord,
         coverImageUrl: coverResult.imageUrl || "",
         coverImageError: coverResult.error,
         coverPrompt: storyJson.coverPrompt || "",
@@ -516,7 +524,10 @@ export const BookMagicApp: React.FC = () => {
 
       const rawPages: Array<{
         pageNumber: number;
+        chapterBadge?: string;
+        soundEffect?: string;
         text: string;
+        interactiveCue?: string;
         imagePrompt: string;
       }> = storyJson.pages || [];
 
@@ -576,7 +587,10 @@ export const BookMagicApp: React.FC = () => {
           if (res.model) detectedImageModel = res.model;
           illustratedPages.push({
             pageNumber: p.pageNumber || i + idx + 1,
+            chapterBadge: p.chapterBadge,
+            soundEffect: p.soundEffect,
             text: p.text,
+            interactiveCue: p.interactiveCue,
             imagePrompt: p.imagePrompt,
             imageUrl: res.imageUrl || "",
             imageError: res.error,
@@ -598,6 +612,8 @@ export const BookMagicApp: React.FC = () => {
         title: storyJson.title || "The Story of Us",
         subtitle: storyJson.subtitle || "A Family Origin Keepsake",
         dedication: familyData.dedication,
+        refrain: storyJson.refrain,
+        wonderWord: storyJson.wonderWord,
         coverImageUrl: coverResult.imageUrl || "",
         coverImageError: coverResult.error,
         coverPrompt: storyJson.coverPrompt || "",

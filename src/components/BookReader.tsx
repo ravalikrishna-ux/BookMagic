@@ -148,6 +148,9 @@ export const BookReader: React.FC<BookReaderProps> = ({
       } else if (slot.type === "dedication") {
         lines.push(book.dedication);
       } else if (slot.type === "page") {
+        if (slot.page.soundEffect) {
+          lines.push(slot.page.soundEffect);
+        }
         lines.push(slot.page.text.replace(/\[Photo of [^\]]+\]/g, ""));
       } else if (slot.type === "end") {
         lines.push("The End. Made with love in BookMagic.");
@@ -321,18 +324,30 @@ export const BookReader: React.FC<BookReaderProps> = ({
           <p
             style={{
               color: "var(--ink-muted)",
-              maxWidth: 300,
-              margin: "0 0 24px",
+              maxWidth: 320,
+              margin: "0 0 18px",
             }}
           >
             {`Bound with love for ${book.meta.heroName.trim() || "your family"}. Ready to read again tonight or print as a keepsake booklet.`}
           </p>
+
+          {book.wonderWord && (
+            <div className="wonder-word-card">
+              <span className="wonder-word-label">
+                Tonight&apos;s Extraordinary Word
+              </span>
+              <strong>{book.wonderWord.word}</strong>
+              <p>{book.wonderWord.meaning}</p>
+            </div>
+          )}
+
           <div
             style={{
               display: "flex",
               gap: 10,
               flexWrap: "wrap",
               justifyContent: "center",
+              marginTop: 18,
             }}
           >
             <button
@@ -360,6 +375,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
       return (
         <div className="spread-half">
           <div>
+            {page.chapterBadge && (
+              <div className="chapter-badge">{page.chapterBadge}</div>
+            )}
+
             <div className="page-illustration-wrap">
               {page.imageUrl ? (
                 <>
@@ -426,6 +445,12 @@ export const BookReader: React.FC<BookReaderProps> = ({
               )}
             </div>
 
+            {page.soundEffect && !isEditing && (
+              <div className="sound-effect-callout" aria-hidden="true">
+                {page.soundEffect}
+              </div>
+            )}
+
             {isEditing ? (
               <div>
                 <textarea
@@ -454,6 +479,12 @@ export const BookReader: React.FC<BookReaderProps> = ({
               <p className="page-story-text">
                 {renderFormattedStoryText(page.text)}
               </p>
+            )}
+
+            {page.interactiveCue && !isEditing && (
+              <div className="interactive-cue-box">
+                <span>{page.interactiveCue}</span>
+              </div>
             )}
           </div>
 
