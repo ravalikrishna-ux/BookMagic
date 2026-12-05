@@ -35,7 +35,15 @@ import {
   SavedPortrait,
   Storybook,
   StudioView,
+  ValentineFormData,
 } from "@/lib/types";
+import {
+  DEFAULT_VALENTINE_DATA,
+  SAMPLE_VALENTINE_BOOK,
+  buildPreviewValentineBook,
+  buildVerbatimPage11Text,
+  buildVerbatimPage12Text,
+} from "@/lib/valentineStory";
 import { AdventureWizard } from "./AdventureWizard";
 import { BookReader } from "./BookReader";
 import { BookshelfView } from "./BookshelfView";
@@ -45,6 +53,14 @@ import { GeneratingOverlay } from "./GeneratingOverlay";
 import { Header } from "./Header";
 import { LandingView } from "./LandingView";
 import { SettingsModal } from "./SettingsModal";
+import { ValentineWizard } from "./ValentineWizard";
+
+/**
+ * When true, only the Valentine's Edition ("Look What Love Made") flow,
+ * interactive reader, and bookshelf are exposed. Flip to false to restore
+ * the full storefront, children's adventures, family story, and portraits.
+ */
+const VALENTINE_ONLY_MODE = true;
 
 interface IllustrationResult {
   imageUrl?: string;
@@ -70,16 +86,29 @@ function extractInlinePhoto(
   };
 }
 
-const VALID_HASH_VIEWS: StudioView[] = [
-  "landing",
-  "adventure",
-  "family",
-  "dreamers",
-  "bookshelf",
-];
+const VALID_HASH_VIEWS: StudioView[] = VALENTINE_ONLY_MODE
+  ? ["valentine", "bookshelf"]
+  : ["landing", "adventure", "family", "valentine", "dreamers", "bookshelf"];
+
+function normalizeView(target: StudioView): StudioView {
+  if (!VALENTINE_ONLY_MODE) return target;
+  if (target === "valentine" || target === "bookshelf" || target === "reader") {
+    return target;
+  }
+  return "valentine";
+}
+
+function isSampleBookId(id: string): boolean {
+  return (
+    id === SAMPLE_VALENTINE_BOOK.id ||
+    SAMPLE_BOOKS.some((s) => s.id === id)
+  );
+}
 
 export const BookMagicApp: React.FC = () => {
-  const [view, setView] = useState<StudioView>("landing");
+  const [view, setView] = useState<StudioView>(
+    VALENTINE_ONLY_MODE ? "valentine" : "landing"
+  );
   const [adventureStep, setAdventureStep] = useState(1);
   const [familyStep, setFamilyStep] = useState(1);
   const [adventureData, setAdventureData] = useState<AdventureFormData>(
@@ -87,13 +116,16 @@ export const BookMagicApp: React.FC = () => {
   );
   const [familyData, setFamilyData] =
     useState<FamilyFormData>(DEFAULT_FAMILY_DATA);
+  const [valentineData, setValentineData] = useState<ValentineFormData>(
+    DEFAULT_VALENTINE_DATA
+  );
   const [draftHydrated, setDraftHydrated] = useState(false);
 
   const [savedBooks, setSavedBooks] = useState<Storybook[]>([]);
   const [savedPortraits, setSavedPortraits] = useState<SavedPortrait[]>([]);
   const [savedHeroes, setSavedHeroes] = useState<SavedHeroProfile[]>([]);
   const [activeBook, setActiveBook] = useState<Storybook | null>(
-    SAMPLE_BOOKS[0]
+    VALENTINE_ONLY_MODE ? SAMPLE_VALENTINE_BOOK : SAMPLE_BOOKS[0]
   );
 
   const [hasServerKey, setHasServerKey] = useState(false);
@@ -114,12 +146,16 @@ export const BookMagicApp: React.FC = () => {
   const aiConnected = hasServerKey || Boolean(customApiKey);
 
   const navigateTo = useCallback((nextView: StudioView) => {
+    const safeView = normalizeView(nextView);
     setGenError(null);
-    setView(nextView);
+    setView(safeView);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
-      if (VALID_HASH_VIEWS.includes(nextView)) {
-        const nextHash = nextView === "landing" ? "" : `#${nextView}`;
+      if (VALID_HASH_VIEWS.includes(safeView)) {
+        const isHome = VALENTINE_ONLY_MODE
+          ? safeView === "valentine"
+          : safeView === "landing";
+        const nextHash = isHome ? "" : `#${safeView}`;
         if (window.location.hash !== nextHash) {
           window.history.replaceState(
             null,
@@ -152,6 +188,10 @@ export const BookMagicApp: React.FC = () => {
 
   const handleSelectCatalogBook = useCallback(
     (catalogBook: CatalogBook) => {
+      if (catalogBook.kind === "valentine") {
+        navigateTo("valentine");
+        return;
+      }
       if (catalogBook.kind === "family") {
         setFamilyStep(1);
         navigateTo("family");
@@ -236,6 +276,9 @@ export const BookMagicApp: React.FC = () => {
         if (draft.familyData) {
           setFamilyData({ ...DEFAULT_FAMILY_DATA, ...draft.familyData });
         }
+        if (draft.valentineData) {
+          setValentineData({ ...DEFAULT_VALENTINE_DATA, ...draft.valentineData });
+        }
         if (draft.adventureStep) setAdventureStep(draft.adventureStep);
         if (draft.familyStep) setFamilyStep(draft.familyStep);
 
@@ -244,19 +287,20 @@ export const BookMagicApp: React.FC = () => {
             ? (window.location.hash.replace("#", "") as StudioView)
             : "";
         if (hashView && VALID_HASH_VIEWS.includes(hashView)) {
-          setView(hashView);
+          setView(normalizeView(hashView));
         } else if (
           draft.view === "adventure" ||
           draft.view === "family" ||
+          draft.view === "valentine" ||
           draft.view === "dreamers" ||
           draft.view === "bookshelf"
         ) {
-          setView(draft.view);
+          setView(normalizeView(draft.view));
         }
       } else if (typeof window !== "undefined") {
         const hashView = window.location.hash.replace("#", "") as StudioView;
         if (hashView && VALID_HASH_VIEWS.includes(hashView)) {
-          setView(hashView);
+          setView(normalizeView(hashView));
         }
       }
       setDraftHydrated(true);
@@ -273,13 +317,15 @@ export const BookMagicApp: React.FC = () => {
   // Auto-persist wizard drafts so refreshing mid-wizard keeps all work intact
   useEffect(() => {
     if (!draftHydrated) return;
-    const persistView: StudioView = view === "reader" ? "landing" : view;
+    const persistView: StudioView =
+      view === "reader" ? (VALENTINE_ONLY_MODE ? "valentine" : "landing") : view;
     saveWizardDraft({
       view: persistView,
       adventureStep,
       familyStep,
       adventureData,
       familyData,
+      valentineData,
     });
   }, [
     draftHydrated,
@@ -288,6 +334,7 @@ export const BookMagicApp: React.FC = () => {
     familyStep,
     adventureData,
     familyData,
+    valentineData,
   ]);
 
   const handleSaveCustomKey = (key: string) => {
@@ -729,10 +776,228 @@ export const BookMagicApp: React.FC = () => {
     }
   };
 
+  const handleGenerateValentine = async (useLiveAi: boolean) => {
+    const giver = valentineData.giverName.trim() || "You";
+    const partner = valentineData.partnerName.trim() || "Partner";
+    const child = valentineData.childName.trim() || "Baby";
+    const hasUploadedFace = Boolean(
+      valentineData.couplePhoto || valentineData.childPhoto
+    );
+
+    setGenError(null);
+    setGenHasPhoto(hasUploadedFace);
+    setIsGenerating(true);
+    setGenTitle("Binding Look What Love Made");
+    setGenDetail(
+      useLiveAi
+        ? "Weaving your six true things into 12 heirloom spreads..."
+        : "Assembling your 12-spread Valentine's preview..."
+    );
+    setGenProgress(14);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+
+    try {
+      if (!useLiveAi) {
+        await new Promise((r) => setTimeout(r, 450));
+        setGenProgress(82);
+        const previewBook = buildPreviewValentineBook(valentineData);
+        await new Promise((r) => setTimeout(r, 200));
+        await persistAndOpenBook(previewBook);
+        return;
+      }
+
+      const storyRes = await fetch("/api/generate-story", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ kind: "valentine", data: valentineData }),
+      });
+      const storyJson = await storyRes.json();
+      if (!storyRes.ok) {
+        throw new Error(
+          storyJson.error || "Failed to write your Valentine's story."
+        );
+      }
+
+      const rawPages: Array<{
+        pageNumber: number;
+        chapterBadge?: string;
+        text: string;
+        imagePrompt: string;
+        layout?: "standard" | "gift-letter";
+        isVerbatim?: boolean;
+      }> = storyJson.pages || [];
+
+      const coupleFace: CharacterFace | null = valentineData.couplePhoto
+        ? {
+            id: "couple-face",
+            name: `${giver} & ${partner}`,
+            role: valentineData.couplePhotoCue.trim()
+              ? `The Couple (${valentineData.couplePhotoCue.trim()})`
+              : "The Couple (Parents)",
+            photo: valentineData.couplePhoto,
+          }
+        : null;
+
+      const childFace: CharacterFace | null = valentineData.childPhoto
+        ? {
+            id: "child-face",
+            name: child,
+            role: "Their Baby / Child",
+            photo: valentineData.childPhoto,
+          }
+        : null;
+
+      const coupleOnlyFaces = coupleFace ? [coupleFace] : [];
+      const allThreeFaces = [coupleFace, childFace].filter(
+        Boolean
+      ) as CharacterFace[];
+
+      const totalArt = rawPages.length + 1;
+      let doneArt = 0;
+      let detectedImageModel: string | undefined;
+
+      setGenDetail("Illustrating the front cover of Look What Love Made...");
+      setGenProgress(24);
+
+      const coverResult = await requestIllustration({
+        prompt:
+          storyJson.coverPrompt ||
+          `Heirloom picture-book cover starring ${giver}, ${partner}, and ${child} in warm morning light`,
+        mode: "cover",
+        artStyle: valentineData.artStyle,
+        heroName: `${giver}, ${partner} & ${child}`,
+        faces: allThreeFaces,
+      });
+      if (coverResult.model) detectedImageModel = coverResult.model;
+
+      const coverAnchor = extractInlinePhoto(coverResult.imageUrl);
+      doneArt += 1;
+      setGenProgress(24 + Math.round((doneArt / totalArt) * 72));
+
+      const exactPage11 = buildVerbatimPage11Text(valentineData);
+      const exactPage12 = buildVerbatimPage12Text(valentineData);
+
+      const illustratedPages: BookPage[] = [];
+      for (let i = 0; i < rawPages.length; i += 2) {
+        const batch = rawPages.slice(i, i + 2);
+        const batchRange =
+          batch.length > 1
+            ? `spreads ${i + 1}–${i + batch.length}`
+            : `spread ${i + 1}`;
+        setGenDetail(
+          `Illustrating ${batchRange} of ${rawPages.length}...`
+        );
+
+        const batchResults = await Promise.all(
+          batch.map((p, idx) => {
+            const pageNum = p.pageNumber || i + idx + 1;
+            const isPage11 = pageNum === 11 || i + idx === 10;
+
+            // On Page 11, mount the couple's real photo opposite their verbatim letter if uploaded!
+            if (isPage11 && valentineData.couplePhoto?.dataUrl) {
+              return Promise.resolve<IllustrationResult>({
+                imageUrl: valentineData.couplePhoto.dataUrl,
+              });
+            }
+
+            // Pages 1–8 are BEFORE the child arrives: pass couple face only so baby never appears early.
+            const pageFaces =
+              pageNum <= 8 ? coupleOnlyFaces : allThreeFaces;
+
+            return requestIllustration({
+              prompt: p.imagePrompt,
+              mode: "page",
+              artStyle: valentineData.artStyle,
+              heroName:
+                pageNum <= 8
+                  ? `${giver} & ${partner}`
+                  : `${giver}, ${partner} & ${child}`,
+              faces: pageFaces,
+              styleAnchor: coverAnchor,
+            });
+          })
+        );
+
+        batch.forEach((p, idx) => {
+          const res = batchResults[idx];
+          if (res.model) detectedImageModel = res.model;
+          const pageNum = p.pageNumber || i + idx + 1;
+          const isPage11 = pageNum === 11 || i + idx === 10;
+          const isPage12 = pageNum === 12 || i + idx === 11;
+
+          illustratedPages.push({
+            pageNumber: pageNum,
+            chapterBadge: isPage11
+              ? "In My Own Words"
+              : isPage12
+                ? "Still Being Written"
+                : p.chapterBadge,
+            text: isPage11 ? exactPage11 : isPage12 ? exactPage12 : p.text,
+            imagePrompt: p.imagePrompt,
+            imageUrl: res.imageUrl || "",
+            imageError: res.error,
+            layout: isPage11 ? "gift-letter" : "standard",
+            framedPhotoUrl: isPage11
+              ? valentineData.couplePhoto?.dataUrl
+              : undefined,
+            framedPhotoCaption: isPage11 ? `${giver} & ${partner}` : undefined,
+            isVerbatim: isPage11 || isPage12,
+          });
+        });
+
+        doneArt += batch.length;
+        setGenProgress(24 + Math.round((doneArt / totalArt) * 72));
+      }
+
+      const finalBook: Storybook = {
+        id: `valentine-${Date.now()}`,
+        kind: "valentine",
+        title: "Look What Love Made",
+        subtitle: `For ${partner}, from ${giver} — with ${child} in the newest chapter`,
+        dedication: `For ${partner} — every ordinary day with you and ${child} is my favorite story. Happy Valentine's Day.`,
+        refrain: "Look what love made.",
+        coverImageUrl: coverResult.imageUrl || "",
+        coverImageError: coverResult.error,
+        coverPrompt: storyJson.coverPrompt || "",
+        artStyle: valentineData.artStyle,
+        createdAt: new Date().toISOString(),
+        mode: "gemini",
+        imageModel: detectedImageModel,
+        meta: {
+          heroName: `${giver}, ${partner} & ${child}`,
+          themeLabel: "Valentine's Couples Edition",
+          occasionOrTone: "Valentine's Day",
+        },
+        valentineMeta: {
+          giverName: giver,
+          partnerName: partner,
+          childName: child,
+          motif: valentineData.detailOnlyYouKnow.trim(),
+          verbatimGiftNote: exactPage11,
+          couplePhotoDataUrl: valentineData.couplePhoto?.dataUrl,
+        },
+        referencePhoto: valentineData.couplePhoto || valentineData.childPhoto,
+        referenceFaces: allThreeFaces,
+        pages: illustratedPages,
+      };
+
+      await persistAndOpenBook(finalBook);
+    } catch (err) {
+      setGenError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while creating your Valentine's keepsake."
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   const handleUpdateBook = async (updated: Storybook) => {
     setActiveBook(updated);
-    const isSample = SAMPLE_BOOKS.some((s) => s.id === updated.id);
-    if (!isSample) {
+    if (!isSampleBookId(updated.id)) {
       await saveBookToLibrary(updated);
       setSavedBooks((prev) =>
         prev.map((b) => (b.id === updated.id ? updated : b))
@@ -782,7 +1047,7 @@ export const BookMagicApp: React.FC = () => {
         coverImageError: res.error,
         imageModel: res.model || prev.imageModel,
       };
-      if (res.imageUrl && !SAMPLE_BOOKS.some((s) => s.id === next.id)) {
+      if (res.imageUrl && !isSampleBookId(next.id)) {
         saveBookToLibrary(next);
         setSavedBooks((list) => list.map((b) => (b.id === next.id ? next : b)));
       }
@@ -813,12 +1078,18 @@ export const BookMagicApp: React.FC = () => {
     );
 
     const coverAnchor = extractInlinePhoto(activeBook.coverImageUrl);
+    const allFaces = getBookFaces(activeBook);
+    const scopedFaces =
+      activeBook.kind === "valentine" && pageNumber <= 8
+        ? allFaces.filter((f) => f.id === "couple-face")
+        : allFaces;
+
     const res = await requestIllustration({
       prompt: target.imagePrompt || target.text,
       mode: "page",
       artStyle: activeBook.artStyle,
       heroName: activeBook.meta.heroName,
-      faces: getBookFaces(activeBook),
+      faces: scopedFaces,
       styleAnchor: coverAnchor,
     });
 
@@ -838,7 +1109,7 @@ export const BookMagicApp: React.FC = () => {
             : p
         ),
       };
-      if (res.imageUrl && !SAMPLE_BOOKS.some((s) => s.id === next.id)) {
+      if (res.imageUrl && !isSampleBookId(next.id)) {
         saveBookToLibrary(next);
         setSavedBooks((list) => list.map((b) => (b.id === next.id ? next : b)));
       }
@@ -906,14 +1177,30 @@ export const BookMagicApp: React.FC = () => {
     await clearWizardDraft();
   };
 
+  const handleResetValentineDraft = async () => {
+    setValentineData(DEFAULT_VALENTINE_DATA);
+    await clearWizardDraft();
+  };
+
+  const valentineSavedCount = savedBooks.filter(
+    (b) => b.kind === "valentine"
+  ).length;
+
   return (
     <div className="app-shell">
       <Header
         activeView={view}
         onNavigate={navigateTo}
-        onBrowseSection={handleBrowseSection}
-        onReadSample={() => openBookInReader(SAMPLE_BOOKS[0])}
-        savedCount={savedBooks.length + savedPortraits.length}
+        onReadSample={() =>
+          openBookInReader(
+            VALENTINE_ONLY_MODE ? SAMPLE_VALENTINE_BOOK : SAMPLE_BOOKS[0]
+          )
+        }
+        savedCount={
+          VALENTINE_ONLY_MODE
+            ? valentineSavedCount
+            : savedBooks.length + savedPortraits.length
+        }
         aiConnected={aiConnected}
         aiStatusLoading={aiStatusLoading}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -929,7 +1216,7 @@ export const BookMagicApp: React.FC = () => {
           />
         ) : (
           <>
-            {view === "landing" && (
+            {!VALENTINE_ONLY_MODE && view === "landing" && (
               <LandingView
                 onNavigate={navigateTo}
                 onOpenBook={openBookInReader}
@@ -937,7 +1224,7 @@ export const BookMagicApp: React.FC = () => {
               />
             )}
 
-            {view === "adventure" && (
+            {!VALENTINE_ONLY_MODE && view === "adventure" && (
               <AdventureWizard
                 data={adventureData}
                 savedHeroes={savedHeroes}
@@ -953,7 +1240,7 @@ export const BookMagicApp: React.FC = () => {
               />
             )}
 
-            {view === "family" && (
+            {!VALENTINE_ONLY_MODE && view === "family" && (
               <FamilyWizard
                 data={familyData}
                 step={familyStep}
@@ -974,7 +1261,22 @@ export const BookMagicApp: React.FC = () => {
               />
             )}
 
-            {view === "dreamers" && (
+            {view === "valentine" && (
+              <ValentineWizard
+                data={valentineData}
+                onChange={(patch) =>
+                  setValentineData((prev) => ({ ...prev, ...patch }))
+                }
+                onResetDraft={handleResetValentineDraft}
+                onGenerate={handleGenerateValentine}
+                onReadSample={() => openBookInReader(SAMPLE_VALENTINE_BOOK)}
+                aiConnected={aiConnected}
+                onOpenSettings={() => setSettingsOpen(true)}
+                error={genError}
+              />
+            )}
+
+            {!VALENTINE_ONLY_MODE && view === "dreamers" && (
               <DreamersStudio
                 aiConnected={aiConnected}
                 customApiKey={customApiKey}
@@ -1037,8 +1339,10 @@ export const BookMagicApp: React.FC = () => {
       <footer className="site-footer no-print">
         <div className="container footer-inner">
           <span>
-            <strong>BookMagic</strong> — Personalized AI Storybooks &amp; Family
-            Keepsakes
+            <strong>BookMagic</strong> —{" "}
+            {VALENTINE_ONLY_MODE
+              ? "Look What Love Made • Valentine's Edition"
+              : "Personalized AI Storybooks & Family Keepsakes"}
           </span>
           <span>
             {`Powered by ${PRIMARY_STORY_MODEL} & ${PRIMARY_IMAGE_MODEL}`}

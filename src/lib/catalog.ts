@@ -14,6 +14,34 @@ export const ONE_TIME_PRICE = 44.99;
 
 export const CATALOG_BOOKS: CatalogBook[] = [
   {
+    id: "look-what-love-made",
+    title: "Look What Love Made",
+    outcomeBadge: "Valentine's Edition • New Parents",
+    description:
+      "Your love story — from the day you met to the third person in your Sunday ritual. Built from six true things, with Page 11 printed verbatim in your own words.",
+    coverImage: "/images/scene-family.jpg",
+    ageRange: "For New Parents (1 Child)",
+    category: "Birthdays & Holidays",
+    isBestSeller: true,
+    kind: "valentine",
+    coStarLabel: "Starring Both of You + Baby",
+    oneTimePrice: ONE_TIME_PRICE,
+    sampleSpreadText:
+      "Now Sunday morning pancakes has a third person in it. The house is messier. The hearts are not — the hearts are exactly full.",
+    sampleSpreadCue:
+      "Page 11 is printed verbatim in your words, opposite your real couple photo.",
+    preset: {
+      theme: "Social Skills",
+      goal: "Fun",
+      occasion: "Holiday",
+      artStyle: "Warm Watercolor",
+      narrativeStyle: "lyrical",
+      qualities: ["Kindness", "Gentle Heart"],
+      premise:
+        "A 12-spread heirloom Valentine's couples book for new parents built from six true things, closing with a verbatim love letter on Page 11.",
+    },
+  },
+  {
     id: "even-moonbeams-sleep",
     title: "Even Moonbeams Go to Sleep",
     outcomeBadge: "Makes Bedtime Easier",

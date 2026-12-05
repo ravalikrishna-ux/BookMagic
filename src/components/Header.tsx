@@ -4,7 +4,6 @@ import React from "react";
 import {
   ArrowRight,
   BookOpen,
-  Camera,
   Gift,
   Heart,
   Library,
@@ -15,7 +14,6 @@ import { StudioView } from "@/lib/types";
 interface HeaderProps {
   activeView: StudioView;
   onNavigate: (view: StudioView) => void;
-  onBrowseSection: (sectionId: string) => void;
   onReadSample: () => void;
   savedCount: number;
   aiConnected: boolean;
@@ -26,7 +24,6 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   activeView,
   onNavigate,
-  onBrowseSection,
   onReadSample,
   savedCount,
   aiConnected,
@@ -39,15 +36,15 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="container announcement-inner">
           <span>
             <Gift size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
-            Printed to order in 3–5 business days &bull; Free personalized
-            preview in minutes — no account needed
+            <strong>Look What Love Made</strong> — Valentine&apos;s Edition for
+            New Parents &bull; Order hardcover by Fri, Jan 29 for Feb 12 delivery
           </span>
           <button
             type="button"
             className="announcement-link"
-            onClick={() => onBrowseSection("story-catalog")}
+            onClick={onReadSample}
           >
-            Browse Best Sellers <ArrowRight size={12} />
+            Peek Inside Sample <ArrowRight size={12} />
           </button>
         </div>
       </div>
@@ -58,7 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
             id="nav-brand-home"
             type="button"
             className="brand-button"
-            onClick={() => onNavigate("landing")}
+            onClick={() => onNavigate("valentine")}
           >
             <span className="brand-mark" aria-hidden="true">
               <BookOpen size={20} strokeWidth={2.2} />
@@ -66,19 +63,20 @@ export const Header: React.FC<HeaderProps> = ({
             <span>
               <span className="brand-name">BookMagic</span>
               <span className="brand-tagline">
-                Personalized Hardcover Storybooks
+                Valentine&apos;s Edition &bull; Look What Love Made
               </span>
             </span>
           </button>
 
           <nav className="nav-links" aria-label="Main navigation">
             <button
-              id="nav-browse-books"
+              id="nav-valentine-studio"
               type="button"
-              className={`nav-pill ${activeView === "landing" ? "active" : ""}`}
-              onClick={() => onBrowseSection("story-catalog")}
+              className={`nav-pill nav-pill-valentine ${activeView === "valentine" ? "active" : ""}`}
+              onClick={() => onNavigate("valentine")}
             >
-              Browse Books
+              <Heart size={14} fill={activeView === "valentine" ? "currentColor" : "none"} />
+              Six True Things
             </button>
             <button
               id="nav-read-sample"
@@ -87,24 +85,6 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onReadSample}
             >
               Read a Sample
-            </button>
-            <button
-              id="nav-family-studio"
-              type="button"
-              className={`nav-pill ${activeView === "family" ? "active" : ""}`}
-              onClick={() => onNavigate("family")}
-            >
-              <Heart size={14} />
-              Family Story
-            </button>
-            <button
-              id="nav-dreamers-studio"
-              type="button"
-              className={`nav-pill ${activeView === "dreamers" ? "active" : ""}`}
-              onClick={() => onNavigate("dreamers")}
-            >
-              <Camera size={14} />
-              Portraits
             </button>
             <button
               id="nav-bookshelf"
@@ -125,9 +105,9 @@ export const Header: React.FC<HeaderProps> = ({
               id="nav-start-story"
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => onNavigate("adventure")}
+              onClick={() => onNavigate("valentine")}
             >
-              Preview Free
+              Create Your Book
             </button>
             <button
               id="nav-ai-settings"

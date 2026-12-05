@@ -288,8 +288,159 @@ export async function generateLuluInteriorPdf(
     drawCenteredLines(p, dedLines, fontSerifItalic, 17, pageH * 0.58, 26, COLOR_INK);
   }
 
-  // --- STORY SPREADS (Left = Story Text & Look & Play; Right = Full Illustration) ---
+  // --- STORY SPREADS (Left = Story Text / Gift Letter; Right = Full Illustration / Framed Photo) ---
   for (const scene of book.pages) {
+    if (scene.layout === "gift-letter") {
+      // Left Page: Verbatim Heirloom Letter Stationery
+      const letterPage = newCreamPage();
+      letterPage.drawRectangle({
+        x: safeMargin,
+        y: safeMargin,
+        width: innerW,
+        height: pageH - safeMargin * 2,
+        color: COLOR_WHITE,
+        borderColor: COLOR_GOLD,
+        borderWidth: 1.25,
+      });
+      letterPage.drawRectangle({
+        x: safeMargin + 6,
+        y: safeMargin + 6,
+        width: innerW - 12,
+        height: pageH - safeMargin * 2 - 12,
+        borderColor: COLOR_LINEN,
+        borderWidth: 0.75,
+      });
+
+      const letterKicker = sanitizePdfText(
+        scene.chapterBadge || "A NOTE IN MY OWN WORDS"
+      ).toUpperCase();
+      drawCenteredLines(
+        letterPage,
+        [letterKicker],
+        fontSansBold,
+        9.5,
+        pageH - safeMargin - 42,
+        14,
+        COLOR_GOLD
+      );
+
+      // Decorative horizontal rule
+      const ruleW = 72;
+      letterPage.drawLine({
+        start: { x: (pageW - ruleW) / 2, y: pageH - safeMargin - 56 },
+        end: { x: (pageW + ruleW) / 2, y: pageH - safeMargin - 56 },
+        thickness: 0.8,
+        color: COLOR_GOLD,
+      });
+
+      const letterLines = wrapLines(
+        scene.text,
+        fontSerifItalic,
+        16,
+        innerW - 64
+      );
+      const lineHeight = 25;
+      const totalTextHeight = letterLines.length * lineHeight;
+      const startY = Math.min(
+        pageH - safeMargin - 92,
+        pageH / 2 + totalTextHeight / 2 - 10
+      );
+      drawCenteredLines(
+        letterPage,
+        letterLines,
+        fontSerifItalic,
+        16,
+        startY,
+        lineHeight,
+        COLOR_INK
+      );
+
+      const letterPageNum = `${pdfDoc.getPageCount()}`;
+      letterPage.drawText(letterPageNum, {
+        x: (pageW - fontSans.widthOfTextAtSize(letterPageNum, 9)) / 2,
+        y: safeMargin - 12,
+        size: 9,
+        font: fontSans,
+        color: COLOR_MUTED,
+      });
+
+      // Right Page: Matted Gallery-Framed Real Couple Photo (or keepsake portrait)
+      const framePage = newCreamPage();
+      const photoSource =
+        scene.framedPhotoUrl ||
+        book.valentineMeta?.couplePhotoDataUrl ||
+        scene.imageUrl;
+      const framedImg = await embedImageFromUrl(pdfDoc, photoSource);
+
+      const matSize = Math.min(innerW - 18, pageH - safeMargin * 2 - 36);
+      const matX = (pageW - matSize) / 2;
+      const matY = (pageH - matSize) / 2 + 10;
+
+      // Cream gallery mat with gold trim
+      framePage.drawRectangle({
+        x: matX,
+        y: matY,
+        width: matSize,
+        height: matSize,
+        color: COLOR_WHITE,
+        borderColor: COLOR_GOLD,
+        borderWidth: 1.5,
+      });
+
+      const matPad = 18;
+      const photoSize = matSize - matPad * 2;
+      if (framedImg) {
+        drawCoverFitImage(
+          framePage,
+          framedImg,
+          matX + matPad,
+          matY + matPad,
+          photoSize,
+          photoSize
+        );
+        framePage.drawRectangle({
+          x: matX + matPad,
+          y: matY + matPad,
+          width: photoSize,
+          height: photoSize,
+          borderColor: COLOR_LINEN,
+          borderWidth: 1,
+        });
+      } else {
+        drawCenteredLines(
+          framePage,
+          ["[Your Framed Couple Photo]"],
+          fontSerifItalic,
+          13,
+          pageH / 2,
+          18,
+          COLOR_MUTED
+        );
+      }
+
+      if (scene.framedPhotoCaption) {
+        drawCenteredLines(
+          framePage,
+          [sanitizePdfText(scene.framedPhotoCaption)],
+          fontSerifItalic,
+          11.5,
+          matY - 18,
+          16,
+          COLOR_MUTED
+        );
+      }
+
+      const framePageNum = `${pdfDoc.getPageCount()}`;
+      framePage.drawText(framePageNum, {
+        x: (pageW - fontSans.widthOfTextAtSize(framePageNum, 9)) / 2,
+        y: safeMargin - 12,
+        size: 9,
+        font: fontSans,
+        color: COLOR_MUTED,
+      });
+      continue;
+    }
+
     // Left Page: Story Text
     const textPage = newCreamPage();
     let cursorY = pageH - safeMargin - 16;

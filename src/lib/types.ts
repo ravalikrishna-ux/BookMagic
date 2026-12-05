@@ -2,11 +2,12 @@ export type StudioView =
   | "landing"
   | "adventure"
   | "family"
+  | "valentine"
   | "dreamers"
   | "reader"
   | "bookshelf";
 
-export type BookKind = "adventure" | "family";
+export type BookKind = "adventure" | "family" | "valentine";
 
 export type AdventureTheme =
   | "Travel"
@@ -145,6 +146,48 @@ export interface FamilyFormData {
   photo: PhotoPayload | null;
 }
 
+export type ValentineMeetingChip =
+  | "coffee shop"
+  | "work"
+  | "dating app"
+  | "through friends"
+  | "college"
+  | "other";
+
+export type ValentineHardChapterChip =
+  | "long distance"
+  | "a move"
+  | "a tough year"
+  | "waiting for our baby"
+  | "we almost didn't make it"
+  | "other";
+
+export type ValentinePrivateLanguageKind = "nickname" | "phrase";
+
+export type ValentineArrivalStyle = "universal" | "pregnancy" | "adoption";
+
+export interface ValentineFormData {
+  giverName: string;
+  partnerName: string;
+  childName: string;
+  meetingChip: ValentineMeetingChip;
+  meetingPlace: string;
+  detailOnlyYouKnow: string;
+  privateLanguageKind: ValentinePrivateLanguageKind;
+  privateLanguage: string;
+  hardChapterChip: ValentineHardChapterChip;
+  hardChapterNote: string;
+  ordinaryMagic: string;
+  childTraitGiver: string;
+  childTraitPartner: string;
+  arrivalStyle: ValentineArrivalStyle;
+  knewItWasYouWhen: string;
+  artStyle: ArtStyle;
+  couplePhoto: PhotoPayload | null;
+  couplePhotoCue: string;
+  childPhoto: PhotoPayload | null;
+}
+
 export interface DreamerTheme {
   id: string;
   name: string;
@@ -170,6 +213,10 @@ export interface BookPage {
   imageUrl: string;
   imageError?: string;
   isGeneratingImage?: boolean;
+  layout?: "standard" | "gift-letter";
+  framedPhotoUrl?: string;
+  framedPhotoCaption?: string;
+  isVerbatim?: boolean;
 }
 
 export interface Storybook {
@@ -192,6 +239,14 @@ export interface Storybook {
     heroName: string;
     themeLabel: string;
     occasionOrTone: string;
+  };
+  valentineMeta?: {
+    giverName: string;
+    partnerName: string;
+    childName: string;
+    motif: string;
+    verbatimGiftNote: string;
+    couplePhotoDataUrl?: string;
   };
   referencePhoto?: PhotoPayload | null;
   referenceFaces?: CharacterFace[];

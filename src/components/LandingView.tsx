@@ -167,6 +167,60 @@ export const LandingView: React.FC<LandingViewProps> = ({
         </div>
       </section>
 
+      {/* 2b. Valentine's Edition Spotlight */}
+      <section
+        id="valentines-spotlight"
+        className="valentine-spotlight"
+        aria-labelledby="valentine-spotlight-heading"
+      >
+        <div className="valentine-spotlight-copy">
+          <span className="valentine-pill">
+            <Heart size={13} fill="currentColor" />
+            Valentine&apos;s Edition &bull; For New Parents
+          </span>
+          <h2 id="valentine-spotlight-heading">
+            Look What Love Made: <em>Your</em> story, in six true things.
+          </h2>
+          <p>
+            No generic cartoon forms. Share where you met, one detail only you
+            two know, your private language, one honest hard chapter, your
+            everyday ritual, and your child&apos;s newest chapter.{" "}
+            <strong>Page 11 prints verbatim in your own words</strong>, opposite
+            your real couple photo.
+          </p>
+          <div className="valentine-spotlight-pills">
+            <span>Under 4 minutes on mobile</span>
+            <span>30-page Lulu Hardcover</span>
+            <span>Order by Fri, Jan 29 for Feb 12 delivery</span>
+          </div>
+          <div className="valentine-spotlight-actions">
+            <button
+              id="spotlight-start-valentine"
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onNavigate("valentine")}
+            >
+              <Heart size={16} /> Start Your Six True Things
+              <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="valentine-spotlight-card" aria-hidden="true">
+          <span className="valentine-letter-kicker">Page 11 • In Your Words</span>
+          <p className="valentine-spotlight-handwriting">
+            &ldquo;A note, from Jordan to Maya:
+            <br />
+            I knew it was you when you laughed until you cried over burnt toast
+            and didn&apos;t care at all.
+            <br />
+            I was right. Look what love made.
+            <br />
+            Happy Valentine&apos;s Day.&rdquo;
+          </p>
+        </div>
+      </section>
+
       {/* 3. Categorized Story Catalog */}
       <section
         id="story-catalog"

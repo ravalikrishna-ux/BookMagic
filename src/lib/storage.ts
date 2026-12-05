@@ -5,6 +5,7 @@ import {
   SavedPortrait,
   Storybook,
   StudioView,
+  ValentineFormData,
 } from "./types";
 
 const DB_NAME = "bookmagic_library_v1";
@@ -22,6 +23,7 @@ export interface WizardDraftState {
   familyStep: number;
   adventureData: AdventureFormData;
   familyData: FamilyFormData;
+  valentineData?: ValentineFormData;
   updatedAt: string;
 }
 

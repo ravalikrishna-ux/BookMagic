@@ -88,7 +88,9 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
   const [exportError, setExportError] = useState<string | null>(null);
 
   // Cost quote & Lulu Print API order state
-  const [shippingLevel, setShippingLevel] = useState<LuluShippingLevel>("MAIL");
+  const [shippingLevel, setShippingLevel] = useState<LuluShippingLevel>(
+    book.kind === "valentine" ? "PRIORITY_MAIL" : "MAIL"
+  );
   const [contactEmail, setContactEmail] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [street1, setStreet1] = useState("");
@@ -319,6 +321,21 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
             <BookOpen size={15} /> 3. Format &amp; Lulu Specs
           </button>
         </div>
+
+        {book.kind === "valentine" && (
+          <div className="valentine-lulu-banner">
+            <strong>
+              Valentine&apos;s Hardcover Ready ({specs.finalPageCount} interior
+              pages — zero filler pages needed)
+            </strong>
+            <span>
+              Order by <strong>Fri, Jan 29, 2027</strong> with Priority Mail
+              (pre-selected) for delivery by Fri, Feb 12 ahead of Valentine&apos;s
+              Day (Sun, Feb 14). Page 11 prints as a verbatim stationery letter
+              opposite your framed couple photo.
+            </span>
+          </div>
+        )}
 
         {tab === "specs" && (
           <div className="lulu-tab-body">

@@ -2,7 +2,16 @@ import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 import { ART_STYLES } from "@/lib/constants";
 import { STORY_MODELS } from "@/lib/models";
-import { AdventureFormData, FamilyFormData } from "@/lib/types";
+import {
+  AdventureFormData,
+  FamilyFormData,
+  ValentineFormData,
+} from "@/lib/types";
+import {
+  buildValentineGeminiPrompt,
+  buildVerbatimPage11Text,
+  buildVerbatimPage12Text,
+} from "@/lib/valentineStory";
 
 export const maxDuration = 60;
 
@@ -135,12 +144,13 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as
       | { kind: "adventure"; data: AdventureFormData }
-      | { kind: "family"; data: FamilyFormData };
+      | { kind: "family"; data: FamilyFormData }
+      | { kind: "valentine"; data: ValentineFormData };
 
     const ai = new GoogleGenAI({ apiKey });
 
     let prompt = "";
-    const systemInstruction =
+    let systemInstruction =
       "You are an acclaimed Wonderbly-caliber children's picture book author. You craft unforgettable, read-aloud personalized books that kids demand 'READ IT AGAIN!' and parents tear up over. Your writing blends crisp rhythmic meter, irresistible page-turn curiosity hooks, delightfully quirky named companion creatures, vivid sensory details, one tasty 'wonder word' kids feel proud learning, interactive Look & Play prompts, and a heartwarming 'you are extraordinary' emotional landing. Output strictly valid JSON matching the schema.";
 
     if (body.kind === "adventure") {
@@ -271,6 +281,10 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
 3. Include a delightful 'wonderWord' (such as "serendipity", "belonging", or "treasured"), a distinct 'soundEffect', a 'chapterBadge', and a warm parent-child 'interactiveCue' (like giving a squeeze, pointing to a detail, or sharing a family memory) on EVERY page.
 4. Each 'imagePrompt' (and 'coverPrompt') must depict a heartwarming front-or-three-quarter facing scene where the family's faces are clearly visible, in "${styleInfo}" style with NO text or letters in the artwork.
 `;
+    } else if (body.kind === "valentine") {
+      systemInstruction =
+        "You are an acclaimed literary picture-book author writing an intimate, heirloom Valentine's Day keepsake book for a couple who are new parents. Your prose is understated, honest, warm, and deeply specific — never greeting-card clichés, never childish rhyme, never cheesy sound effects. You weave the couple's six real details gracefully into grammatically natural, emotionally resonant spreads while preserving exact quotes and motifs. Output strictly valid JSON matching the schema.";
+      prompt = buildValentineGeminiPrompt(body.data);
     } else {
       return NextResponse.json(
         { error: "Invalid book kind requested." },
@@ -307,6 +321,47 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
         }
 
         const parsed = JSON.parse(rawText);
+
+        // Hard guardrail: for Valentine's keepsakes, Pages 11 & 12 are ALWAYS verbatim
+        // (never AI-paraphrased), and toddler chrome (sound effects / cues) is stripped.
+        if (body.kind === "valentine" && Array.isArray(parsed.pages)) {
+          const exact11 = buildVerbatimPage11Text(body.data);
+          const exact12 = buildVerbatimPage12Text(body.data);
+          parsed.title = "Look What Love Made";
+          parsed.wonderWord = undefined;
+          parsed.pages = parsed.pages.map(
+            (
+              p: {
+                pageNumber?: number;
+                chapterBadge?: string;
+                soundEffect?: string;
+                text?: string;
+                interactiveCue?: string;
+                imagePrompt?: string;
+              },
+              idx: number
+            ) => {
+              const pageNum = p.pageNumber || idx + 1;
+              const isPage11 = pageNum === 11 || idx === 10;
+              const isPage12 = pageNum === 12 || idx === 11;
+              return {
+                ...p,
+                pageNumber: pageNum,
+                soundEffect: "",
+                interactiveCue: "",
+                text: isPage11 ? exact11 : isPage12 ? exact12 : p.text || "",
+                chapterBadge: isPage11
+                  ? "In My Own Words"
+                  : isPage12
+                    ? "Still Being Written"
+                    : p.chapterBadge || "",
+                layout: isPage11 ? "gift-letter" : "standard",
+                isVerbatim: isPage11 || isPage12,
+              };
+            }
+          );
+        }
+
         return NextResponse.json({ ...parsed, model });
       } catch (err) {
         lastError = err;

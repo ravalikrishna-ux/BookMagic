@@ -340,6 +340,95 @@ export const BookReader: React.FC<BookReaderProps> = ({
     if (slot.type === "page") {
       const page = slot.page;
       const isEditing = editingPageNum === page.pageNumber;
+      const isGiftLetter = page.layout === "gift-letter";
+      const displayPhoto =
+        page.framedPhotoUrl ||
+        (isGiftLetter ? book.valentineMeta?.couplePhotoDataUrl : undefined);
+
+      if (isGiftLetter) {
+        return (
+          <div className="spread-half gift-letter-page">
+            <div className="gift-letter-frame">
+              <div className="gift-letter-kicker">
+                <Heart size={13} fill="currentColor" />
+                <span>{page.chapterBadge || "In My Own Words"}</span>
+              </div>
+
+              {displayPhoto ? (
+                <div className="gift-photo-mat">
+                  <img
+                    src={displayPhoto}
+                    alt={page.framedPhotoCaption || "Framed couple keepsake photo"}
+                  />
+                  {page.framedPhotoCaption && (
+                    <span className="gift-photo-caption">
+                      {page.framedPhotoCaption}
+                    </span>
+                  )}
+                </div>
+              ) : page.imageUrl ? (
+                <div className="gift-photo-mat">
+                  <img
+                    src={page.imageUrl}
+                    alt="Keepsake portrait illustration"
+                  />
+                  {page.framedPhotoCaption && (
+                    <span className="gift-photo-caption">
+                      {page.framedPhotoCaption}
+                    </span>
+                  )}
+                </div>
+              ) : null}
+
+              {isEditing ? (
+                <div style={{ width: "100%" }}>
+                  <textarea
+                    className="page-story-textarea"
+                    rows={6}
+                    value={page.text}
+                    onChange={(e) =>
+                      handlePageTextChange(page.pageNumber, e.target.value)
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ marginTop: 8 }}
+                    onClick={() => {
+                      setEditingPageNum(null);
+                      showToast("Your gift note has been saved.", "success");
+                    }}
+                  >
+                    Save Gift Note
+                  </button>
+                </div>
+              ) : (
+                <p className="gift-letter-handwriting">{page.text}</p>
+              )}
+
+              <p className="gift-letter-print-note no-print">
+                In your Lulu hardcover PDF, this letter prints on the left
+                stationery page opposite your framed photo on the right.
+              </p>
+            </div>
+
+            <div className="page-footer-bar">
+              <span>{`Page ${page.pageNumber} • Verbatim Gift Page`}</span>
+              {!isEditing && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm no-print"
+                  style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                  onClick={() => setEditingPageNum(page.pageNumber)}
+                >
+                  <Edit3 size={12} /> Edit Note
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div className="spread-half">
           <div>
