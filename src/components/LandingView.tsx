@@ -20,7 +20,6 @@ import {
 import {
   CATALOG_BOOKS,
   CATALOG_CATEGORIES,
-  CLUB_PRICE,
   ONE_TIME_PRICE,
   PARENT_FAQS,
   PARENT_REVIEWS,
@@ -73,15 +72,16 @@ export const LandingView: React.FC<LandingViewProps> = ({
           </h1>
           <p className="hero-subtitle">
             Upload one clear photo and watch your child become the unmistakable
-            hero of a Pixar-quality personalized hardcover book in minutes.
+            hero of a cinema-quality personalized hardcover book in minutes.
           </p>
 
           <div className="hero-price-anchor">
-            <strong>{`$${CLUB_PRICE.toFixed(2)}/book`}</strong>
-            <span>with BookMagic+</span>
+            <strong>{`$${ONE_TIME_PRICE.toFixed(2)}`}</strong>
+            <span>Keepsake Hardcover</span>
             <span className="price-sep">&bull;</span>
-            <span className="price-strike">{`$${ONE_TIME_PRICE.toFixed(2)}`}</span>
-            <span>one-time hardcover</span>
+            <span>Free Digital Preview</span>
+            <span className="price-sep">&bull;</span>
+            <span>One-Time Purchase</span>
           </div>
 
           <div className="hero-cta-row">
@@ -239,16 +239,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <p>{book.description}</p>
                 <div className="catalog-price-row">
                   <div>
-                    <strong className="catalog-club-price">
-                      {`$${book.clubPrice.toFixed(2)}`}
+                    <strong className="catalog-price">
+                      {`$${book.oneTimePrice.toFixed(2)}`}
                     </strong>
-                    <span className="catalog-price-meta">
-                      {" "}
-                      with BookMagic+ &bull;{" "}
-                      <span className="price-strike">
-                        {`$${book.oneTimePrice.toFixed(2)}`}
-                      </span>
-                    </span>
+                    <span className="catalog-price-meta"> Hardcover</span>
                   </div>
                   <span className="catalog-age-tag">{book.ageRange}</span>
                 </div>
@@ -305,52 +299,52 @@ export const LandingView: React.FC<LandingViewProps> = ({
         </div>
       </section>
 
-      {/* 5. BookMagic+ Monthly Club Banner */}
+      {/* 5. Heirloom Hardcover Quality Banner */}
       <section
-        id="bookmagic-plus"
-        className="club-banner-section"
-        aria-labelledby="club-heading"
+        id="heirloom-quality"
+        className="heirloom-banner-section"
+        aria-labelledby="heirloom-heading"
       >
-        <div className="club-banner-copy">
+        <div className="heirloom-banner-copy">
           <p className="section-kicker" style={{ color: "#f6d79c" }}>
-            BookMagic+ Monthly Storybook Club
+            Designed to Wow Parents, Built to Survive Kids
           </p>
-          <h2 id="club-heading">
-            A New Hardcover Every Month, Starring Your Child.
+          <h2 id="heirloom-heading">
+            Heirloom Hardcovers Made to Be Read Again &amp; Again.
           </h2>
           <p>
-            Save 44% on every personalized hardcover —{" "}
-            <strong>{`$${CLUB_PRICE.toFixed(2)}/book`}</strong> instead of{" "}
-            {`$${ONE_TIME_PRICE.toFixed(2)}`}. Create your child&apos;s
-            character once, pick next month&apos;s growing-up theme in 1 tap,
-            and read every edition digitally anytime. Pause or cancel anytime.
+            Every BookMagic edition is a simple one-time purchase —{" "}
+            <strong>{`$${ONE_TIME_PRICE.toFixed(2)}`}</strong> with zero
+            recurring commitments. Printed on thick 80# coated full-color pages
+            with sturdy casewrap binding, plus instant digital read-aloud access
+            in your family bookshelf.
           </p>
-          <ul className="club-perks">
+          <ul className="heirloom-perks">
             <li>
-              <Check size={15} /> Save $20 on every keepsake hardcover
+              <Check size={15} /> Thick 80# full-color coated pages
             </li>
             <li>
-              <Check size={15} /> 1-tap character reuse across all books
+              <Check size={15} /> 1-tap character reuse across books
             </li>
             <li>
-              <Check size={15} /> Free interactive read-aloud digital library
+              <Check size={15} /> Free interactive read-aloud digital copy
             </li>
             <li>
-              <Check size={15} /> No contract — pause or cancel anytime
+              <Check size={15} /> Printed to order in 3–5 business days
             </li>
           </ul>
           <div className="hero-cta-row">
             <button
-              id="club-start-story-btn"
+              id="heirloom-start-story-btn"
               type="button"
               className="btn btn-primary"
               onClick={() => onSelectCatalogBook(CATALOG_BOOKS[0])}
             >
-              Start Your First Story Free <ArrowRight size={16} />
+              Start Your Child&apos;s Book Free <ArrowRight size={16} />
             </button>
           </div>
         </div>
-        <div className="club-banner-visual">
+        <div className="heirloom-banner-visual">
           <img
             src="/images/catalog-night-brave.jpg"
             alt="Child starring in No Such Thing as Night Shadows"

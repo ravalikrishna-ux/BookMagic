@@ -6,9 +6,9 @@ import {
   BookOpen,
   Camera,
   Gift,
+  Heart,
   Library,
   Settings,
-  Sparkles,
 } from "lucide-react";
 import { StudioView } from "@/lib/types";
 
@@ -89,14 +89,13 @@ export const Header: React.FC<HeaderProps> = ({
               Read a Sample
             </button>
             <button
-              id="nav-bookmagic-plus"
+              id="nav-family-studio"
               type="button"
-              className="nav-pill nav-pill-club"
-              onClick={() => onBrowseSection("bookmagic-plus")}
+              className={`nav-pill ${activeView === "family" ? "active" : ""}`}
+              onClick={() => onNavigate("family")}
             >
-              <Sparkles size={14} />
-              BookMagic+
-              <span className="club-save-tag">Save 44%</span>
+              <Heart size={14} />
+              Family Story
             </button>
             <button
               id="nav-dreamers-studio"

@@ -10,7 +10,6 @@ export const CATALOG_CATEGORIES: CatalogCategory[] = [
   "Birthdays & Holidays",
 ];
 
-export const CLUB_PRICE = 24.99;
 export const ONE_TIME_PRICE = 44.99;
 
 export const CATALOG_BOOKS: CatalogBook[] = [
@@ -27,7 +26,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "Even the ocean's biggest whale curls beneath a silver blanket of waves — and high above the willow tree, a little crescent moon waits just for you.",
     sampleSpreadCue: "Whisper Together: Let's give our biggest sleepy whale yawn!",
@@ -56,7 +54,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     coStarLabel: "Starring Child + Pet",
     defaultCoStarRole: "Pet",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "Nose to nose and paw in hand, no two explorers in the land could ever match the giggle-sound when best friends tumble on the ground!",
     sampleSpreadCue: "Look & Play: Point to three fluttering butterflies on the meadow blanket!",
@@ -85,7 +82,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     coStarLabel: "Starring Child + Grandma",
     defaultCoStarRole: "Grandparent",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "POOF went the flour in a snowy white cloud! Grandma giggled softly, and the little chef cheered loud!",
     sampleSpreadCue: "Act It Out: Roll the pretend cookie dough together and sprinkle invisible star sugar!",
@@ -113,7 +109,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "CLICK went the flashlight — a warm golden beam! That giant horned monster? Just a sweater and seam!",
     sampleSpreadCue: "Act It Out: Shine an imaginary flashlight around the room and spot something cozy!",
@@ -141,7 +136,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "STOMP-STOMP-HOORAY! A triceratops in a polka-dot hat balanced three glowing candles without dropping a single sparkle!",
     sampleSpreadCue: "Count Together: Count all the birthday candles and take a giant dino breath to blow them out!",
@@ -169,7 +163,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "Each glowing letter hides with a wonderfully silly friend — until your child spells out the bravest, brightest name in the whole wide world.",
     sampleSpreadCue: "Look & Play: Trace the first letter of your name in the air with your finger!",
@@ -197,7 +190,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "When thunder rumbled inside their chest, the little fox whispered: 'Breathe in the pine trees, blow out the gray cloud.'",
     sampleSpreadCue: "Act It Out: Take one slow belly breath in like smelling cocoa, and blow out like cooling a pie!",
@@ -224,7 +216,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "SIZZLE-POP! Not too fast, wait for three tiny bubbles on top — that's the secret chef signal for a golden flip!",
     sampleSpreadCue: "Count Together: Count to three slowly before doing a giant pretend pancake flip!",
@@ -251,7 +242,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "3… 2… 1… WHOOOSH! Past Saturn's glittery hula-hoop rings soared Captain Pajamas on a mission to catch a wish!",
     sampleSpreadCue: "Count Together: Count backward from 5 to 1 for a cozy rocket countdown!",
@@ -278,7 +268,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "SWOOSH! A red cape fluttered, not to race ahead — but to pause, lend a hand, and share extra warm bread!",
     sampleSpreadCue: "Act It Out: Put your hands on your hips in your bravest superhero pose!",
@@ -305,7 +294,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Your Child",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "You don't need a castle of marble and gold when your heart is this curious, gentle, and bold.",
     sampleSpreadCue: "Whisper Together: Tell each other one brave thing you did this week!",
@@ -333,7 +321,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     coStarLabel: "Starring Child + Parent",
     defaultCoStarRole: "Mom",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "Through splashy blue puddles and picnics of gold, my favorite adventure is the hand that I hold.",
     sampleSpreadCue: "Look & Play: Give your favorite grown-up a giant bear squeeze right now!",
@@ -361,7 +348,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "family",
     coStarLabel: "Whole Family Keepsake",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "Long before bedtime stories and giggles down the hall, two hearts bumped into one lucky spark that began it all.",
     sampleSpreadCue: "Share Together: Tell your child one funny memory from the day you first met!",
@@ -387,7 +373,6 @@ export const CATALOG_BOOKS: CatalogBook[] = [
     kind: "adventure",
     coStarLabel: "Starring Baby",
     oneTimePrice: ONE_TIME_PRICE,
-    clubPrice: CLUB_PRICE,
     sampleSpreadText:
       "The stars leaned down from their velvet sky the night you arrived, whispering: 'Welcome home, tiny miracle.'",
     sampleSpreadCue: "Whisper Together: Gently kiss the top of your little dreamer's head.",
@@ -453,8 +438,8 @@ export const PARENT_FAQS = [
     a: "Absolutely. Your child's photo is used solely to create your book's illustrations. Photos stay private in your browser library and are never sold, shared publicly, or used to train AI models.",
   },
   {
-    q: "How does BookMagic+ ($24.99/book) work?",
-    a: "BookMagic+ saves you 44% on every hardcover ($24.99/book instead of $44.99 one-time). Pick a new story each month for the moment your child is growing through, reuse their saved character in 1 tap, and pause or cancel anytime.",
+    q: "How does ordering a printed hardcover work?",
+    a: "Every BookMagic book is a simple one-time purchase ($44.99 for a thick 24+ page hardcover). You always preview your personalized book for free in your browser before deciding to order.",
   },
   {
     q: "What is the hardcover print quality and delivery time?",

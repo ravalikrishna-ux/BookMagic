@@ -139,8 +139,8 @@ export const ART_STYLES: {
     id: "3D Animated Storybook",
     label: "3D Animated Film",
     promptStyle:
-      "heartwarming 3D animated feature film storybook illustration in the style of Pixar and Disney picture books, soft cinematic lighting, rich tactile fabrics, highly recognizable stylized facial likeness",
-    description: "Luminous Pixar-inspired 3D storybook characters.",
+      "heartwarming 3D animated cinema-quality children's storybook illustration, soft golden studio lighting, rich tactile fabrics, highly recognizable stylized facial likeness",
+    description: "Luminous 3D animated storybook characters.",
   },
   {
     id: "Whimsical Gouache",

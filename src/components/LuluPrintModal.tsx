@@ -76,7 +76,6 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
   book,
 }) => {
   const [tab, setTab] = useState<ModalTab>("order");
-  const [purchasePlan, setPurchasePlan] = useState<"club" | "onetime">("club");
   const [config, setConfig] = useState<LuluPrintConfig>(DEFAULT_LULU_CONFIG);
   const [luluStatus, setLuluStatus] = useState<{
     configured: boolean;
@@ -677,48 +676,11 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
 
         {tab === "order" && (
           <div className="lulu-tab-body">
-            <div className="plan-compare-grid" style={{ marginBottom: 16 }}>
-              <button
-                type="button"
-                className={`plan-card ${purchasePlan === "club" ? "selected" : ""}`}
-                onClick={() => setPurchasePlan("club")}
-              >
-                <span className="plan-save-badge">SAVE 44% &bull; MOST POPULAR</span>
-                <div className="plan-price-line">
-                  <strong>$24.99</strong>
-                  <span>/book</span>
-                  <span className="price-strike">$44.99</span>
-                </div>
-                <strong className="plan-title">BookMagic+ Monthly Club</strong>
-                <p>
-                  A new keepsake hardcover starring your child each month. Pick
-                  your next story or pause/cancel anytime.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                className={`plan-card ${purchasePlan === "onetime" ? "selected" : ""}`}
-                onClick={() => setPurchasePlan("onetime")}
-              >
-                <span className="plan-save-badge muted">GREAT FOR GIFTING</span>
-                <div className="plan-price-line">
-                  <strong>$44.99</strong>
-                  <span>/book</span>
-                </div>
-                <strong className="plan-title">One-Time Hardcover</strong>
-                <p>
-                  Just this personalized hardcover edition — no subscription.
-                  Printed in 3–5 business days via Lulu Direct.
-                </p>
-              </button>
-            </div>
-
             <div className="edition-quick-bar" style={{ marginBottom: 14 }}>
               <div>
                 <strong>{`${specs.trim.label} • ${specs.binding.label}`}</strong>
                 <span>
-                  {`${specs.finalPageCount} thick full-color pages • Ships in ${specs.binding.productionDays}`}
+                  {`${specs.finalPageCount} thick full-color pages • One-time keepsake order • Ships in ${specs.binding.productionDays}`}
                 </span>
               </div>
               <button

@@ -110,7 +110,6 @@ export interface CatalogBook {
   coStarLabel: string;
   defaultCoStarRole?: string;
   oneTimePrice: number;
-  clubPrice: number;
   sampleSpreadText: string;
   sampleSpreadCue: string;
   preset: {

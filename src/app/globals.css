@@ -2071,7 +2071,7 @@ a {
 .wizard-wrapper,
 .dreamers-layout,
 .section-block,
-.club-banner-section {
+.heirloom-banner-section {
   scroll-margin-top: 124px;
 }
 
@@ -2108,15 +2108,6 @@ a {
 
 .announcement-link:hover {
   background: rgba(255, 253, 249, 0.24);
-}
-
-.club-save-tag {
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 .settings-icon-btn {
@@ -2392,7 +2383,7 @@ a {
   border-top: 1px solid var(--border);
 }
 
-.catalog-club-price {
+.catalog-price {
   font-size: 1rem;
   color: var(--accent);
 }
@@ -2458,9 +2449,9 @@ a {
   line-height: 1.55;
 }
 
-/* BookMagic+ Club Banner */
+/* Heirloom Hardcover Quality Banner */
 
-.club-banner-section {
+.heirloom-banner-section {
   display: grid;
   grid-template-columns: 1.25fr 0.9fr;
   gap: 32px;
@@ -2473,7 +2464,7 @@ a {
   box-shadow: var(--shadow-book);
 }
 
-.club-banner-copy h2 {
+.heirloom-banner-copy h2 {
   font-family: var(--font-display);
   font-size: clamp(1.7rem, 3vw, 2.35rem);
   line-height: 1.15;
@@ -2481,14 +2472,14 @@ a {
   color: #fffdf9;
 }
 
-.club-banner-copy p {
+.heirloom-banner-copy p {
   color: rgba(255, 253, 249, 0.84);
   font-size: 0.96rem;
   line-height: 1.6;
   margin: 0 0 18px;
 }
 
-.club-perks {
+.heirloom-perks {
   list-style: none;
   padding: 0;
   margin: 0 0 24px;
@@ -2497,7 +2488,7 @@ a {
   gap: 10px 16px;
 }
 
-.club-perks li {
+.heirloom-perks li {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2505,18 +2496,18 @@ a {
   color: #f6ede0;
 }
 
-.club-perks svg {
+.heirloom-perks svg {
   color: #f6d79c;
   flex-shrink: 0;
 }
 
-.club-banner-visual {
+.heirloom-banner-visual {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
 
-.club-banner-visual img {
+.heirloom-banner-visual img {
   width: 100%;
   aspect-ratio: 3 / 4;
   object-fit: cover;
@@ -2800,76 +2791,7 @@ a {
   background: var(--bg-card);
 }
 
-/* Plan Compare Cards in Hardcover Order Modal */
-
-.plan-compare-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-}
-
-.plan-card {
-  text-align: left;
-  padding: 15px 16px;
-  border-radius: var(--radius-md);
-  border: 1.5px solid var(--border);
-  background: var(--bg-paper);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
-}
-
-.plan-card.selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 4px 14px rgba(200, 85, 61, 0.14);
-}
-
-.plan-save-badge {
-  align-self: flex-start;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  padding: 3px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: #fffdf9;
-}
-
-.plan-save-badge.muted {
-  background: var(--bg-linen);
-  color: var(--ink-muted);
-}
-
-.plan-price-line {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-}
-
-.plan-price-line strong {
-  font-family: var(--font-display);
-  font-size: 1.45rem;
-  color: var(--ink);
-}
-
-.plan-price-line span {
-  font-size: 0.82rem;
-  color: var(--ink-muted);
-}
-
-.plan-title {
-  font-size: 0.92rem;
-  color: var(--ink);
-}
-
-.plan-card p {
-  margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.45;
-  color: var(--ink-muted);
-}
+/* Edition Quick Bar in Hardcover Order Modal */
 
 .edition-quick-bar {
   display: flex;
@@ -2907,7 +2829,7 @@ a {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .club-banner-section {
+  .heirloom-banner-section {
     grid-template-columns: 1fr;
     padding: 30px 26px;
   }
@@ -2922,9 +2844,8 @@ a {
   .reviews-grid,
   .how-steps-grid,
   .trust-strip,
-  .plan-compare-grid,
   .sneak-peek-grid,
-  .club-perks {
+  .heirloom-perks {
     grid-template-columns: 1fr;
   }
 

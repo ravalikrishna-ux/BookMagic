@@ -4,7 +4,7 @@ BookMagic brings together personalized children's adventure books, family origin
 
 ## Features
 
-- **Curated Storybook Storefront**: Browse 14 outcome-led personalized books across *Bedtime & Routines*, *Emotions & Character*, *Facing Fears*, *Better Together* (Mom, Dad, Grandma, Pet), and *Birthdays & Holidays*, with instant Sneak Peek modals, transparent `BookMagic+` (\$24.99/book) vs One-Time (\$44.99) pricing, verified reviews, and parent FAQs.
+- **Curated Storybook Storefront**: Browse 14 outcome-led personalized books across *Bedtime & Routines*, *Emotions & Character*, *Facing Fears*, *Better Together* (Mom, Dad, Grandma, Pet), and *Birthdays & Holidays*, with instant Sneak Peek modals, transparent one-time hardcover pricing (\$44.99), verified reviews, and parent FAQs.
 - **30-Second 1-Screen Personalizer**: Upload 1 photo + child's name (or 1-tap reuse a saved Child Hero Profile from IndexedDB) to generate a free personalized preview, with art style, verse style, superpowers, and dedication tucked into an optional collapsible *Customize Details* drawer.
 - **The Story of Us & Little Dreamers Portraits**: Streamlined 2-step family origin book builder and 6-theme studio portrait generator.
 - **Interactive Spread Reader**: Two-page heirloom book reader with live page/dedication text editing, per-page illustration redraw, Web Speech read-aloud narration, keyboard navigation, IndexedDB local bookshelf storage, and dedicated home print/PDF support.
