@@ -8,7 +8,7 @@ BookMagic brings together personalized children's adventure books, family origin
 - **The Story of Us (Family Origin Book)**: Guided 4-step family memory builder capturing parents, children, pets, how you met, shared hobbies, milestones, family values, and tone (`Sentimental`, `Funny`, `Adventurous`, `Poetic`).
 - **Little Dreamers Portrait Studio**: Upload a baby or child photo and transform it into 6 studio portrait themes (`Whimsical Fairy`, `Moonbeam Voyager`, `Woodland Nest`, `Tiny Cape Hero`, `Storybook Crown`, `Heirloom Classic`) with side-by-side comparison, PNG download, and one-click transfer into a new storybook.
 - **Interactive Spread Reader**: Two-page heirloom book reader with live page/dedication text editing, per-page illustration redraw, Web Speech read-aloud narration, keyboard navigation, IndexedDB local bookshelf storage, and a dedicated print/PDF booklet stylesheet.
-- **Instant Magic Preview Mode**: Works immediately even before an API key is configured, and upgrades automatically to live `gemini-2.5-flash` + `gemini-2.5-flash-image` generation once `GEMINI_API_KEY` is added.
+- **Instant Magic Preview Mode**: Works immediately even before an API key is configured, and upgrades automatically to live `gemini-3.5-flash-lite` + `gemini-nano-banana-2.1` (with automatic Gemini 3.1 Flash Image fallback) once `GEMINI_API_KEY` is added.
 
 ## Getting Started Locally
 

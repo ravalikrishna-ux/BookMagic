@@ -5,6 +5,13 @@ import { AdventureFormData, FamilyFormData } from "@/lib/types";
 
 export const maxDuration = 60;
 
+const STORY_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-flash-latest",
+  "gemini-3.8-flash",
+  "gemini-3.1-flash-lite",
+];
+
 const STORY_SCHEMA = {
   type: Type.OBJECT,
   properties: {
@@ -49,6 +56,16 @@ function resolveApiKey(req: NextRequest): string | null {
   const envKey =
     process.env.GEMINI_API_KEY?.trim() || process.env.API_KEY?.trim();
   return headerKey || envKey || null;
+}
+
+function isModelNotFoundError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    msg.includes("404") ||
+    msg.includes("NOT_FOUND") ||
+    msg.includes("no longer available") ||
+    msg.includes("not found")
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -160,24 +177,40 @@ Requirements:
       );
     }
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseSchema: STORY_SCHEMA,
-        temperature: 0.75,
-      },
-    });
+    let lastError: unknown = null;
+    for (const model of STORY_MODELS) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            responseSchema: STORY_SCHEMA,
+            temperature: 0.75,
+          },
+        });
 
-    const rawText = response.text?.trim();
-    if (!rawText) {
-      throw new Error("Gemini returned an empty story response.");
+        const rawText = response.text?.trim();
+        if (!rawText) {
+          throw new Error("Gemini returned an empty story response.");
+        }
+
+        const parsed = JSON.parse(rawText);
+        return NextResponse.json({ ...parsed, model });
+      } catch (err) {
+        lastError = err;
+        if (isModelNotFoundError(err)) {
+          console.warn(
+            `[BookMagic] Story model ${model} unavailable, trying next fallback...`
+          );
+          continue;
+        }
+        throw err;
+      }
     }
 
-    const parsed = JSON.parse(rawText);
-    return NextResponse.json(parsed);
+    throw lastError || new Error("No compatible Gemini story model available.");
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to generate story.";

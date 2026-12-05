@@ -1507,9 +1507,13 @@ a {
 }
 
 @media (max-width: 720px) {
+  .site-header {
+    position: static;
+  }
+
   .header-inner {
     flex-wrap: wrap;
-    padding: 10px 0;
+    padding: 12px 0;
   }
 
   .nav-links {
@@ -1517,6 +1521,12 @@ a {
     width: 100%;
     overflow-x: auto;
     padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .nav-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .wizard-card {

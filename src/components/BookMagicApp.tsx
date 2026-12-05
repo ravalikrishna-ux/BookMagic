@@ -550,7 +550,7 @@ export const BookMagicApp: React.FC = () => {
             <strong>BookMagic</strong> — Personalized AI Storybooks &amp; Family
             Keepsakes
           </span>
-          <span>Powered by Gemini 2.5 Flash &amp; Gemini 2.5 Flash Image</span>
+          <span>Powered by Gemini 3.5 Flash-Lite &amp; Nano Banana 2.1</span>
         </div>
       </footer>
 

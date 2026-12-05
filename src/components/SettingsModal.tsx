@@ -51,9 +51,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", marginTop: 0 }}>
-          BookMagic uses <strong>gemini-2.5-flash</strong> for story writing and{" "}
-          <strong>gemini-2.5-flash-image</strong> for personalized character
-          illustrations and portraits.
+          BookMagic uses <strong>gemini-3.5-flash-lite</strong> for story writing and{" "}
+          <strong>gemini-nano-banana-2.1</strong> (with Gemini 3.1 Flash Image
+          fallback) for personalized character illustrations and portraits.
         </p>
 
         {hasServerKey ? (

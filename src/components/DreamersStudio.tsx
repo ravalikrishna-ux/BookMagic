@@ -265,7 +265,7 @@ export const DreamersStudio: React.FC<DreamersStudioProps> = ({
                     }}
                   >
                     {generatedMode === "gemini"
-                      ? "Generated live with Gemini 2.5 Flash Image and saved to your Bookshelf."
+                      ? "Generated live with Gemini Image AI and saved to your Bookshelf."
                       : "Magic Preview sample shown — add a Gemini API key in Settings to transform your photo live."}
                   </p>
                 </div>

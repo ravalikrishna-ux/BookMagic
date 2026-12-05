@@ -5,11 +5,28 @@ import { ArtStyle } from "@/lib/types";
 
 export const maxDuration = 60;
 
+const IMAGE_MODELS = [
+  "gemini-nano-banana-2.1",
+  "gemini-3.1-flash-lite-image",
+  "gemini-3.1-flash-image",
+  "gemini-2.5-flash-image",
+];
+
 function resolveApiKey(req: NextRequest): string | null {
   const headerKey = req.headers.get("x-gemini-api-key")?.trim();
   const envKey =
     process.env.GEMINI_API_KEY?.trim() || process.env.API_KEY?.trim();
   return headerKey || envKey || null;
+}
+
+function isModelNotFoundError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    msg.includes("404") ||
+    msg.includes("NOT_FOUND") ||
+    msg.includes("no longer available") ||
+    msg.includes("not found")
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -82,25 +99,41 @@ Important: Square storybook illustration on subtle warm cream paper texture, exp
     }
     parts.push({ text: finalPrompt });
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-image",
-      contents: { parts },
-      config: {
-        responseModalities: [Modality.IMAGE],
-      },
-    });
-
-    const responseParts = response.candidates?.[0]?.content?.parts || [];
-    for (const part of responseParts) {
-      if (part.inlineData?.data) {
-        const mime = part.inlineData.mimeType || "image/png";
-        return NextResponse.json({
-          imageUrl: `data:${mime};base64,${part.inlineData.data}`,
+    let lastError: unknown = null;
+    for (const model of IMAGE_MODELS) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: { parts },
+          config: {
+            responseModalities: [Modality.IMAGE],
+          },
         });
+
+        const responseParts = response.candidates?.[0]?.content?.parts || [];
+        for (const part of responseParts) {
+          if (part.inlineData?.data) {
+            const mime = part.inlineData.mimeType || "image/png";
+            return NextResponse.json({
+              imageUrl: `data:${mime};base64,${part.inlineData.data}`,
+              model,
+            });
+          }
+        }
+        throw new Error(`Model ${model} returned no image data.`);
+      } catch (err) {
+        lastError = err;
+        if (isModelNotFoundError(err)) {
+          console.warn(
+            `[BookMagic] Image model ${model} unavailable, trying next fallback...`
+          );
+          continue;
+        }
+        throw err;
       }
     }
 
-    throw new Error("No image was returned by Gemini.");
+    throw lastError || new Error("No compatible Gemini image model available.");
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to generate illustration.";

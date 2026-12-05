@@ -9,8 +9,8 @@ export async function GET() {
     status: "ok",
     hasServerKey,
     models: {
-      story: "gemini-2.5-flash",
-      image: "gemini-2.5-flash-image",
+      story: "gemini-3.5-flash-lite",
+      image: "gemini-nano-banana-2.1",
     },
   });
 }
