@@ -1884,5 +1884,176 @@ a {
   line-height: 1.45;
 }
 
+/* ---------- Lulu Direct Print Studio Modal ---------- */
+
+.lulu-modal-card {
+  max-width: 740px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.lulu-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.lulu-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-paper);
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.lulu-tab:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.lulu-tab.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fffdf9;
+}
+
+.lulu-tab-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.lulu-spec-summary {
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+}
+
+.lulu-spec-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  color: var(--sage);
+}
+
+.lulu-spec-header strong {
+  color: var(--ink);
+  font-size: 0.94rem;
+}
+
+.lulu-sku-badge {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.lulu-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+.lulu-spec-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.lulu-spec-grid strong {
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.lulu-spec-grid small {
+  font-size: 0.76rem;
+  color: var(--ink-subtle);
+  line-height: 1.4;
+}
+
+.spec-k {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-subtle);
+}
+
+.lulu-download-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+}
+
+.lulu-download-card h3 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.lulu-download-card p {
+  margin: 0 0 6px;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+  line-height: 1.5;
+  flex: 1;
+}
+
+.lulu-quote-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--sage-soft);
+  border: 1px solid rgba(63, 108, 81, 0.25);
+  font-size: 0.84rem;
+  color: var(--sage);
+}
+
+.lulu-quote-pill strong {
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .lulu-modal-card {
+    padding: 20px;
+  }
+
+  .lulu-spec-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lulu-sku-badge {
+    margin-left: 0;
+  }
+}
+
 
 

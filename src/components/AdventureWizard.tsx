@@ -594,19 +594,38 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
                   ))}
                 </div>
                 <div className="chip-group">
-                  {([4, 6, 8] as const).map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      className={`chip-btn ${
-                        data.pageCount === count ? "selected" : ""
-                      }`}
-                      onClick={() => onChange({ pageCount: count })}
-                    >
-                      {count === 4 ? "4 Pages (Fast)" : `${count} Pages`}
-                    </button>
-                  ))}
+                  {([4, 6, 8] as const).map((count) => {
+                    const label =
+                      count === 4
+                        ? "4 Scenes (12p Booklet)"
+                        : count === 6
+                          ? "6 Scenes (16p Booklet)"
+                          : "8 Scenes (24p Hardcover)";
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        className={`chip-btn ${
+                          data.pageCount === count ? "selected" : ""
+                        }`}
+                        onClick={() => onChange({ pageCount: count })}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
+                <span
+                  style={{
+                    fontSize: "0.76rem",
+                    color: "var(--ink-subtle)",
+                    marginTop: 4,
+                  }}
+                >
+                  All lengths export to Lulu Direct PDFs — bonus keepsake pages
+                  are added automatically if needed to meet Lulu&apos;s 24p
+                  Hardcover or 32p Paperback minimums.
+                </span>
               </div>
 
               <div className="form-field">

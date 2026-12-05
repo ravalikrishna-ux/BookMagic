@@ -8,12 +8,14 @@ import {
   BookmarkCheck,
   Edit3,
   Heart,
+  Package,
   Printer,
   RefreshCw,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { BookPage, Storybook } from "@/lib/types";
+import { LuluPrintModal } from "./LuluPrintModal";
 
 interface BookReaderProps {
   book: Storybook;
@@ -57,6 +59,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
   const [editingPageNum, setEditingPageNum] = useState<number | null>(null);
   const [editingDedication, setEditingDedication] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [luluOpen, setLuluOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     tone: "success" | "info" | "error";
@@ -111,6 +114,12 @@ export const BookReader: React.FC<BookReaderProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (luluOpen) {
+        if (e.key === "Escape") {
+          setLuluOpen(false);
+        }
+        return;
+      }
       if (
         document.activeElement?.tagName === "TEXTAREA" ||
         document.activeElement?.tagName === "INPUT"
@@ -128,7 +137,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
       window.removeEventListener("keydown", onKeyDown);
       stopSpeech();
     };
-  }, [spreads.length]);
+  }, [spreads.length, luluOpen]);
 
   const currentSpread = spreads[spreadIndex] || [null, null];
 
@@ -352,6 +361,13 @@ export const BookReader: React.FC<BookReaderProps> = ({
           >
             <button
               type="button"
+              className="btn btn-sage btn-sm"
+              onClick={() => setLuluOpen(true)}
+            >
+              <Package size={15} /> Print with Lulu
+            </button>
+            <button
+              type="button"
               className="btn btn-primary btn-sm"
               onClick={() => window.print()}
             >
@@ -553,6 +569,14 @@ export const BookReader: React.FC<BookReaderProps> = ({
               {isSpeaking ? "Stop Reading" : "Read Aloud"}
             </button>
             <button
+              id="reader-lulu-print"
+              type="button"
+              className="btn btn-sage btn-sm"
+              onClick={() => setLuluOpen(true)}
+            >
+              <Package size={15} /> Print with Lulu
+            </button>
+            <button
               id="reader-print-pdf"
               type="button"
               className="btn btn-primary btn-sm"
@@ -700,6 +724,12 @@ export const BookReader: React.FC<BookReaderProps> = ({
           <span>{toast.message}</span>
         </div>
       )}
+
+      <LuluPrintModal
+        isOpen={luluOpen}
+        onClose={() => setLuluOpen(false)}
+        book={book}
+      />
 
       {/* Dedicated clean print/PDF booklet layout */}
       <div className="print-book-container" aria-hidden="true">
