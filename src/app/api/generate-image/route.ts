@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
     };
 
     requestedMode = body.mode || "page";
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
     const styleDirective =
       ART_STYLES.find((s) => s.id === body.artStyle)?.promptStyle ||
       ART_STYLES[0].promptStyle;

@@ -156,7 +156,7 @@ export async function POST(req: NextRequest) {
       | { kind: "valentine"; data: ValentineFormData };
 
     requestedKind = body.kind || "unknown";
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
 
     let prompt = "";
     let systemInstruction =
