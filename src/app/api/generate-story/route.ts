@@ -181,10 +181,10 @@ export async function POST(req: NextRequest) {
 
       const ageCraft =
         d.childAge <= 2
-          ? "Toddler read-aloud (age 1–2): 3–4 short bouncy lines per page, playful repetition, warm sensory words, crystal-clear rhythm."
+          ? "Toddler read-aloud (age 1–2): 2 short bouncy lines per page, playful repetition, warm sensory words, crystal-clear rhythm."
           : d.childAge <= 4
-            ? "Preschool read-aloud (age 3–4): 4–6 musical lines per page with vivid imagery, quirky dialogue, and a page-turn surprise."
-            : "Early reader adventure (age 5–8): 5–7 rich, imaginative lines per page with clever humor, juicy vocabulary, and a heartfelt climax.";
+            ? "Preschool read-aloud (age 3–4): 2–3 musical lines per page with vivid imagery, quirky dialogue, and a page-turn surprise."
+            : "Early reader adventure (age 5–8): 3–4 rich, imaginative lines per page with clever humor, juicy vocabulary, and a heartfelt climax.";
 
       const styleCraft =
         narrativeStyle === "name-quest"

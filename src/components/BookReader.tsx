@@ -479,7 +479,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
       }
 
       return (
-        <div className="spread-half">
+        <div className="spread-half art-page">
           <div>
             {page.chapterBadge && !isEditing && (
               <div className="chapter-badge">{page.chapterBadge}</div>
@@ -558,7 +558,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
             )}
 
             {isEditing ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="art-edit-panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <input
                   className="input"
                   style={{ fontSize: "0.84rem", padding: "7px 10px" }}

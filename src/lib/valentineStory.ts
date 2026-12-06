@@ -848,7 +848,7 @@ Art: ${giver}, ${partner}, and ${child} walking together toward golden morning l
 
 TONE & QUALITY GUARDRAILS:
 - Write with intimate, understated literary warmth — honest and deeply moving, NEVER cheesy, NEVER greeting-card rhyme, NEVER toddler sound effects.
-- Keep each page to 35–65 words with clean \\n\\n paragraph breaks so it breathes on a hardcover heirloom page.
+- Keep each page SHORT: 2–3 sentences, 18–32 words total, as a single brief paragraph. The text is overlaid on a full-page illustration, so every sentence must earn its place.
 - Set 'title' to "${pubMeta.title}", 'subtitle' to "${pubMeta.subtitle}", 'refrain' to "${pubMeta.refrain}".
 - Leave 'soundEffect' as an empty string "" and 'interactiveCue' as an empty string "" on EVERY page (this is an intimate adult/couples keepsake, not a toddler activity book).
 - Set 'wonderWord' to { word: "Keepsake", meaning: "A story held close for all the years still to come." }.

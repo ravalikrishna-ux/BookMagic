@@ -1232,6 +1232,92 @@ a {
   object-fit: cover;
 }
 
+/* Full-bleed illustration pages with story text overlaid */
+.spread-half.art-page {
+  position: relative;
+  padding: 0;
+  min-height: 560px;
+  justify-content: flex-end;
+  overflow: hidden;
+  background: #1f1a17;
+  color: #fffdf9;
+}
+
+.spread-half.art-page > div:first-child {
+  display: contents;
+}
+
+.art-page .page-illustration-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  aspect-ratio: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.art-page::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 58%;
+  background: linear-gradient(to top, rgba(20, 15, 12, 0.88), rgba(20, 15, 12, 0));
+  pointer-events: none;
+  z-index: 1;
+}
+
+.art-page .chapter-badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 3;
+  margin: 0;
+}
+
+.art-page .regen-art-btn {
+  top: 14px;
+  bottom: auto;
+  right: 14px;
+  z-index: 3;
+}
+
+.art-page .page-story-text,
+.art-page .art-edit-panel,
+.art-page .sound-effect-callout,
+.art-page .interactive-cue-box {
+  position: relative;
+  z-index: 2;
+  margin: 0 28px;
+}
+
+.art-page .page-story-text {
+  color: #fffdf9;
+  font-size: 1.15rem;
+  line-height: 1.55;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+
+.art-page .page-footer-bar {
+  position: relative;
+  z-index: 2;
+  padding: 12px 28px 16px;
+  color: rgba(255, 253, 249, 0.8);
+  border-top: 0;
+}
+
+.art-page .page-footer-bar .btn {
+  color: #fffdf9;
+}
+
+.art-page .art-error-box {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
 .regen-art-btn {
   position: absolute;
   bottom: 10px;

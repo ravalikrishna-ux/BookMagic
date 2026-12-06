@@ -480,116 +480,72 @@ export async function generateLuluInteriorPdf(
       continue;
     }
 
-    // Left Page: Story Text
-    const textPage = newCreamPage();
-    let cursorY = pageH - safeMargin - 16;
-
-    if (scene.chapterBadge) {
-      textPage.drawText(sanitizePdfText(scene.chapterBadge).toUpperCase(), {
-        x: safeMargin,
-        y: cursorY,
-        size: 9.5,
-        font: fontSansBold,
-        color: COLOR_GOLD,
-      });
-      cursorY -= 26;
-    }
-
-    if (scene.soundEffect) {
-      textPage.drawText(sanitizePdfText(scene.soundEffect), {
-        x: safeMargin,
-        y: cursorY,
-        size: 16,
-        font: fontSerifBold,
-        color: COLOR_ACCENT,
-      });
-      cursorY -= 30;
-    }
-
-    const storyLines = wrapLines(scene.text, fontSerif, 15.5, innerW);
-    for (const line of storyLines) {
-      if (line) {
-        textPage.drawText(line, {
-          x: safeMargin,
-          y: cursorY,
-          size: 15.5,
-          font: fontSerif,
-          color: COLOR_INK,
-        });
-      }
-      cursorY -= 23;
-    }
-
-    if (scene.interactiveCue) {
-      const cueLines = wrapLines(scene.interactiveCue, fontSans, 10.5, innerW - 24);
-      const boxH = Math.max(46, cueLines.length * 15 + 20);
-      const boxY = safeMargin + 22;
-      textPage.drawRectangle({
-        x: safeMargin,
-        y: boxY,
-        width: innerW,
-        height: boxH,
-        color: COLOR_SAGE_BG,
-        borderColor: COLOR_SAGE,
-        borderWidth: 1,
-      });
-      let cueY = boxY + boxH - 18;
-      for (const cl of cueLines) {
-        textPage.drawText(cl, {
-          x: safeMargin + 12,
-          y: cueY,
-          size: 10.5,
-          font: fontSans,
-          color: COLOR_SAGE,
-        });
-        cueY -= 15;
-      }
-    }
-
-    const pageNumText = `${pdfDoc.getPageCount()}`;
-    textPage.drawText(pageNumText, {
-      x: (pageW - fontSans.widthOfTextAtSize(pageNumText, 9)) / 2,
-      y: safeMargin - 12,
-      size: 9,
-      font: fontSans,
-      color: COLOR_MUTED,
-    });
-
-    // Right Page: Illustration
-    const artPage = newCreamPage();
+    // Full-bleed illustration page with story text overlaid on a soft dark scrim
+    const storyPage = pdfDoc.addPage([pageW, pageH]);
+    storyPage.drawRectangle({ x: 0, y: 0, width: pageW, height: pageH, color: COLOR_INK });
     const img = await embedImageFromUrl(pdfDoc, scene.imageUrl);
     if (img) {
-      const artBoxSize = Math.min(innerW, pageH - safeMargin * 2 - 20);
-      const artX = (pageW - artBoxSize) / 2;
-      const artY = (pageH - artBoxSize) / 2 + 6;
-      drawCoverFitImage(artPage, img, artX, artY, artBoxSize, artBoxSize);
-      artPage.drawRectangle({
-        x: artX,
-        y: artY,
-        width: artBoxSize,
-        height: artBoxSize,
-        borderColor: COLOR_LINEN,
-        borderWidth: 1.5,
+      // Cover-fill: scale to fully cover the page (including bleed), cropping overflow
+      const scale = Math.max(pageW / img.width, pageH / img.height);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      storyPage.drawImage(img, {
+        x: (pageW - drawW) / 2,
+        y: (pageH - drawH) / 2,
+        width: drawW,
+        height: drawH,
       });
-    } else {
-      drawCenteredLines(
-        artPage,
-        ["[Illustration Space]"],
-        fontSerifItalic,
-        14,
-        pageH / 2,
-        20,
-        COLOR_MUTED
-      );
     }
 
-    const artPageNum = `${pdfDoc.getPageCount()}`;
-    artPage.drawText(artPageNum, {
-      x: (pageW - fontSans.widthOfTextAtSize(artPageNum, 9)) / 2,
-      y: safeMargin - 12,
+    const overlayFontSize = 15;
+    const overlayLineH = 22;
+    const storyLines = wrapLines(scene.text, fontSerif, overlayFontSize, innerW);
+    const textBlockH = storyLines.length * overlayLineH + (scene.chapterBadge ? 24 : 0);
+    const scrimH = Math.min(pageH * 0.7, textBlockH + safeMargin + 70);
+    const SCRIM_STEPS = 24;
+    for (let i = 0; i < SCRIM_STEPS; i++) {
+      storyPage.drawRectangle({
+        x: 0,
+        y: 0,
+        width: pageW,
+        height: scrimH * (1 - i / SCRIM_STEPS),
+        color: rgb(0.08, 0.06, 0.05),
+        opacity: 0.06,
+      });
+    }
+
+    let cursorY = safeMargin + 8 + (storyLines.length - 1) * overlayLineH;
+    for (const line of storyLines) {
+      if (line) {
+        storyPage.drawText(line, {
+          x: safeMargin,
+          y: cursorY,
+          size: overlayFontSize,
+          font: fontSerif,
+          color: COLOR_WHITE,
+        });
+      }
+      cursorY -= overlayLineH;
+    }
+
+    if (scene.chapterBadge) {
+      storyPage.drawText(sanitizePdfText(scene.chapterBadge).toUpperCase(), {
+        x: safeMargin,
+        y: safeMargin + 8 + storyLines.length * overlayLineH + 6,
+        size: 9.5,
+        font: fontSansBold,
+        color: rgb(0.96, 0.85, 0.62),
+      });
+    }
+
+    const storyPageNum = `${pdfDoc.getPageCount()}`;
+    storyPage.drawText(storyPageNum, {
+      x: (pageW - fontSans.widthOfTextAtSize(storyPageNum, 9)) / 2,
+      y: safeMargin - 22,
       size: 9,
       font: fontSans,
-      color: COLOR_MUTED,
+      color: COLOR_WHITE,
+      opacity: 0.8,
     });
   }
 
@@ -740,6 +696,14 @@ export async function generateLuluInteriorPdf(
       16,
       COLOR_MUTED
     );
+  }
+
+  // Pad with blank cream pages to meet Lulu's minimum and even page-count rules
+  while (
+    pdfDoc.getPageCount() < specs.finalPageCount ||
+    pdfDoc.getPageCount() % 2 !== 0
+  ) {
+    newCreamPage();
   }
 
   const bytes = await pdfDoc.save();

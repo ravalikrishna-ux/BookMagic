@@ -221,9 +221,9 @@ export function computeLuluSpecs(
   const interiorHeightIn = Number((trim.heightIn + bleedIn * 2).toFixed(3));
 
   // Front matter (Half-Title, Imprint, Title, Dedication = 4 pages)
-  // + 2 interior pages per story scene (Left = text, Right = illustration)
+  // + 1 full-bleed illustration page per story scene (text overlaid on the art)
   // + Closing pages (Extraordinary Word + Colophon = 2 pages)
-  const naturalPageCount = 4 + Math.max(1, storySceneCount) * 2 + 2;
+  const naturalPageCount = 4 + Math.max(1, storySceneCount) + 2;
 
   let finalPageCount = Math.max(naturalPageCount, binding.minPages);
   if (finalPageCount % binding.pageMultiple !== 0) {
