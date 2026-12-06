@@ -40,9 +40,13 @@ import {
 import {
   DEFAULT_VALENTINE_DATA,
   SAMPLE_VALENTINE_BOOK,
+  VALENTINE_CUSTOM_AI_PAGES,
+  VALENTINE_PREBUILT_COVER,
+  VALENTINE_PREBUILT_PAGE_ART,
   buildPreviewValentineBook,
   buildVerbatimPage11Text,
   buildVerbatimPage12Text,
+  canUsePrebuiltValentinePages,
 } from "@/lib/valentineStory";
 import { AdventureWizard } from "./AdventureWizard";
 import { BookReader } from "./BookReader";
@@ -84,6 +88,28 @@ function extractInlinePhoto(
     base64,
     mimeType: mimeMatch?.[1] || "image/png",
   };
+}
+
+async function loadImageUrlAsInline(
+  url: string | null | undefined
+): Promise<{ base64: string; mimeType: string } | null> {
+  if (!url) return null;
+  const direct = extractInlinePhoto(url);
+  if (direct) return direct;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    return extractInlinePhoto(dataUrl);
+  } catch {
+    return null;
+  }
 }
 
 const VALID_HASH_VIEWS: StudioView[] = VALENTINE_ONLY_MODE
@@ -822,6 +848,81 @@ export const BookMagicApp: React.FC = () => {
         return;
       }
 
+      // Token-optimized generic-character path:
+      // 0 LLM text tokens (prebuilt literary spine) + 10 prebuilt heirloom artworks
+      // (Cover + Pages 1, 3, 5, 6, 7, 8, 9, 11, 12). Only the 3 visually bespoke
+      // user scenes (Pages 2, 4, 10) are custom-painted live with Gemini (~80% fewer tokens).
+      if (canUsePrebuiltValentinePages(valentineData)) {
+        const baseBook = buildPreviewValentineBook(valentineData);
+        setGenDetail(
+          "Loaded 9 prebuilt heirloom spreads — painting your Meeting & Ritual pages (3 of 12)..."
+        );
+        setGenProgress(32);
+
+        const coverAnchor = await loadImageUrlAsInline(VALENTINE_PREBUILT_COVER);
+        const customSet = new Set<number>(VALENTINE_CUSTOM_AI_PAGES);
+        const targetPages = baseBook.pages.filter((p) =>
+          customSet.has(p.pageNumber)
+        );
+
+        let detectedImageModel: string | undefined;
+        let doneCustom = 0;
+        const customImageMap = new Map<
+          number,
+          { imageUrl?: string; error?: string }
+        >();
+
+        await Promise.all(
+          targetPages.map(async (p) => {
+            const res = await requestIllustration({
+              prompt: p.imagePrompt,
+              mode: "page",
+              artStyle: valentineData.artStyle,
+              heroName:
+                p.pageNumber <= 8
+                  ? `${giver} & ${partner}`
+                  : `${giver}, ${partner} & ${child}`,
+              faces: [],
+              styleAnchor: coverAnchor,
+            });
+            if (res.model) detectedImageModel = res.model;
+            customImageMap.set(p.pageNumber, {
+              imageUrl: res.imageUrl,
+              error: res.error,
+            });
+            doneCustom += 1;
+            setGenProgress(
+              32 + Math.round((doneCustom / targetPages.length) * 64)
+            );
+          })
+        );
+
+        const optimizedBook: Storybook = {
+          ...baseBook,
+          id: `valentine-${Date.now()}`,
+          mode: "gemini",
+          imageModel: detectedImageModel || "Prebuilt + Gemini Hybrid",
+          coverImageUrl: VALENTINE_PREBUILT_COVER,
+          pages: baseBook.pages.map((p) => {
+            const custom = customImageMap.get(p.pageNumber);
+            if (custom) {
+              return {
+                ...p,
+                imageUrl: custom.imageUrl || p.imageUrl,
+                imageError: custom.imageUrl ? undefined : custom.error,
+              };
+            }
+            return {
+              ...p,
+              imageUrl: VALENTINE_PREBUILT_PAGE_ART[p.pageNumber] || p.imageUrl,
+            };
+          }),
+        };
+
+        await persistAndOpenBook(optimizedBook);
+        return;
+      }
+
       const storyRes = await fetch("/api/generate-story", {
         method: "POST",
         headers: apiHeaders(),
@@ -1098,7 +1199,7 @@ export const BookMagicApp: React.FC = () => {
         : prev
     );
 
-    const coverAnchor = extractInlinePhoto(activeBook.coverImageUrl);
+    const coverAnchor = await loadImageUrlAsInline(activeBook.coverImageUrl);
     const allFaces = getBookFaces(activeBook);
     const scopedFaces =
       activeBook.kind === "valentine" && pageNumber <= 8

@@ -335,7 +335,7 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
               <div className="carrot-book-teaser">
                 <div className="carrot-book-cover">
                   <img
-                    src="/images/scene-family.jpg"
+                    src="/images/valentine/cover.jpg"
                     alt="Look What Love Made keepsake hardcover preview"
                   />
                   <div className="carrot-book-overlay">
@@ -765,8 +765,8 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                   <div>
                     <strong>Skip Photos — Generic Characters</strong>
                     <span>
-                      Fastest option. Pick quick looks or keep our timeless
-                      classic default.
+                      Fastest option (~80% faster). Uses 9 prebuilt heirloom
+                      spreads + custom-paints your Meeting &amp; Ritual pages.
                     </span>
                   </div>
                 </button>

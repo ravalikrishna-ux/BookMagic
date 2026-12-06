@@ -275,19 +275,52 @@ export const DEFAULT_VALENTINE_DATA: ValentineFormData = {
   childPhoto: null,
 };
 
+export const VALENTINE_PREBUILT_COVER = "/images/valentine/cover.jpg";
+
+/**
+ * Cohesive prebuilt Warm Watercolor illustrations for the universal spreads
+ * in "Look What Love Made". Reused in generic-character mode to eliminate
+ * ~80% of LLM & image tokens (only Pages 2, 4, and 10 are generated live).
+ */
+export const VALENTINE_PREBUILT_PAGE_ART: Record<number, string> = {
+  1: "/images/valentine/page-01.jpg",
+  3: "/images/valentine/page-03.jpg",
+  5: "/images/valentine/page-05.jpg",
+  6: "/images/valentine/page-06.jpg",
+  7: "/images/valentine/page-07.jpg",
+  8: "/images/valentine/page-08.jpg",
+  9: "/images/valentine/page-09.jpg",
+  11: "/images/valentine/page-11.jpg",
+  12: "/images/valentine/page-12.jpg",
+};
+
+/**
+ * Only these 3 visually bespoke spreads (The Meeting + Detail, Ordinary Magic
+ * before baby, and Ordinary Magic after baby) require live image generation
+ * when using generic characters.
+ */
+export const VALENTINE_CUSTOM_AI_PAGES = [2, 4, 10] as const;
+
+export function canUsePrebuiltValentinePages(data: ValentineFormData): boolean {
+  return (
+    data.characterMode === "illustrated" ||
+    (!data.couplePhoto && !data.childPhoto)
+  );
+}
+
 const VALENTINE_PREVIEW_ART = [
-  "/images/cover-adventure.jpg",
-  "/images/scene-kitchen.jpg",
-  "/images/scene-family.jpg",
-  "/images/scene-kitchen.jpg",
-  "/images/scene-bedtime.jpg",
-  "/images/cover-adventure.jpg",
-  "/images/scene-family.jpg",
-  "/images/scene-dreamer.jpg",
-  "/images/scene-dreamer.jpg",
-  "/images/scene-family.jpg",
-  "/images/scene-family.jpg",
-  "/images/hero-storybook.jpg",
+  VALENTINE_PREBUILT_PAGE_ART[1],
+  "/images/valentine/page-03.jpg",
+  VALENTINE_PREBUILT_PAGE_ART[3],
+  "/images/valentine/page-07.jpg",
+  VALENTINE_PREBUILT_PAGE_ART[5],
+  VALENTINE_PREBUILT_PAGE_ART[6],
+  VALENTINE_PREBUILT_PAGE_ART[7],
+  VALENTINE_PREBUILT_PAGE_ART[8],
+  VALENTINE_PREBUILT_PAGE_ART[9],
+  "/images/valentine/page-09.jpg",
+  VALENTINE_PREBUILT_PAGE_ART[11],
+  VALENTINE_PREBUILT_PAGE_ART[12],
 ];
 
 function cleanTrim(raw: string): string {
@@ -452,89 +485,91 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
       ? `Now "${privateLang.value}" gets whispered in a smaller, sleepier voice at 3 a.m.`
       : `Now "${privateLang.value}" gets whispered half-asleep in the hallway at 3 a.m.`;
 
+  const useRealPhotos = data.characterMode === "photos";
+  const charInfo = describeValentineCharacters(data);
+
   const pages: BookPage[] = [
     {
       pageNumber: 1,
       chapterBadge: "Before Us",
       text: page1Text,
-      imagePrompt: `Split-scene storybook illustration showing ${giver} and ${partner} in two separate sunlit everyday places before they met; a small visual motif of "${detail}" woven subtly across both halves like a golden thread. ${styleInfo}. No text.`,
+      imagePrompt: `Split-scene storybook illustration showing ${giver} and ${partner} in two separate sunlit everyday places before they met; a small visual motif of "${detail}" woven subtly across both halves like a golden thread. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[0],
     },
     {
       pageNumber: 2,
       chapterBadge: "The Meeting",
       text: page2Text,
-      imagePrompt: `Warm illustration of ${giver} and ${partner} meeting for the first time at ${meetingPlace}, facing toward each other with bright sparks of recognition, with "${detail}" front and center in the scene. ${styleInfo}. No text.`,
+      imagePrompt: `Warm illustration of ${giver} and ${partner} meeting for the first time at ${meetingPlace}, facing toward each other with bright sparks of recognition, with "${detail}" front and center in the scene. Couple only, no baby yet. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[1],
     },
     {
       pageNumber: 3,
       chapterBadge: "Closing Time",
       text: page3Text,
-      imagePrompt: `Intimate warm closing-time light scene of ${giver} and ${partner} leaning across a small table mid-laugh, talking as the last golden glow settles around them, clear affectionate expressions. ${styleInfo}. No text.`,
+      imagePrompt: `Intimate warm closing-time light scene of ${giver} and ${partner} leaning across a small table mid-laugh, talking as the last golden glow settles around them, clear affectionate expressions. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[2],
     },
     {
       pageNumber: 4,
       chapterBadge: "Ordinary Magic",
       text: `Days became their days.\n\n${ritualCap} — that became their thing, the way they always found their way back to each other, no matter what the week had done.`,
-      imagePrompt: `Cozy, richly detailed illustration of ${giver} and ${partner} enjoying their favorite ritual together: ${ritual}. Warm golden home lighting, relaxed joy, clear faces. ${styleInfo}. No text.`,
+      imagePrompt: `Cozy, richly detailed illustration of ${giver} and ${partner} enjoying their favorite ritual together: ${ritual}. Couple only, no baby yet. Warm golden home lighting, relaxed joy, clear faces. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[3],
     },
     {
       pageNumber: 5,
       chapterBadge: "The Hard Chapter",
       text: `It wasn't all easy. There was ${hardChapter.prose}.\n\nThere were nights it would have been simpler to stop. They didn't stop. That's not a small thing. That's the whole thing.`,
-      imagePrompt: `${hardChapter.artDirection} Starring ${giver} and ${partner}. Gentle, honest emotion, soft warm interior glow against twilight. ${styleInfo}. No text.`,
+      imagePrompt: `${hardChapter.artDirection} Starring ${giver} and ${partner}. Gentle, honest emotion, soft warm interior glow against twilight. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[4],
     },
     {
       pageNumber: 6,
       chapterBadge: "The Quiet Promise",
       text: page6Text,
-      imagePrompt: `Understated, luminous moment of quiet realization between ${giver} and ${partner} in everyday light, looking warmly at each other while the small motif of "${detail}" subtly reappears in the frame. ${styleInfo}. No text.`,
+      imagePrompt: `Understated, luminous moment of quiet realization between ${giver} and ${partner} in everyday light, looking warmly at each other while the small motif of "${detail}" subtly reappears in the frame. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[5],
     },
     {
       pageNumber: 7,
       chapterBadge: "Brick by Brick",
       text: `So they built a life: brick by ordinary brick.\n\nBills and birthdays, bad haircuts and great dinners, a home that slowly started to sound like both of them.`,
-      imagePrompt: `Storybook montage around one sunlit home window as seasons pass outside — ${giver} and ${partner} sharing birthday candles, cooking dinner, hanging pictures, laughing together in a lived-in cozy home. ${styleInfo}. No text.`,
+      imagePrompt: `Storybook montage around one sunlit home window as seasons pass outside — ${giver} and ${partner} sharing birthday candles, cooking dinner, hanging pictures, laughing together in a lived-in cozy home. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[6],
     },
     {
       pageNumber: 8,
       chapterBadge: "Making Room",
       text: `And then the two of them did the bravest, softest thing two people can do.\n\nThey made room — in the house, and in the middle of everything — for someone they hadn't met yet.`,
-      imagePrompt: `${arrival.artDirection} Featuring ${giver} and ${partner}, full of quiet anticipation and gentle golden light. ${styleInfo}. No text.`,
+      imagePrompt: `${arrival.artDirection} Featuring ${giver} and ${partner}, full of quiet anticipation and gentle golden light. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[7],
     },
     {
       pageNumber: 9,
       chapterBadge: `Welcome, ${child}`,
       text: `And then — ${child}. Small, loud, and instantly in charge.\n\n${buildTraitLine(data)}`,
-      imagePrompt: `Luminous, heartwarming first-holding scene bathed in soft morning light: ${giver} and ${partner} cradling baby ${child} close, all three faces clearly visible and radiant with wonder. ${styleInfo}. No text.`,
+      imagePrompt: `Luminous, heartwarming first-holding scene bathed in soft morning light: ${giver} and ${partner} cradling baby ${child} close, all three faces clearly visible and radiant with wonder. ${charInfo.familyDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[8],
     },
     {
       pageNumber: 10,
       chapterBadge: "Ordinary Magic, Plus One",
       text: `Now ${ritual} has a third person in it.\n\n${page10Lang} The house is messier. The hearts are not — the hearts are exactly full.`,
-      imagePrompt: `Callback to Page 4's cozy scene of "${ritual}" — same beloved setting with ${giver} and ${partner}, now joyfully crowded with baby ${child} right in the middle of the beautiful, warm chaos. All three faces clearly visible. ${styleInfo}. No text.`,
+      imagePrompt: `Callback to Page 4's cozy scene of "${ritual}" — same beloved setting with ${giver} and ${partner}, now joyfully crowded with baby ${child} right in the middle of the beautiful, warm chaos. All three faces clearly visible. ${charInfo.familyDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[9],
     },
     {
       pageNumber: 11,
       chapterBadge: "In My Own Words",
       text: buildVerbatimPage11Text(data),
-      imagePrompt: `Delicate botanical watercolor keepsake frame with soft cream cotton paper, tiny pressed sprigs, and warm golden light framing a tender portrait of ${giver} and ${partner} smiling together. ${describeValentineCharacters(data).coupleDesc} ${styleInfo}. No text.`,
+      imagePrompt: `Delicate botanical watercolor keepsake frame with soft cream cotton paper, tiny pressed sprigs, and warm golden light framing a tender portrait of ${giver} and ${partner} smiling together. ${charInfo.coupleDesc} ${styleInfo}. No text.`,
       imageUrl:
-        data.characterMode === "photos" && data.couplePhoto?.dataUrl
+        useRealPhotos && data.couplePhoto?.dataUrl
           ? data.couplePhoto.dataUrl
           : VALENTINE_PREVIEW_ART[10],
       layout: "gift-letter",
-      framedPhotoUrl:
-        data.characterMode === "photos" ? data.couplePhoto?.dataUrl : undefined,
+      framedPhotoUrl: useRealPhotos ? data.couplePhoto?.dataUrl : undefined,
       framedPhotoCaption: `${giver} & ${partner}`,
       isVerbatim: true,
     },
@@ -542,14 +577,11 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
       pageNumber: 12,
       chapterBadge: "Still Being Written",
       text: buildVerbatimPage12Text(data),
-      imagePrompt: `Golden morning-light finale illustration of ${giver}, ${partner}, and ${child} together stepping warmly into a bright morning path, all three faces smiling toward the viewer, with a tiny signature motif of "${detail}" nestled gently in the corner. ${describeValentineCharacters(data).familyDesc} ${styleInfo}. No text.`,
+      imagePrompt: `Golden morning-light finale illustration of ${giver}, ${partner}, and ${child} together stepping warmly into a bright morning path, all three faces smiling toward the viewer, with a tiny signature motif of "${detail}" nestled gently in the corner. ${charInfo.familyDesc} ${styleInfo}. No text.`,
       imageUrl: VALENTINE_PREVIEW_ART[11],
       isVerbatim: true,
     },
   ];
-
-  const useRealPhotos = data.characterMode === "photos";
-  const charInfo = describeValentineCharacters(data);
 
   return {
     id: `valentine-preview-${Date.now()}`,
@@ -558,7 +590,7 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
     subtitle: `For ${partner}, from ${giver} — with ${child} in the newest chapter`,
     dedication: `For ${partner} — every ordinary day with you and ${child} is my favorite story. Happy Valentine's Day.`,
     refrain: "Look what love made.",
-    coverImageUrl: "/images/scene-family.jpg",
+    coverImageUrl: VALENTINE_PREBUILT_COVER,
     coverPrompt: `Heirloom picture-book front cover of ${giver}, ${partner}, and ${child} wrapped in a warm sunlit embrace, all three faces clearly visible and joyful, with a subtle golden motif of "${detail}" nearby. ${charInfo.familyDesc} ${styleInfo}. No text.`,
     artStyle: data.artStyle,
     createdAt: new Date().toISOString(),
