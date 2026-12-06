@@ -246,10 +246,101 @@ export function describeValentineCharacters(data: ValentineFormData): {
   return { isGeneric: true, coupleDesc, familyDesc };
 }
 
+export interface KeepsakeTitleOption {
+  id: string;
+  title: string;
+  vibe: string;
+  rationale: string;
+  closingLine: string;
+}
+
+export const DEFAULT_VALENTINE_TITLE_ID = "six-true-things";
+
+export const VALENTINE_TITLE_OPTIONS: KeepsakeTitleOption[] = [
+  {
+    id: "six-true-things",
+    title: "Six True Things",
+    vibe: "Literary & Intimate",
+    rationale:
+      "Honors the six real details that built your life together — feels like an indie memoir, never a greeting card.",
+    closingLine: "Every word of it is ours.",
+  },
+  {
+    id: "before-and-after-you",
+    title: "Before & After You",
+    vibe: "Romantic & Partner-First",
+    rationale:
+      "Keeps the emotional spotlight on the two of you — who you were before, and who you have become together.",
+    closingLine: "Before, after, and always — it's you.",
+  },
+  {
+    id: "then-there-were-three",
+    title: "And Then There Were Three",
+    vibe: "Warm & Timeless",
+    rationale:
+      "Classic heirloom cadence capturing the arc from two separate lives to a fuller, louder home of three.",
+    closingLine: "Two lives, one home, and then there were three.",
+  },
+  {
+    id: "same-team-always",
+    title: "Same Team, Always",
+    vibe: "Honest & Modern",
+    rationale:
+      "Grounded and unsentimental — made for couples who weathered real chapters and 3 a.m. hallways side by side.",
+    closingLine: "Same team, always.",
+  },
+  {
+    id: "still-being-written",
+    title: "Still Being Written",
+    vibe: "Poetic & Forward-Looking",
+    rationale:
+      "Echoes Page 12's closing promise, framing your hardcover as Chapter One of a love story still unfolding.",
+    closingLine: "Our best chapters are still being written.",
+  },
+  {
+    id: "how-we-became-us",
+    title: "How We Became Us",
+    vibe: "Evergreen Family Origin",
+    rationale:
+      "Works just as beautifully for anniversaries, first Mother's or Father's Day, or reading aloud years from now.",
+    closingLine: "This is how we became us.",
+  },
+  {
+    id: "all-our-ordinary-days",
+    title: "All Our Ordinary Days",
+    vibe: "Quiet Everyday Magic",
+    rationale:
+      "Celebrates spilled lattes, burnt toast, and Sunday pancakes — the small rituals where real love actually lives.",
+    closingLine: "Every ordinary day with you is my favorite.",
+  },
+  {
+    id: "its-been-you",
+    title: "It's Been You the Whole Time",
+    vibe: "Deeply Romantic",
+    rationale:
+      "Drawn straight from Page 6's quiet realization — turns the front cover itself into a personal confession.",
+    closingLine: "It's been you the whole time.",
+  },
+];
+
+export const VALENTINE_SIGNOFF_OPTIONS = [
+  "Happy Valentine's Day.",
+  "Happy Anniversary.",
+  "Happy First Mother's Day.",
+  "Happy First Father's Day.",
+  "Forever & always yours.",
+] as const;
+
 export const DEFAULT_VALENTINE_DATA: ValentineFormData = {
   giverName: "",
   partnerName: "",
   childName: "",
+  bookTitlePresetId: DEFAULT_VALENTINE_TITLE_ID,
+  customTitle: "Six True Things",
+  customSubtitle: "",
+  closingLine: "Every word of it is ours.",
+  occasionSignOff: "Happy Valentine's Day.",
+  imprintPublisher: "",
   meetingChip: "coffee shop",
   meetingPlace: "",
   detailOnlyYouKnow: "",
@@ -279,7 +370,7 @@ export const VALENTINE_PREBUILT_COVER = "/images/valentine/cover.jpg";
 
 /**
  * Cohesive prebuilt Warm Watercolor illustrations for the universal spreads
- * in "Look What Love Made". Reused in generic-character mode to eliminate
+ * in the couples keepsake edition. Reused in generic-character mode to eliminate
  * ~80% of LLM & image tokens (only Pages 2, 4, and 10 are generated live).
  */
 export const VALENTINE_PREBUILT_PAGE_ART: Record<number, string> = {
@@ -398,11 +489,58 @@ function looksLikeClause(value: string): boolean {
   );
 }
 
+function ensureTerminalPunctuation(line: string): string {
+  const trimmed = (line || "").trim();
+  if (!trimmed) return "";
+  return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+export function resolveValentinePublishingMeta(data: ValentineFormData): {
+  title: string;
+  subtitle: string;
+  closingLine: string;
+  signOff: string;
+  refrain: string;
+  dedication: string;
+  imprintPublisher?: string;
+} {
+  const { giver, partner, child } = resolveNames(data);
+  const preset =
+    VALENTINE_TITLE_OPTIONS.find(
+      (opt) => opt.id === (data.bookTitlePresetId || DEFAULT_VALENTINE_TITLE_ID)
+    ) || VALENTINE_TITLE_OPTIONS[0];
+
+  const title = (data.customTitle || "").trim() || preset.title;
+  const subtitle =
+    (data.customSubtitle || "").trim() ||
+    `For ${partner}, from ${giver} — with ${child} in the newest chapter`;
+  const closingLine = ensureTerminalPunctuation(
+    (data.closingLine || "").trim() || preset.closingLine
+  );
+  const signOff = ensureTerminalPunctuation(
+    (data.occasionSignOff || "").trim() || "Happy Valentine's Day."
+  );
+  const dedication = `For ${partner} — every ordinary day with you and ${child} is my favorite story. ${signOff}`;
+  const imprintPublisher = (data.imprintPublisher || "").trim() || undefined;
+
+  return {
+    title,
+    subtitle,
+    closingLine,
+    signOff,
+    refrain: closingLine,
+    dedication,
+    imprintPublisher,
+  };
+}
+
 /**
- * Page 11 text is strictly templated verbatim (never AI-paraphrased).
+ * Page 11 text is strictly templated verbatim (never AI-paraphrased),
+ * honoring the user's chosen closing line and occasion sign-off.
  */
 export function buildVerbatimPage11Text(data: ValentineFormData): string {
   const { giver, partner } = resolveNames(data);
+  const pubMeta = resolveValentinePublishingMeta(data);
   const rawSentence = cleanSentenceBody(data.knewItWasYouWhen);
   const sentence = rawSentence
     ? rawSentence.replace(/^i knew it was you when\s+/i, "")
@@ -412,9 +550,11 @@ export function buildVerbatimPage11Text(data: ValentineFormData): string {
     `A note, from ${giver} to ${partner}:`,
     `I knew it was you when ${sentence}.`,
     `I was right.`,
-    `Look what love made.`,
-    `Happy Valentine's Day.`,
-  ].join("\n\n");
+    pubMeta.closingLine,
+    pubMeta.signOff,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /**
@@ -447,10 +587,11 @@ function buildTraitLine(data: ValentineFormData): string {
 }
 
 /**
- * Free Preview Mode generator for "Look What Love Made" (12 full spreads = 30 print PDF pages).
+ * Free Preview Mode generator for the 12-spread Couples & New Parents Keepsake (30 print PDF pages).
  */
 export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
   const { giver, partner, child } = resolveNames(data);
+  const pubMeta = resolveValentinePublishingMeta(data);
   const detail = resolveDetail(data);
   const detailIsClause = looksLikeClause(detail);
   const meetingPlace = resolveMeetingPlace(data);
@@ -586,10 +727,13 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
   return {
     id: `valentine-preview-${Date.now()}`,
     kind: "valentine",
-    title: "Look What Love Made",
-    subtitle: `For ${partner}, from ${giver} — with ${child} in the newest chapter`,
-    dedication: `For ${partner} — every ordinary day with you and ${child} is my favorite story. Happy Valentine's Day.`,
-    refrain: "Look what love made.",
+    title: pubMeta.title,
+    subtitle: pubMeta.subtitle,
+    dedication: pubMeta.dedication,
+    refrain: pubMeta.refrain,
+    publishSettings: pubMeta.imprintPublisher
+      ? { imprintPublisher: pubMeta.imprintPublisher }
+      : undefined,
     coverImageUrl: VALENTINE_PREBUILT_COVER,
     coverPrompt: `Heirloom picture-book front cover of ${giver}, ${partner}, and ${child} wrapped in a warm sunlit embrace, all three faces clearly visible and joyful, with a subtle golden motif of "${detail}" nearby. ${charInfo.familyDesc} ${styleInfo}. No text.`,
     artStyle: data.artStyle,
@@ -597,8 +741,8 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
     mode: "preview",
     meta: {
       heroName: `${giver}, ${partner} & ${child}`,
-      themeLabel: "Valentine's Couples Edition",
-      occasionOrTone: "Valentine's Day",
+      themeLabel: "Couples Keepsake Edition",
+      occasionOrTone: pubMeta.signOff.replace(/\.$/, ""),
     },
     valentineMeta: {
       giverName: giver,
@@ -640,12 +784,13 @@ export function buildPreviewValentineBook(data: ValentineFormData): Storybook {
 }
 
 /**
- * Gemini 4 Hydrogen prompt contract for "Look What Love Made".
+ * Gemini 4 Neon prompt contract for the 12-spread Couples Keepsake Edition.
  * Keeps Pages 11–12 verbatim (enforced again server-side) while weaving
  * the Six True Things naturally into Pages 1–10 with zero grammar seams.
  */
 export function buildValentineGeminiPrompt(data: ValentineFormData): string {
   const { giver, partner, child } = resolveNames(data);
+  const pubMeta = resolveValentinePublishingMeta(data);
   const detail = resolveDetail(data);
   const meetingPlace = resolveMeetingPlace(data);
   const privateLang = resolvePrivateLanguage(data);
@@ -663,7 +808,7 @@ export function buildValentineGeminiPrompt(data: ValentineFormData): string {
   const charInfo = describeValentineCharacters(data);
 
   return `
-Craft the 12-spread personalized Valentine's Day keepsake picture book titled "Look What Love Made" for new parents.
+Craft the 12-spread personalized keepsake picture book titled "${pubMeta.title}" for new parents.
 Buyer / Giver: ${giver}
 Recipient / Partner: ${partner}
 Their Child: ${child}
@@ -704,7 +849,7 @@ Art: ${giver}, ${partner}, and ${child} walking together toward golden morning l
 TONE & QUALITY GUARDRAILS:
 - Write with intimate, understated literary warmth — honest and deeply moving, NEVER cheesy, NEVER greeting-card rhyme, NEVER toddler sound effects.
 - Keep each page to 35–65 words with clean \\n\\n paragraph breaks so it breathes on a hardcover heirloom page.
-- Set 'title' to "Look What Love Made", 'subtitle' to "For ${partner}, from ${giver} — with ${child}", 'refrain' to "Look what love made.".
+- Set 'title' to "${pubMeta.title}", 'subtitle' to "${pubMeta.subtitle}", 'refrain' to "${pubMeta.refrain}".
 - Leave 'soundEffect' as an empty string "" and 'interactiveCue' as an empty string "" on EVERY page (this is an intimate adult/couples keepsake, not a toddler activity book).
 - Set 'wonderWord' to { word: "Keepsake", meaning: "A story held close for all the years still to come." }.
 - Every 'imagePrompt' (and 'coverPrompt') MUST include the character appearance details above, specify "${styleInfo}", frame faces clearly (front or three-quarter view), keep ${giver} and ${partner} in consistent appearance across all 12 spreads, NEVER put ${child} in Pages 1–8, and strictly forbid any text or letters inside the artwork.
@@ -716,6 +861,12 @@ export const SAMPLE_VALENTINE_BOOK: Storybook = {
     giverName: "Jordan",
     partnerName: "Maya",
     childName: "Leo",
+    bookTitlePresetId: "six-true-things",
+    customTitle: "Six True Things",
+    customSubtitle: "For Maya, from Jordan — with Leo in the newest chapter",
+    closingLine: "Every word of it is ours.",
+    occasionSignOff: "Happy Valentine's Day.",
+    imprintPublisher: "",
     meetingChip: "coffee shop",
     meetingPlace: "Blue Bottle on 4th Street",
     detailOnlyYouKnow: "a spilled iced latte",
@@ -741,7 +892,8 @@ export const SAMPLE_VALENTINE_BOOK: Storybook = {
     couplePhotoCue: "",
     childPhoto: null,
   }),
-  id: "sample-valentine-look-what-love-made",
+  id: "sample-valentine-six-true-things",
   createdAt: "2026-12-05T00:00:00.000Z",
 };
+
 

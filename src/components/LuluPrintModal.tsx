@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Feather,
   FileText,
   Package,
   Send,
@@ -28,15 +29,19 @@ import {
   generateLuluCoverPdf,
   generateLuluInteriorPdf,
 } from "@/lib/luluPdfExport";
-import { Storybook } from "@/lib/types";
+import { QUICK_ACCENT_SWATCHES } from "@/lib/themes";
+import { PublishSettings, Storybook } from "@/lib/types";
+import { VALENTINE_TITLE_OPTIONS } from "@/lib/valentineStory";
+
+export type LuluModalTab = "imprint" | "export" | "order" | "specs";
 
 interface LuluPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   book: Storybook;
+  onUpdateBook?: (updated: Storybook) => void;
+  initialTab?: LuluModalTab;
 }
-
-type ModalTab = "specs" | "export" | "order";
 
 interface QuoteResult {
   mode: "live" | "estimate";
@@ -74,8 +79,10 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
   isOpen,
   onClose,
   book,
+  onUpdateBook,
+  initialTab = "imprint",
 }) => {
-  const [tab, setTab] = useState<ModalTab>("order");
+  const [tab, setTab] = useState<LuluModalTab>(initialTab);
   const [config, setConfig] = useState<LuluPrintConfig>(DEFAULT_LULU_CONFIG);
   const [luluStatus, setLuluStatus] = useState<{
     configured: boolean;
@@ -133,6 +140,24 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const pub: PublishSettings = book.publishSettings || {};
+
+  const patchBook = (patch: Partial<Storybook>) => {
+    if (!onUpdateBook) return;
+    onUpdateBook({ ...book, ...patch });
+  };
+
+  const patchPublishSettings = (patch: Partial<PublishSettings>) => {
+    if (!onUpdateBook) return;
+    onUpdateBook({
+      ...book,
+      publishSettings: {
+        ...(book.publishSettings || {}),
+        ...patch,
+      },
+    });
+  };
 
   const handleDownloadInterior = async () => {
     setIsExportingInterior(true);
@@ -271,7 +296,7 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
       >
         <div className="modal-header">
           <div>
-            <h2 id="lulu-modal-title">Order Keepsake Hardcover</h2>
+            <h2 id="lulu-modal-title">Publishing &amp; Hardcover Studio</h2>
             <p
               style={{
                 margin: "2px 0 0",
@@ -279,7 +304,7 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
                 color: "var(--ink-muted)",
               }}
             >
-              {`Printed to order via Lulu Direct in 3–5 business days • "${book.title}"`}
+              {`Customize cover, spine & imprint for final print • "${book.title}"`}
             </p>
           </div>
           <button
@@ -294,46 +319,325 @@ export const LuluPrintModal: React.FC<LuluPrintModalProps> = ({
 
         <div className="lulu-tabs" role="tablist">
           <button
+            id="lulu-tab-imprint"
             type="button"
             role="tab"
-            aria-selected={tab === "order"}
-            className={`lulu-tab ${tab === "order" ? "active" : ""}`}
-            onClick={() => setTab("order")}
+            aria-selected={tab === "imprint"}
+            className={`lulu-tab ${tab === "imprint" ? "active" : ""}`}
+            onClick={() => setTab("imprint")}
           >
-            <Package size={15} /> 1. Order Hardcover
+            <Feather size={15} /> 1. Publishing &amp; Imprint
           </button>
           <button
+            id="lulu-tab-export"
             type="button"
             role="tab"
             aria-selected={tab === "export"}
             className={`lulu-tab ${tab === "export" ? "active" : ""}`}
             onClick={() => setTab("export")}
           >
-            <FileText size={15} /> 2. Print-Ready PDFs
+            <FileText size={15} /> 2. Export Print PDFs
           </button>
           <button
+            id="lulu-tab-order"
+            type="button"
+            role="tab"
+            aria-selected={tab === "order"}
+            className={`lulu-tab ${tab === "order" ? "active" : ""}`}
+            onClick={() => setTab("order")}
+          >
+            <Package size={15} /> 3. Order Hardcover
+          </button>
+          <button
+            id="lulu-tab-specs"
             type="button"
             role="tab"
             aria-selected={tab === "specs"}
             className={`lulu-tab ${tab === "specs" ? "active" : ""}`}
             onClick={() => setTab("specs")}
           >
-            <BookOpen size={15} /> 3. Format &amp; Lulu Specs
+            <BookOpen size={15} /> 4. Trim &amp; Specs
           </button>
         </div>
 
-        {book.kind === "valentine" && (
-          <div className="valentine-lulu-banner">
+        {book.kind === "valentine" && tab !== "imprint" && (
+          <div className="valentine-lulu-banner" style={{ margin: "0 0 16px" }}>
             <strong>
-              Valentine&apos;s Hardcover Ready ({specs.finalPageCount} interior
-              pages — zero filler pages needed)
+              Hardcover Keepsake Ready ({specs.finalPageCount} interior pages —
+              zero filler pages needed)
             </strong>
             <span>
               Order by <strong>Fri, Jan 29, 2027</strong> with Priority Mail
-              (pre-selected) for delivery by Fri, Feb 12 ahead of Valentine&apos;s
-              Day (Sun, Feb 14). Page 11 prints as a verbatim stationery letter
-              opposite your framed couple photo.
+              (pre-selected) for delivery by Fri, Feb 12 ahead of
+              Valentine&apos;s Day (Sun, Feb 14). Page 11 prints as a verbatim
+              stationery letter opposite your framed couple photo.
             </span>
+          </div>
+        )}
+
+        {tab === "imprint" && (
+          <div className="lulu-tab-body">
+            <p
+              style={{
+                marginTop: 0,
+                color: "var(--ink-muted)",
+                fontSize: "0.9rem",
+              }}
+            >
+              Personalize every publishing detail before exporting your final{" "}
+              <code>cover.pdf</code> and <code>interior.pdf</code>. All edits
+              save automatically to your book.
+            </p>
+
+            {book.kind === "valentine" && onUpdateBook && (
+              <div className="form-field" style={{ marginBottom: 14 }}>
+                <span className="form-label">
+                  Quick-Swap Keepsake Title Ideas
+                </span>
+                <div className="valentine-inspo-row" style={{ marginTop: 2 }}>
+                  {VALENTINE_TITLE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`valentine-inspo-pill ${
+                        book.title === opt.title ? "active-solid" : ""
+                      }`}
+                      onClick={() =>
+                        patchBook({
+                          title: opt.title,
+                          refrain: book.refrain || opt.closingLine,
+                        })
+                      }
+                    >
+                      {opt.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="form-grid" style={{ marginBottom: 14 }}>
+              <div className="form-field">
+                <label className="form-label" htmlFor="pub-cover-title">
+                  Front Cover Title
+                </label>
+                <input
+                  id="pub-cover-title"
+                  className="input"
+                  value={book.title}
+                  disabled={!onUpdateBook}
+                  onChange={(e) => patchBook({ title: e.target.value })}
+                  placeholder="Six True Things"
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="pub-spine-title">
+                  Hardcover Spine Title
+                </label>
+                <input
+                  id="pub-spine-title"
+                  className="input"
+                  value={pub.spineTitle ?? ""}
+                  disabled={!onUpdateBook}
+                  onChange={(e) =>
+                    patchPublishSettings({ spineTitle: e.target.value })
+                  }
+                  placeholder={book.title}
+                />
+              </div>
+
+              <div className="form-field full">
+                <label className="form-label" htmlFor="pub-cover-subtitle">
+                  Front Cover Subtitle
+                </label>
+                <input
+                  id="pub-cover-subtitle"
+                  className="input"
+                  value={book.subtitle}
+                  disabled={!onUpdateBook}
+                  onChange={(e) => patchBook({ subtitle: e.target.value })}
+                  placeholder="For Maya, from Jordan — with Leo in the newest chapter"
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="pub-cover-kicker">
+                  Edition Badge / Kicker
+                </label>
+                <input
+                  id="pub-cover-kicker"
+                  className="input"
+                  value={pub.coverKicker ?? ""}
+                  disabled={!onUpdateBook}
+                  onChange={(e) =>
+                    patchPublishSettings({ coverKicker: e.target.value })
+                  }
+                  placeholder="e.g., First Edition • Keepsake Hardcover"
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="pub-imprint-name">
+                  Publisher / Family Press Imprint
+                </label>
+                <input
+                  id="pub-imprint-name"
+                  className="input"
+                  value={pub.imprintPublisher ?? ""}
+                  disabled={!onUpdateBook}
+                  onChange={(e) =>
+                    patchPublishSettings({ imprintPublisher: e.target.value })
+                  }
+                  placeholder="e.g., Privately Printed • The Maya & Jordan Press"
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="pub-city-year">
+                  Colophon Location &amp; Year
+                </label>
+                <input
+                  id="pub-city-year"
+                  className="input"
+                  value={pub.imprintCityYear ?? ""}
+                  disabled={!onUpdateBook}
+                  onChange={(e) =>
+                    patchPublishSettings({ imprintCityYear: e.target.value })
+                  }
+                  placeholder="e.g., San Francisco • February 2027"
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="pub-closing-head">
+                  Closing Page Heading
+                </label>
+                <input
+                  id="pub-closing-head"
+                  className="input"
+                  value={pub.closingHeading ?? ""}
+                  disabled={!onUpdateBook}
+                  onChange={(e) =>
+                    patchPublishSettings({ closingHeading: e.target.value })
+                  }
+                  placeholder="The End (or To Be Continued...)"
+                />
+              </div>
+
+              <div className="form-field full">
+                <label className="form-label" htmlFor="pub-back-blurb">
+                  Back Cover Quote / Blurb
+                </label>
+                <input
+                  id="pub-back-blurb"
+                  className="input"
+                  value={pub.backCoverBlurb ?? ""}
+                  disabled={!onUpdateBook}
+                  onChange={(e) =>
+                    patchPublishSettings({ backCoverBlurb: e.target.value })
+                  }
+                  placeholder={
+                    book.refrain ||
+                    `A one-of-a-kind keepsake starring ${book.meta.heroName}`
+                  }
+                />
+              </div>
+            </div>
+
+            {onUpdateBook && (
+              <div className="form-field" style={{ marginBottom: 18 }}>
+                <span className="form-label">
+                  Hardcover Spine &amp; Print Accent Color
+                </span>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  {QUICK_ACCENT_SWATCHES.map((s) => {
+                    const currentHex = (
+                      pub.accentColorHex || "#C8553D"
+                    ).toUpperCase();
+                    const active = currentHex === s.accent.toUpperCase();
+                    return (
+                      <button
+                        key={s.label}
+                        type="button"
+                        className={`theme-quick-chip ${active ? "active" : ""}`}
+                        onClick={() =>
+                          patchPublishSettings({ accentColorHex: s.accent })
+                        }
+                      >
+                        <span
+                          className="theme-chip-dot"
+                          style={{ background: s.accent }}
+                        />
+                        {s.label}
+                      </button>
+                    );
+                  })}
+                  <input
+                    type="color"
+                    value={pub.accentColorHex || "#C8553D"}
+                    onChange={(e) =>
+                      patchPublishSettings({
+                        accentColorHex: e.target.value.toUpperCase(),
+                      })
+                    }
+                    aria-label="Custom hardcover spine color"
+                    style={{
+                      width: 34,
+                      height: 32,
+                      padding: 2,
+                      borderRadius: 8,
+                      border: "1px solid var(--border-strong)",
+                      background: "var(--bg-card)",
+                      cursor: "pointer",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
+                paddingTop: 12,
+                borderTop: "1px solid var(--border)",
+              }}
+            >
+              <span style={{ fontSize: "0.82rem", color: "var(--sage)", fontWeight: 600 }}>
+                <CheckCircle2
+                  size={14}
+                  style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }}
+                />
+                Saved automatically to reader &amp; print PDFs
+              </span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onClose}
+                >
+                  Back to Reader
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setTab("export")}
+                >
+                  Next: Export Print PDFs
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

@@ -8,7 +8,9 @@ import {
   BookOpen,
   Camera,
   Check,
+  ChevronDown,
   Edit3,
+  Feather,
   Heart,
   KeyRound,
   Library,
@@ -22,14 +24,20 @@ import {
 } from "lucide-react";
 import { ART_STYLES, MAX_NAME_LENGTH } from "@/lib/constants";
 import { compressImageFile } from "@/lib/imageUtils";
+import { PRIMARY_STORY_MODEL_LABEL } from "@/lib/models";
 import { ValentineFormData } from "@/lib/types";
 import {
+  DEFAULT_VALENTINE_TITLE_ID,
+  KeepsakeTitleOption,
   VALENTINE_ARRIVAL_OPTIONS,
   VALENTINE_CHARACTER_LOOKS,
   VALENTINE_HARD_CHAPTER_CHIPS,
   VALENTINE_INSPIRATION,
   VALENTINE_MEETING_CHIPS,
+  VALENTINE_SIGNOFF_OPTIONS,
+  VALENTINE_TITLE_OPTIONS,
   buildVerbatimPage11Text,
+  resolveValentinePublishingMeta,
 } from "@/lib/valentineStory";
 
 interface ValentineWizardProps {
@@ -44,6 +52,7 @@ interface ValentineWizardProps {
   savedCount: number;
   aiConnected: boolean;
   onOpenSettings: () => void;
+  onOpenThemes?: () => void;
   error: string | null;
 }
 
@@ -61,15 +70,33 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
   savedCount,
   aiConnected,
   onOpenSettings,
+  onOpenThemes,
   error,
 }) => {
   const [localError, setLocalError] = useState<string | null>(null);
   const [showArtStyles, setShowArtStyles] = useState(false);
+  const [showCustomTitleInput, setShowCustomTitleInput] = useState(
+    data.bookTitlePresetId === "custom"
+  );
+  const [showPublishCustomizer, setShowPublishCustomizer] = useState(true);
   const coupleInputRef = useRef<HTMLInputElement>(null);
   const childInputRef = useRef<HTMLInputElement>(null);
 
   const safeStep = Math.max(1, Math.min(TOTAL_STEPS, step || 1));
-  const livePage11Preview = useMemo(() => buildVerbatimPage11Text(data), [data]);
+  const pubMeta = useMemo(() => resolveValentinePublishingMeta(data), [data]);
+  const livePage11Preview = useMemo(
+    () => buildVerbatimPage11Text(data),
+    [data]
+  );
+
+  const selectedPreset: KeepsakeTitleOption | null = useMemo(() => {
+    if (data.bookTitlePresetId === "custom") return null;
+    return (
+      VALENTINE_TITLE_OPTIONS.find(
+        (opt) => opt.id === (data.bookTitlePresetId || DEFAULT_VALENTINE_TITLE_ID)
+      ) || VALENTINE_TITLE_OPTIONS[0]
+    );
+  }, [data.bookTitlePresetId]);
 
   const giver = data.giverName.trim();
   const partner = data.partnerName.trim();
@@ -88,6 +115,30 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
       data.ordinaryMagic.trim()
   );
 
+  const handleSelectTitlePreset = (preset: KeepsakeTitleOption) => {
+    const prevPreset = VALENTINE_TITLE_OPTIONS.find(
+      (opt) => opt.id === data.bookTitlePresetId
+    );
+    const shouldSyncClosing =
+      !data.closingLine ||
+      !data.closingLine.trim() ||
+      data.closingLine === prevPreset?.closingLine;
+
+    onChange({
+      bookTitlePresetId: preset.id,
+      customTitle: preset.title,
+      ...(shouldSyncClosing ? { closingLine: preset.closingLine } : {}),
+    });
+    setShowCustomTitleInput(false);
+  };
+
+  const handleEnableCustomTitle = () => {
+    onChange({
+      bookTitlePresetId: "custom",
+    });
+    setShowCustomTitleInput(true);
+  };
+
   const goToStep = (next: number) => {
     setLocalError(null);
     onStepChange(Math.max(1, Math.min(TOTAL_STEPS, next)));
@@ -96,11 +147,15 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
   const handleNext = () => {
     if (safeStep === 1) {
       if (!partner || !giver) {
-        setLocalError("Enter your partner's name and your name to personalize the cover.");
+        setLocalError(
+          "Enter your partner's name and your name to personalize the cover."
+        );
         return;
       }
       if (!child) {
-        setLocalError("Add your child's name so we can weave them into the newest chapter.");
+        setLocalError(
+          "Add your child's name so we can weave them into the newest chapter."
+        );
         return;
       }
     }
@@ -146,7 +201,9 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
 
   const validateAndGenerate = (useLiveAi: boolean) => {
     if (!giver || !partner || !child) {
-      setLocalError("Add your three names first so every page is personalized.");
+      setLocalError(
+        "Add your three names first so every page is personalized."
+      );
       goToStep(1);
       return;
     }
@@ -184,7 +241,9 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
     if (safeStep === 4) {
       const phrase =
         data.privateLanguage.trim() ||
-        (data.privateLanguageKind === "nickname" ? "Honeybee" : "Same team, always");
+        (data.privateLanguageKind === "nickname"
+          ? "Honeybee"
+          : "Same team, always");
       return {
         page: "Page 3 Dialogue Preview",
         line:
@@ -253,7 +312,10 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
             <span>
               Step <strong>{safeStep}</strong> of {TOTAL_STEPS}
             </span>
-            <span className="fs-autosave-dot" title="Progress saved automatically">
+            <span
+              className="fs-autosave-dot"
+              title="Progress saved automatically"
+            >
               <Check size={11} /> Saved
             </span>
           </div>
@@ -266,6 +328,18 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
         </div>
 
         <div className="fs-topbar-right">
+          {onOpenThemes && (
+            <button
+              id="topbar-open-themes"
+              type="button"
+              className="fs-icon-link"
+              onClick={onOpenThemes}
+              title="Play with website color themes"
+            >
+              <Palette size={15} />
+              <span className="fs-hide-mobile">Themes</span>
+            </button>
+          )}
           <button
             type="button"
             className="fs-icon-link"
@@ -303,7 +377,7 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
             aria-label="AI Settings"
             title={
               aiConnected
-                ? "Gemini AI Connected"
+                ? `${PRIMARY_STORY_MODEL_LABEL} Connected`
                 : "Preview Mode — click to connect Gemini API key"
             }
           >
@@ -320,14 +394,18 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
       <div className="fs-stage-wrap">
         <div className="fs-stage-inner" key={safeStep}>
           {(localError || error) && (
-            <div className="error-banner" role="alert" style={{ marginBottom: 18 }}>
+            <div
+              className="error-banner"
+              role="alert"
+              style={{ marginBottom: 18 }}
+            >
               <AlertCircle size={17} />
               <span>{localError || error}</span>
             </div>
           )}
 
           {/* =============================================================== */}
-          {/* STEP 1 — IMMEDIATE CARROT + START KEYING IN FROM SECOND ZERO    */}
+          {/* STEP 1 — IMMEDIATE CARROT + TITLE PICKER + THREE NAMES          */}
           {/* =============================================================== */}
           {safeStep === 1 && (
             <div className="fs-step-block">
@@ -336,40 +414,45 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                 <div className="carrot-book-cover">
                   <img
                     src="/images/valentine/cover.jpg"
-                    alt="Look What Love Made keepsake hardcover preview"
+                    alt={`${pubMeta.title} keepsake hardcover preview`}
                   />
                   <div className="carrot-book-overlay">
                     <span className="carrot-book-kicker">
-                      Valentine&apos;s Keepsake &bull; 12 Spreads
+                      Heirloom Edition &bull; 12 Spreads
                     </span>
                     <strong className="carrot-book-title">
-                      Look What Love Made
+                      {pubMeta.title}
                     </strong>
                     <span className="carrot-book-sub">
-                      {partner || giver || child
-                        ? `For ${partner || "___"}, from ${giver || "___"} — with ${child || "___"}`
-                        : "Your love story + Page 11 in your own words"}
+                      {(data.customSubtitle || "").trim()
+                        ? data.customSubtitle
+                        : partner || giver || child
+                          ? `For ${partner || "___"}, from ${giver || "___"} — with ${child || "___"}`
+                          : "Your love story + Page 11 in your own words"}
                     </span>
                   </div>
                 </div>
                 <div className="carrot-book-pitch">
                   <span className="valentine-pill">
                     <Heart size={12} fill="currentColor" />
-                    Takes 3 minutes &bull; Free instant reveal at the end
+                    Takes 3 minutes &bull; Fully customizable for print
                   </span>
                   <h1 className="fs-question">
                     Let&apos;s build <em>your</em> love story. Who&apos;s in it?
                   </h1>
                   <p className="fs-sub">
                     Key in six small, true things — we&apos;ll bind them into a
-                    30-page hardcover you can preview free right away.
+                    30-page hardcover you can customize word-for-word before
+                    publishing.
                   </p>
                 </div>
               </div>
 
               <div className="fs-names-row">
                 <div className="fs-field">
-                  <label htmlFor="val-partner">Partner&apos;s name (the gift is for)</label>
+                  <label htmlFor="val-partner">
+                    Partner&apos;s name (the gift is for)
+                  </label>
                   <input
                     id="val-partner"
                     type="text"
@@ -410,6 +493,86 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                 </div>
               </div>
 
+              {/* Brainstormed Title Selector + Custom Title */}
+              <div className="title-brainstorm-box">
+                <div className="title-brainstorm-head">
+                  <span className="title-brainstorm-label">
+                    <Feather size={13} /> Choose a Cover Title (or write your
+                    own)
+                  </span>
+                  <button
+                    type="button"
+                    className="inline-link-btn"
+                    style={{ fontSize: "0.78rem" }}
+                    onClick={() => setShowCustomTitleInput((v) => !v)}
+                  >
+                    {showCustomTitleInput
+                      ? "Hide custom input"
+                      : "Write custom title"}
+                  </button>
+                </div>
+
+                <div className="title-preset-pills">
+                  {VALENTINE_TITLE_OPTIONS.map((preset) => {
+                    const isSelected =
+                      data.bookTitlePresetId !== "custom" &&
+                      (data.bookTitlePresetId || DEFAULT_VALENTINE_TITLE_ID) ===
+                        preset.id &&
+                      (data.customTitle || preset.title) === preset.title;
+                    return (
+                      <button
+                        key={preset.id}
+                        id={`title-option-${preset.id}`}
+                        type="button"
+                        className={`title-preset-pill ${isSelected ? "selected" : ""}`}
+                        onClick={() => handleSelectTitlePreset(preset)}
+                      >
+                        <strong>{preset.title}</strong>
+                        <span>{preset.vibe}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    id="title-option-custom"
+                    type="button"
+                    className={`title-preset-pill ${
+                      data.bookTitlePresetId === "custom" ? "selected" : ""
+                    }`}
+                    onClick={handleEnableCustomTitle}
+                  >
+                    <strong>+ Custom Title</strong>
+                    <span>Your exact words</span>
+                  </button>
+                </div>
+
+                {selectedPreset && !showCustomTitleInput && (
+                  <p className="title-rationale-note">
+                    {selectedPreset.rationale}
+                  </p>
+                )}
+
+                {(showCustomTitleInput ||
+                  data.bookTitlePresetId === "custom") && (
+                  <div className="custom-title-inline-row">
+                    <input
+                      id="val-custom-title-step1"
+                      type="text"
+                      className="fs-input"
+                      style={{ padding: "11px 14px", fontSize: "0.96rem" }}
+                      placeholder="Type any custom hardcover title..."
+                      maxLength={72}
+                      value={data.customTitle ?? ""}
+                      onChange={(e) =>
+                        onChange({
+                          bookTitlePresetId: "custom",
+                          customTitle: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="fs-cta-row">
                 <button
                   id="val-guided-next"
@@ -422,8 +585,8 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                 </button>
               </div>
               <p className="fs-micro-trust">
-                Photos are optional &bull; Order hardcover by Fri, Jan 29 for
-                Feb 12 delivery (digital edition ready tonight)
+                Photos are optional &bull; Every title, subtitle, spine, and
+                imprint line stays editable right up to final PDF export
               </p>
             </div>
           )}
@@ -491,7 +654,9 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                 className="fs-input"
                 placeholder="e.g., a spilled iced latte, the rainstorm outside, a borrowed green jacket"
                 value={data.detailOnlyYouKnow}
-                onChange={(e) => onChange({ detailOnlyYouKnow: e.target.value })}
+                onChange={(e) =>
+                  onChange({ detailOnlyYouKnow: e.target.value })
+                }
                 onKeyDown={handleKeyAdvance}
                 autoFocus
               />
@@ -629,7 +794,8 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
           {safeStep === 6 && (
             <div className="fs-step-block">
               <span className="fs-kicker">
-                True Thing 5 of 6 &bull; Before &amp; After Peak (Pages 4 &amp; 10)
+                True Thing 5 of 6 &bull; Before &amp; After Peak (Pages 4 &amp;
+                10)
               </span>
               <h1 className="fs-question">
                 What&apos;s &ldquo;your thing&rdquo; — your everyday ritual?
@@ -699,7 +865,9 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                   />
                 </div>
                 <div className="fs-field">
-                  <label htmlFor="val-trait-partner">From {partnerDisplay}</label>
+                  <label htmlFor="val-trait-partner">
+                    From {partnerDisplay}
+                  </label>
                   <input
                     id="val-trait-partner"
                     type="text"
@@ -715,7 +883,9 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
               </div>
 
               <div className="fs-sub-choice">
-                <span className="fs-sub-label">Page 8 (&ldquo;Making Room&rdquo;) scene:</span>
+                <span className="fs-sub-label">
+                  Page 8 (&ldquo;Making Room&rdquo;) scene:
+                </span>
                 <div className="valentine-arrival-grid">
                   {VALENTINE_ARRIVAL_OPTIONS.map((opt) => (
                     <button
@@ -903,7 +1073,10 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                   </div>
 
                   <div className="skip-photo-nudge">
-                    <span className="valentine-privacy-note" style={{ margin: 0 }}>
+                    <span
+                      className="valentine-privacy-note"
+                      style={{ margin: 0 }}
+                    >
                       <Lock size={12} /> Private in your browser
                     </span>
                     <button
@@ -971,7 +1144,11 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                     id="val-generic-extra"
                     type="text"
                     className="text-input"
-                    style={{ marginTop: 6, fontSize: "0.86rem", padding: "9px 12px" }}
+                    style={{
+                      marginTop: 6,
+                      fontSize: "0.86rem",
+                      padding: "9px 12px",
+                    }}
                     placeholder="Optional detail — e.g., round glasses, curly bun, short beard"
                     value={data.genericAppearance.extraNote}
                     onChange={(e) =>
@@ -983,7 +1160,9 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
 
               <div className="guided-art-style-box">
                 <div className="valentine-art-toggle-bar">
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: 8 }}
+                  >
                     <Palette size={15} style={{ color: "var(--accent)" }} />
                     <strong style={{ fontSize: "0.86rem" }}>
                       Art Style: {data.artStyle}
@@ -1020,12 +1199,12 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
           )}
 
           {/* =============================================================== */}
-          {/* STEP 9 — THE PAYOUT FINALE: PAGE 11 VERBATIM & REVEAL           */}
+          {/* STEP 9 — THE PAYOUT FINALE: PAGE 11 + PUBLISHING CUSTOMIZER     */}
           {/* =============================================================== */}
           {safeStep === 9 && (
             <div className="fs-step-block">
               <span className="fs-kicker fs-kicker-gold">
-                Final Step &bull; Page 11 (Printed Verbatim)
+                Final Step &bull; Page 11 &amp; Publishing Polish
               </span>
               <h1 className="fs-question">
                 One last line: <em>&ldquo;I knew it was you when...&rdquo;</em>
@@ -1059,6 +1238,165 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                 ))}
               </div>
 
+              {/* Final Publishing Customizer Accordion */}
+              <div className="publish-customizer-card">
+                <button
+                  type="button"
+                  className="publish-customizer-trigger"
+                  aria-expanded={showPublishCustomizer}
+                  onClick={() => setShowPublishCustomizer((v) => !v)}
+                >
+                  <div>
+                    <strong>
+                      <Feather size={14} /> Customize Title, Sign-Off &amp;
+                      Imprint for Publishing
+                    </strong>
+                    <span>
+                      {`Cover: "${pubMeta.title}" • Sign-off: "${pubMeta.signOff}"`}
+                    </span>
+                  </div>
+                  <ChevronDown
+                    size={16}
+                    className={`faq-chevron ${showPublishCustomizer ? "open" : ""}`}
+                  />
+                </button>
+
+                {showPublishCustomizer && (
+                  <div className="publish-customizer-body">
+                    <div className="fs-field">
+                      <label htmlFor="val-final-title">
+                        Hardcover Book Title (tap a preset or type your own)
+                      </label>
+                      <div
+                        className="title-preset-pills"
+                        style={{ marginBottom: 8 }}
+                      >
+                        {VALENTINE_TITLE_OPTIONS.map((preset) => {
+                          const active = pubMeta.title === preset.title;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              className={`valentine-inspo-pill ${
+                                active ? "active-solid" : ""
+                              }`}
+                              onClick={() => handleSelectTitlePreset(preset)}
+                            >
+                              {preset.title}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <input
+                        id="val-final-title"
+                        type="text"
+                        className="input"
+                        maxLength={72}
+                        value={data.customTitle ?? pubMeta.title}
+                        onChange={(e) =>
+                          onChange({
+                            bookTitlePresetId: "custom",
+                            customTitle: e.target.value,
+                          })
+                        }
+                        placeholder="e.g., Six True Things"
+                      />
+                    </div>
+
+                    <div className="form-grid" style={{ gap: 12 }}>
+                      <div className="fs-field">
+                        <label htmlFor="val-final-subtitle">
+                          Cover Subtitle (Optional override)
+                        </label>
+                        <input
+                          id="val-final-subtitle"
+                          type="text"
+                          className="input"
+                          maxLength={90}
+                          value={data.customSubtitle ?? ""}
+                          onChange={(e) =>
+                            onChange({ customSubtitle: e.target.value })
+                          }
+                          placeholder={`For ${partnerDisplay}, from ${giverDisplay} — with ${childDisplay}`}
+                        />
+                      </div>
+
+                      <div className="fs-field">
+                        <label htmlFor="val-final-imprint">
+                          Publisher / Private Family Imprint (Optional)
+                        </label>
+                        <input
+                          id="val-final-imprint"
+                          type="text"
+                          className="input"
+                          maxLength={60}
+                          value={data.imprintPublisher ?? ""}
+                          onChange={(e) =>
+                            onChange({ imprintPublisher: e.target.value })
+                          }
+                          placeholder="e.g., Privately Printed • First Edition"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-grid" style={{ gap: 12 }}>
+                      <div className="fs-field">
+                        <label htmlFor="val-final-closing">
+                          Page 11 Closing Line &amp; Refrain
+                        </label>
+                        <input
+                          id="val-final-closing"
+                          type="text"
+                          className="input"
+                          maxLength={80}
+                          value={data.closingLine ?? ""}
+                          onChange={(e) =>
+                            onChange({ closingLine: e.target.value })
+                          }
+                          placeholder={
+                            selectedPreset?.closingLine ||
+                            "Every word of it is ours."
+                          }
+                        />
+                      </div>
+
+                      <div className="fs-field">
+                        <label htmlFor="val-final-signoff">
+                          Occasion Sign-Off
+                        </label>
+                        <input
+                          id="val-final-signoff"
+                          type="text"
+                          className="input"
+                          maxLength={60}
+                          value={data.occasionSignOff ?? ""}
+                          onChange={(e) =>
+                            onChange({ occasionSignOff: e.target.value })
+                          }
+                          placeholder="Happy Valentine's Day."
+                        />
+                      </div>
+                    </div>
+
+                    <div className="valentine-inspo-row" style={{ marginTop: 2 }}>
+                      <span className="valentine-inspo-label">Sign-offs:</span>
+                      {VALENTINE_SIGNOFF_OPTIONS.map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          className={`valentine-inspo-pill ${
+                            pubMeta.signOff === opt ? "active-solid" : ""
+                          }`}
+                          onClick={() => onChange({ occasionSignOff: opt })}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Live Handwritten Stationery Preview */}
               <div className="valentine-letter-preview">
                 <span className="valentine-letter-kicker">
@@ -1076,11 +1414,11 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                     <Sparkles size={13} /> All 12 spreads ready to unwrap
                   </span>
                   <strong>
-                    Look What Love Made — For {partnerDisplay}, from{" "}
-                    {giverDisplay}
+                    {pubMeta.title} — For {partnerDisplay}, from {giverDisplay}
                   </strong>
                   <span>
-                    30-page hardcover PDF ready to inspect &amp; edit free.
+                    30-page hardcover PDF ready to inspect, customize &amp;
+                    export free.
                     {data.characterMode === "illustrated"
                       ? " Using illustrated characters."
                       : data.couplePhoto || data.childPhoto
@@ -1130,7 +1468,7 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                           size={12}
                           style={{ display: "inline", marginRight: 4 }}
                         />
-                        Connect Gemini AI for custom illustrations
+                        {`Connect ${PRIMARY_STORY_MODEL_LABEL} for custom illustrations`}
                       </button>
                     </>
                   )}
@@ -1141,7 +1479,7 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
               <div className="payout-tweak-row">
                 <span>Need to tweak?</span>
                 <button type="button" onClick={() => goToStep(1)}>
-                  <Edit3 size={11} /> Names
+                  <Edit3 size={11} /> Names &amp; Title
                 </button>
                 <button type="button" onClick={() => goToStep(2)}>
                   <Edit3 size={11} /> Meeting

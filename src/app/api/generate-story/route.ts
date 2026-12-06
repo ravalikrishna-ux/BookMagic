@@ -1,4 +1,5 @@
-import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
+import { metric } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
 import { ART_STYLES } from "@/lib/constants";
 import { STORY_MODELS } from "@/lib/models";
@@ -11,75 +12,76 @@ import {
   buildValentineGeminiPrompt,
   buildVerbatimPage11Text,
   buildVerbatimPage12Text,
+  resolveValentinePublishingMeta,
 } from "@/lib/valentineStory";
 
 export const maxDuration = 60;
 
-const STORY_SCHEMA = {
-  type: Type.OBJECT,
+const STORY_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
   properties: {
     title: {
-      type: Type.STRING,
+      type: "string",
       description:
-        "A captivating, gift-worthy children's book title (e.g., 'Rory & the Whispering Star Map').",
+        "A captivating, gift-worthy book title (e.g., 'Rory & the Whispering Star Map' or 'Six True Things').",
     },
     subtitle: {
-      type: Type.STRING,
+      type: "string",
       description: "A warm one-line subtitle for the cover.",
     },
     refrain: {
-      type: Type.STRING,
+      type: "string",
       description:
-        "A short, joyful recurring 1-line refrain kids can shout or whisper aloud across the book.",
+        "A short, resonant recurring 1-line refrain woven across the book.",
     },
     wonderWord: {
-      type: Type.OBJECT,
+      type: "object",
       description:
-        "One delicious, age-appropriate 'stretch word' featured naturally in the story (like Wonderbly uses words such as luminous, serendipity, frothy, or valiant).",
+        "One delicious, age-appropriate 'stretch word' featured naturally in the story (such as luminous, serendipity, frothy, or valiant).",
       properties: {
-        word: { type: Type.STRING },
+        word: { type: "string" },
         meaning: {
-          type: Type.STRING,
-          description: "A warm, child-friendly 6-12 word definition.",
+          type: "string",
+          description: "A warm, clear 6-12 word definition.",
         },
       },
       required: ["word", "meaning"],
     },
     coverPrompt: {
-      type: Type.STRING,
+      type: "string",
       description:
         "A rich, text-free front-facing illustration scene prompt for the front cover where the main character's face is clearly and prominently visible.",
     },
     pages: {
-      type: Type.ARRAY,
+      type: "array",
       items: {
-        type: Type.OBJECT,
+        type: "object",
         properties: {
-          pageNumber: { type: Type.INTEGER },
+          pageNumber: { type: "integer" },
           chapterBadge: {
-            type: Type.STRING,
+            type: "string",
             description:
-              "A short playful spread header (e.g., 'Part I • The Missing Spark' or 'Letter R • The Roller-Skating Raccoon').",
+              "A short spread header (e.g., 'Before Us' or 'Part I • The Missing Spark').",
           },
           soundEffect: {
-            type: Type.STRING,
+            type: "string",
             description:
-              "A fun read-aloud sound word matching this page's action (e.g., 'WHOOOSH!', 'POOF-PUFF!', 'SPLISH-SPLASH!', 'SHHH-TWINKLE...').",
+              "A fun read-aloud sound word matching this page's action (or empty string for adult keepsakes).",
           },
           text: {
-            type: Type.STRING,
+            type: "string",
             description:
               "The rich read-aloud story text for this page. Use \\n line breaks for poetic stanzas or rhythmic beats.",
           },
           interactiveCue: {
-            type: Type.STRING,
+            type: "string",
             description:
-              "A Wonderbly-style parent-child interactive prompt (1 short sentence starting with 'Look & Play:', 'Act It Out:', 'Count Together:', or 'Whisper Together:') inviting the child to point, count, wiggle, or answer.",
+              "A parent-child interactive prompt (or empty string for adult keepsakes).",
           },
           imagePrompt: {
-            type: Type.STRING,
+            type: "string",
             description:
-              "A vivid, text-free scene prompt for an AI illustrator matching this exact page, framed so the child's face is clearly visible (front or three-quarter view, never facing away).",
+              "A vivid, text-free scene prompt for an AI illustrator matching this exact page, framed so faces are clearly visible (front or three-quarter view, never facing away).",
           },
         },
         required: [
@@ -122,6 +124,8 @@ function shouldTryNextStoryModel(error: unknown): boolean {
     msg.includes("Quota exceeded") ||
     msg.includes("FreeTier") ||
     msg.includes("Free Tier") ||
+    msg.includes("paid tier") ||
+    msg.includes("Paid tier") ||
     msg.includes("not available") ||
     msg.includes("no longer available") ||
     msg.includes("not found")
@@ -129,6 +133,7 @@ function shouldTryNextStoryModel(error: unknown): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = performance.now();
   const apiKey = resolveApiKey(req);
   if (!apiKey) {
     return NextResponse.json(
@@ -141,12 +146,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let requestedKind = "unknown";
+  let usedModel: string = STORY_MODELS[0];
+
   try {
     const body = (await req.json()) as
       | { kind: "adventure"; data: AdventureFormData }
       | { kind: "family"; data: FamilyFormData }
       | { kind: "valentine"; data: ValentineFormData };
 
+    requestedKind = body.kind || "unknown";
     const ai = new GoogleGenAI({ apiKey });
 
     let prompt = "";
@@ -283,7 +292,7 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
 `;
     } else if (body.kind === "valentine") {
       systemInstruction =
-        "You are an acclaimed literary picture-book author writing an intimate, heirloom Valentine's Day keepsake book for a couple who are new parents. Your prose is understated, honest, warm, and deeply specific — never greeting-card clichés, never childish rhyme, never cheesy sound effects. You weave the couple's six real details gracefully into grammatically natural, emotionally resonant spreads while preserving exact quotes and motifs. Output strictly valid JSON matching the schema.";
+        "You are an acclaimed literary picture-book author writing an intimate, heirloom keepsake book for a couple who are new parents. Your prose is understated, honest, warm, and deeply specific — never greeting-card clichés, never childish rhyme, never cheesy sound effects. You weave the couple's six real details gracefully into grammatically natural, emotionally resonant spreads while preserving exact quotes and motifs. Output strictly valid JSON matching the schema.";
       prompt = buildValentineGeminiPrompt(body.data);
     } else {
       return NextResponse.json(
@@ -294,40 +303,40 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
 
     let lastError: unknown = null;
     for (const model of STORY_MODELS) {
+      usedModel = model;
       try {
         const isGemini4 = model.startsWith("gemini-4");
-        const response = await ai.models.generateContent({
+        const interaction = await ai.interactions.create({
           model,
-          contents: prompt,
-          config: {
-            systemInstruction,
-            responseMimeType: "application/json",
-            responseSchema: STORY_SCHEMA,
-            ...(isGemini4
-              ? {
-                  thinkingConfig: {
-                    thinkingLevel: ThinkingLevel.LOW,
-                  },
-                }
-              : {
-                  temperature: 0.82,
-                }),
+          input: prompt,
+          system_instruction: systemInstruction,
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: STORY_JSON_SCHEMA,
+          },
+          generation_config: {
+            thinking_level: isGemini4 ? "medium" : "low",
           },
         });
 
-        const rawText = response.text?.trim();
+        const rawText = interaction.output_text?.trim();
         if (!rawText) {
           throw new Error("Gemini returned an empty story response.");
         }
 
         const parsed = JSON.parse(rawText);
 
-        // Hard guardrail: for Valentine's keepsakes, Pages 11 & 12 are ALWAYS verbatim
-        // (never AI-paraphrased), and toddler chrome (sound effects / cues) is stripped.
+        // Hard guardrail: for Couples Keepsakes, Pages 11 & 12 are ALWAYS verbatim
+        // (never AI-paraphrased), user-chosen title/subtitle/refrain are preserved,
+        // and toddler chrome (sound effects / cues) is stripped.
         if (body.kind === "valentine" && Array.isArray(parsed.pages)) {
+          const pubMeta = resolveValentinePublishingMeta(body.data);
           const exact11 = buildVerbatimPage11Text(body.data);
           const exact12 = buildVerbatimPage12Text(body.data);
-          parsed.title = "Look What Love Made";
+          parsed.title = pubMeta.title;
+          parsed.subtitle = pubMeta.subtitle;
+          parsed.refrain = pubMeta.refrain;
           parsed.wonderWord = undefined;
           parsed.pages = parsed.pages.map(
             (
@@ -362,6 +371,17 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
           );
         }
 
+        metric("story.generated", 1, {
+          outcome: "success",
+          kind: requestedKind,
+          model,
+        });
+        metric("story.duration_ms", performance.now() - startedAt, {
+          outcome: "success",
+          kind: requestedKind,
+          model,
+        });
+
         return NextResponse.json({ ...parsed, model });
       } catch (err) {
         lastError = err;
@@ -377,6 +397,16 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
 
     throw lastError || new Error("No compatible Gemini story model available.");
   } catch (error) {
+    metric("story.generated", 1, {
+      outcome: "error",
+      kind: requestedKind,
+      model: usedModel,
+    });
+    metric("story.duration_ms", performance.now() - startedAt, {
+      outcome: "error",
+      kind: requestedKind,
+      model: usedModel,
+    });
     const message =
       error instanceof Error ? error.message : "Failed to generate story.";
     console.error("[BookMagic] /api/generate-story error:", error);

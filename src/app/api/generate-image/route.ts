@@ -1,4 +1,5 @@
-import { GoogleGenAI, Modality } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
+import { metric } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
 import { ART_STYLES } from "@/lib/constants";
 import { IMAGE_MODELS } from "@/lib/models";
@@ -12,6 +13,10 @@ interface FaceReference {
   base64: string;
   mimeType: string;
 }
+
+type InputBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mime_type: "image/png" | "image/jpeg" | "image/webp" | (string & {}) };
 
 function resolveApiKey(req: NextRequest): string | null {
   const headerKey = req.headers.get("x-gemini-api-key")?.trim();
@@ -53,6 +58,7 @@ function formatImageError(errors: string[]): string {
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = performance.now();
   const apiKey = resolveApiKey(req);
   if (!apiKey) {
     return NextResponse.json(
@@ -65,6 +71,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let requestedMode = "page";
+  let usedModel: string = IMAGE_MODELS[0];
+
   try {
     const body = (await req.json()) as {
       prompt: string;
@@ -76,6 +85,7 @@ export async function POST(req: NextRequest) {
       styleAnchor?: { base64: string; mimeType: string } | null;
     };
 
+    requestedMode = body.mode || "page";
     const ai = new GoogleGenAI({ apiKey });
     const styleDirective =
       ART_STYLES.find((s) => s.id === body.artStyle)?.promptStyle ||
@@ -98,36 +108,38 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const parts: Array<
-      { inlineData: { data: string; mimeType: string } } | { text: string }
-    > = [];
+    const inputBlocks: InputBlock[] = [];
 
     // Attach labeled reference face photos so Nano Banana 2.1 preserves exact facial identity
     faces.forEach((face, idx) => {
-      parts.push({
+      inputBlocks.push({
+        type: "text",
         text: `REFERENCE FACE PHOTO #${idx + 1} — Character: "${face.name}" (${face.role}). Use this EXACT person's real face, eyes, eyebrows, nose, cheeks, smile, skin tone, age, and hairstyle in the generated illustration:`,
       });
-      parts.push({
-        inlineData: {
-          data: face.base64,
-          mimeType: face.mimeType,
-        },
+      inputBlocks.push({
+        type: "image",
+        data: face.base64,
+        mime_type: face.mimeType,
       });
     });
 
     // Attach the book cover as a visual consistency anchor for interior pages
-    if (body.mode === "page" && body.styleAnchor?.base64 && body.styleAnchor?.mimeType) {
-      parts.push({
+    if (
+      body.mode === "page" &&
+      body.styleAnchor?.base64 &&
+      body.styleAnchor?.mimeType
+    ) {
+      inputBlocks.push({
+        type: "text",
         text:
           faces.length > 0
             ? "COVER STYLE & OUTFIT ANCHOR — Match this exact illustration style, brushwork, color palette, and the main character's outfit from the book cover, while keeping the face(s) 100% faithful to the Reference Face Photo(s) above:"
             : "COVER CHARACTER & STYLE ANCHOR — Match this exact illustration style, brushwork, color palette, and keep the illustrated characters' faces, hair, skin tones, and cozy outfits consistent with the book cover:",
       });
-      parts.push({
-        inlineData: {
-          data: body.styleAnchor.base64,
-          mimeType: body.styleAnchor.mimeType,
-        },
+      inputBlocks.push({
+        type: "image",
+        data: body.styleAnchor.base64,
+        mime_type: body.styleAnchor.mimeType,
       });
     }
 
@@ -171,37 +183,44 @@ Art Style: ${styleDirective}.
 Important: Warm heirloom storybook art on subtle cream paper texture, expressive and gentle, with NO text, captions, or letters inside the artwork.`;
     }
 
-    parts.push({ text: finalPrompt });
+    inputBlocks.push({ type: "text", text: finalPrompt });
 
     const aspectRatio = body.mode === "cover" ? "3:4" : "1:1";
     const errors: string[] = [];
 
     for (const model of IMAGE_MODELS) {
+      usedModel = model;
       try {
-        const response = await ai.models.generateContent({
+        const interaction = await ai.interactions.create({
           model,
-          contents: { parts },
-          config: {
-            responseModalities: [Modality.TEXT, Modality.IMAGE],
-            imageConfig: {
-              aspectRatio,
-            },
+          input: inputBlocks,
+          response_format: {
+            type: "image",
+            aspect_ratio: aspectRatio,
           },
         });
 
-        const responseParts = response.candidates?.[0]?.content?.parts || [];
-        for (const part of responseParts) {
-          if (part.inlineData?.data) {
-            const mime = part.inlineData.mimeType || "image/png";
-            return NextResponse.json({
-              imageUrl: `data:${mime};base64,${part.inlineData.data}`,
-              model,
-            });
-          }
+        const generated = interaction.output_image;
+        if (generated?.data) {
+          const mime = generated.mime_type || "image/png";
+          metric("image.generated", 1, {
+            outcome: "success",
+            mode: requestedMode,
+            model,
+          });
+          metric("image.duration_ms", performance.now() - startedAt, {
+            outcome: "success",
+            mode: requestedMode,
+            model,
+          });
+          return NextResponse.json({
+            imageUrl: `data:${mime};base64,${generated.data}`,
+            model,
+          });
         }
-        const finishReason = response.candidates?.[0]?.finishReason;
+
         throw new Error(
-          `Model ${model} returned no image (finishReason: ${finishReason || "unknown"}).`
+          `Model ${model} returned no image (status: ${interaction.status || "unknown"}).`
         );
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
@@ -216,6 +235,17 @@ Important: Warm heirloom storybook art on subtle cream paper texture, expressive
       }
     }
 
+    metric("image.generated", 1, {
+      outcome: "error",
+      mode: requestedMode,
+      model: usedModel,
+    });
+    metric("image.duration_ms", performance.now() - startedAt, {
+      outcome: "error",
+      mode: requestedMode,
+      model: usedModel,
+    });
+
     const friendlyMessage = formatImageError(errors);
     const statusCode = errors.some(
       (e) => e.includes("429") || e.includes("RESOURCE_EXHAUSTED")
@@ -224,6 +254,16 @@ Important: Warm heirloom storybook art on subtle cream paper texture, expressive
       : 500;
     return NextResponse.json({ error: friendlyMessage }, { status: statusCode });
   } catch (error) {
+    metric("image.generated", 1, {
+      outcome: "error",
+      mode: requestedMode,
+      model: usedModel,
+    });
+    metric("image.duration_ms", performance.now() - startedAt, {
+      outcome: "error",
+      mode: requestedMode,
+      model: usedModel,
+    });
     const raw =
       error instanceof Error ? error.message : "Failed to generate illustration.";
     console.error("[BookMagic] /api/generate-image error:", error);

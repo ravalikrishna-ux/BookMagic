@@ -176,22 +176,22 @@ export const LandingView: React.FC<LandingViewProps> = ({
         <div className="valentine-spotlight-copy">
           <span className="valentine-pill">
             <Heart size={13} fill="currentColor" />
-            Valentine&apos;s Edition &bull; For New Parents
+            Couples Keepsake Edition &bull; For New Parents
           </span>
           <h2 id="valentine-spotlight-heading">
-            Look What Love Made: <em>Your</em> story, in six true things.
+            Six True Things: <em>Your</em> love story, bound for keeps.
           </h2>
           <p>
             No generic cartoon forms. Share where you met, one detail only you
             two know, your private language, one honest hard chapter, your
             everyday ritual, and your child&apos;s newest chapter.{" "}
             <strong>Page 11 prints verbatim in your own words</strong>, opposite
-            your real couple photo.
+            your real couple photo — with every title and imprint customizable.
           </p>
           <div className="valentine-spotlight-pills">
             <span>Under 4 minutes on mobile</span>
             <span>30-page Lulu Hardcover</span>
-            <span>Order by Fri, Jan 29 for Feb 12 delivery</span>
+            <span>8 curated title options + custom title</span>
           </div>
           <div className="valentine-spotlight-actions">
             <button
@@ -214,7 +214,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             I knew it was you when you laughed until you cried over burnt toast
             and didn&apos;t care at all.
             <br />
-            I was right. Look what love made.
+            I was right. Every word of it is ours.
             <br />
             Happy Valentine&apos;s Day.&rdquo;
           </p>
@@ -337,9 +337,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <span className="how-step-num">2</span>
             <h3>Preview Every Page Free</h3>
             <p>
-              Gemini 4 Hydrogen quickly writes your personalized story and
-              illustrates your child&apos;s face across every spread — edit any
-              line before printing.
+              Gemini 4 Neon writes your personalized story and illustrates your
+              child&apos;s face across every spread — edit any line before
+              printing.
             </p>
           </div>
           <div className="how-step-card">

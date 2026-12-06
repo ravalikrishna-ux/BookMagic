@@ -22,9 +22,9 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  title: "BookMagic — Look What Love Made (Valentine's Edition)",
+  title: "BookMagic — Six True Things (Customizable Heirloom Keepsakes)",
   description:
-    "A 12-spread personalized Valentine's Day hardcover book for new parents — built from six true things, with Page 11 printed verbatim in your own words.",
+    "A 12-spread personalized keepsake hardcover book for couples and new parents — built from six true things, fully customizable for final publishing.",
 };
 
 export default function RootLayout({

@@ -11,7 +11,11 @@ import {
   buildPreviewAdventureBook,
   buildPreviewFamilyBook,
 } from "@/lib/fallbackGenerator";
-import { PRIMARY_IMAGE_MODEL, PRIMARY_STORY_MODEL } from "@/lib/models";
+import {
+  PRIMARY_IMAGE_MODEL,
+  PRIMARY_STORY_MODEL,
+  PRIMARY_STORY_MODEL_LABEL,
+} from "@/lib/models";
 import {
   clearWizardDraft,
   deleteBookFromLibrary,
@@ -25,6 +29,12 @@ import {
   savePortraitToLibrary,
   saveWizardDraft,
 } from "@/lib/storage";
+import {
+  SITE_THEME_PRESETS,
+  SITE_THEME_STORAGE_KEY,
+  SiteThemeColors,
+  applyThemeToDocument,
+} from "@/lib/themes";
 import {
   AdventureFormData,
   BookPage,
@@ -47,6 +57,7 @@ import {
   buildVerbatimPage11Text,
   buildVerbatimPage12Text,
   canUsePrebuiltValentinePages,
+  resolveValentinePublishingMeta,
 } from "@/lib/valentineStory";
 import { AdventureWizard } from "./AdventureWizard";
 import { BookReader } from "./BookReader";
@@ -57,10 +68,11 @@ import { GeneratingOverlay } from "./GeneratingOverlay";
 import { Header } from "./Header";
 import { LandingView } from "./LandingView";
 import { SettingsModal } from "./SettingsModal";
+import { ThemePlayground } from "./ThemePlayground";
 import { ValentineWizard } from "./ValentineWizard";
 
 /**
- * When true, only the Valentine's Edition ("Look What Love Made") flow,
+ * When true, only the Six True Things Keepsake Edition flow,
  * interactive reader, and bookshelf are exposed. Flip to false to restore
  * the full storefront, children's adventures, family story, and portraits.
  */
@@ -160,6 +172,14 @@ export const BookMagicApp: React.FC = () => {
   const [aiStatusLoading, setAiStatusLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [themePresetId, setThemePresetId] = useState<string | null>(
+    SITE_THEME_PRESETS[0].id
+  );
+  const [themeColors, setThemeColors] = useState<SiteThemeColors>(
+    SITE_THEME_PRESETS[0].colors
+  );
+
   const [isGenerating, setIsGenerating] = useState(false);
   const [genTitle, setGenTitle] = useState("Binding your storybook...");
   const [genDetail, setGenDetail] = useState("");
@@ -171,6 +191,62 @@ export const BookMagicApp: React.FC = () => {
   const undoTimerRef = useRef<number | null>(null);
 
   const aiConnected = hasServerKey || Boolean(customApiKey);
+
+  useEffect(() => {
+    applyThemeToDocument(themeColors);
+  }, [themeColors]);
+
+  const saveThemePreference = useCallback(
+    (presetId: string | null, colors: SiteThemeColors) => {
+      if (typeof window === "undefined") return;
+      try {
+        window.localStorage.setItem(
+          SITE_THEME_STORAGE_KEY,
+          JSON.stringify({ presetId, colors })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    []
+  );
+
+  const handleSelectThemePreset = useCallback(
+    (presetId: string) => {
+      const preset = SITE_THEME_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      setThemePresetId(preset.id);
+      setThemeColors(preset.colors);
+      saveThemePreference(preset.id, preset.colors);
+    },
+    [saveThemePreference]
+  );
+
+  const handleChangeThemeColors = useCallback(
+    (nextColors: SiteThemeColors) => {
+      const matching = SITE_THEME_PRESETS.find(
+        (p) =>
+          p.colors.paper.toUpperCase() === nextColors.paper.toUpperCase() &&
+          p.colors.card.toUpperCase() === nextColors.card.toUpperCase() &&
+          p.colors.ink.toUpperCase() === nextColors.ink.toUpperCase() &&
+          p.colors.accent.toUpperCase() === nextColors.accent.toUpperCase() &&
+          p.colors.sage.toUpperCase() === nextColors.sage.toUpperCase() &&
+          p.colors.gold.toUpperCase() === nextColors.gold.toUpperCase()
+      );
+      const nextPresetId = matching ? matching.id : null;
+      setThemePresetId(nextPresetId);
+      setThemeColors(nextColors);
+      saveThemePreference(nextPresetId, nextColors);
+    },
+    [saveThemePreference]
+  );
+
+  const handleResetTheme = useCallback(() => {
+    const def = SITE_THEME_PRESETS[0];
+    setThemePresetId(def.id);
+    setThemeColors(def.colors);
+    saveThemePreference(def.id, def.colors);
+  }, [saveThemePreference]);
 
   const navigateTo = useCallback((nextView: StudioView) => {
     const safeView = normalizeView(nextView);
@@ -263,6 +339,25 @@ export const BookMagicApp: React.FC = () => {
     let active = true;
 
     const init = async () => {
+      if (typeof window !== "undefined") {
+        try {
+          const rawTheme = window.localStorage.getItem(SITE_THEME_STORAGE_KEY);
+          if (rawTheme) {
+            const parsed = JSON.parse(rawTheme) as {
+              presetId?: string | null;
+              colors?: SiteThemeColors;
+            };
+            if (active && parsed?.colors?.paper && parsed?.colors?.accent) {
+              applyThemeToDocument(parsed.colors);
+              setThemePresetId(parsed.presetId ?? null);
+              setThemeColors(parsed.colors);
+            }
+          }
+        } catch {
+          // Ignore malformed theme JSON
+        }
+      }
+
       const storedKey =
         typeof window !== "undefined"
           ? window.sessionStorage.getItem("bookmagic_gemini_key") || ""
@@ -496,7 +591,7 @@ export const BookMagicApp: React.FC = () => {
     setGenTitle(`Creating ${cleanChildName || "Your"}'s Book`);
     setGenDetail(
       useLiveAi
-        ? "Writing personalized story pages with Gemini 4 Hydrogen..."
+        ? `Writing personalized story pages with ${PRIMARY_STORY_MODEL_LABEL}...`
         : "Assembling your free Template Preview..."
     );
     setGenProgress(15);
@@ -819,6 +914,7 @@ export const BookMagicApp: React.FC = () => {
     const giver = valentineData.giverName.trim() || "You";
     const partner = valentineData.partnerName.trim() || "Partner";
     const child = valentineData.childName.trim() || "Baby";
+    const pubMeta = resolveValentinePublishingMeta(valentineData);
     const useRealPhotos = valentineData.characterMode === "photos";
     const hasUploadedFace =
       useRealPhotos &&
@@ -827,11 +923,11 @@ export const BookMagicApp: React.FC = () => {
     setGenError(null);
     setGenHasPhoto(hasUploadedFace);
     setIsGenerating(true);
-    setGenTitle("Binding Look What Love Made");
+    setGenTitle(`Binding "${pubMeta.title}"`);
     setGenDetail(
       useLiveAi
-        ? "Weaving your six true things into 12 heirloom spreads..."
-        : "Assembling your 12-spread Valentine's preview..."
+        ? `Weaving your six true things into 12 heirloom spreads with ${PRIMARY_STORY_MODEL_LABEL}...`
+        : "Assembling your 12-spread keepsake preview..."
     );
     setGenProgress(14);
     if (typeof window !== "undefined") {
@@ -931,7 +1027,7 @@ export const BookMagicApp: React.FC = () => {
       const storyJson = await storyRes.json();
       if (!storyRes.ok) {
         throw new Error(
-          storyJson.error || "Failed to write your Valentine's story."
+          storyJson.error || "Failed to write your keepsake story."
         );
       }
 
@@ -975,7 +1071,7 @@ export const BookMagicApp: React.FC = () => {
       let doneArt = 0;
       let detectedImageModel: string | undefined;
 
-      setGenDetail("Illustrating the front cover of Look What Love Made...");
+      setGenDetail(`Illustrating the front cover of "${pubMeta.title}"...`);
       setGenProgress(24);
 
       const coverResult = await requestIllustration({
@@ -1072,10 +1168,13 @@ export const BookMagicApp: React.FC = () => {
       const finalBook: Storybook = {
         id: `valentine-${Date.now()}`,
         kind: "valentine",
-        title: "Look What Love Made",
-        subtitle: `For ${partner}, from ${giver} — with ${child} in the newest chapter`,
-        dedication: `For ${partner} — every ordinary day with you and ${child} is my favorite story. Happy Valentine's Day.`,
-        refrain: "Look what love made.",
+        title: pubMeta.title,
+        subtitle: pubMeta.subtitle,
+        dedication: pubMeta.dedication,
+        refrain: pubMeta.refrain,
+        publishSettings: pubMeta.imprintPublisher
+          ? { imprintPublisher: pubMeta.imprintPublisher }
+          : undefined,
         coverImageUrl: coverResult.imageUrl || "",
         coverImageError: coverResult.error,
         coverPrompt: storyJson.coverPrompt || "",
@@ -1085,8 +1184,8 @@ export const BookMagicApp: React.FC = () => {
         imageModel: detectedImageModel,
         meta: {
           heroName: `${giver}, ${partner} & ${child}`,
-          themeLabel: "Valentine's Couples Edition",
-          occasionOrTone: "Valentine's Day",
+          themeLabel: "Couples Keepsake Edition",
+          occasionOrTone: pubMeta.signOff.replace(/\.$/, ""),
         },
         valentineMeta: {
           giverName: giver,
@@ -1330,6 +1429,7 @@ export const BookMagicApp: React.FC = () => {
           aiConnected={aiConnected}
           aiStatusLoading={aiStatusLoading}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenThemes={() => setThemeOpen(true)}
         />
       )}
 
@@ -1410,6 +1510,7 @@ export const BookMagicApp: React.FC = () => {
                 savedCount={valentineSavedCount}
                 aiConnected={aiConnected}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onOpenThemes={() => setThemeOpen(true)}
                 error={genError}
               />
             )}
@@ -1480,7 +1581,7 @@ export const BookMagicApp: React.FC = () => {
             <span>
               <strong>BookMagic</strong> —{" "}
               {VALENTINE_ONLY_MODE
-                ? "Look What Love Made • Valentine's Edition"
+                ? "Six True Things • Customizable Keepsake Hardcovers"
                 : "Personalized AI Storybooks & Family Keepsakes"}
             </span>
             <span>
@@ -1489,6 +1590,28 @@ export const BookMagicApp: React.FC = () => {
           </div>
         </footer>
       )}
+
+      <ThemePlayground
+        isOpen={themeOpen}
+        onOpen={() => setThemeOpen(true)}
+        onClose={() => setThemeOpen(false)}
+        activePresetId={themePresetId}
+        colors={themeColors}
+        onSelectPreset={handleSelectThemePreset}
+        onChangeColors={handleChangeThemeColors}
+        onReset={handleResetTheme}
+        hasActiveBook={Boolean(activeBook)}
+        onApplyAccentToBook={(accentHex) => {
+          if (!activeBook) return;
+          handleUpdateBook({
+            ...activeBook,
+            publishSettings: {
+              ...(activeBook.publishSettings || {}),
+              accentColorHex: accentHex,
+            },
+          });
+        }}
+      />
 
       <SettingsModal
         isOpen={settingsOpen}

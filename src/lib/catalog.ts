@@ -14,13 +14,13 @@ export const ONE_TIME_PRICE = 44.99;
 
 export const CATALOG_BOOKS: CatalogBook[] = [
   {
-    id: "look-what-love-made",
-    title: "Look What Love Made",
-    outcomeBadge: "Valentine's Edition • New Parents",
+    id: "six-true-things",
+    title: "Six True Things",
+    outcomeBadge: "Couples Keepsake • New Parents",
     description:
-      "Your love story — from the day you met to the third person in your Sunday ritual. Built from six true things, with Page 11 printed verbatim in your own words.",
+      "Your love story — from the day you met to the third person in your Sunday ritual. Built from six true things, with customizable cover titles and Page 11 printed verbatim.",
     coverImage: "/images/scene-family.jpg",
-    ageRange: "For New Parents (1 Child)",
+    ageRange: "For Couples & New Parents",
     category: "Birthdays & Holidays",
     isBestSeller: true,
     kind: "valentine",
@@ -38,7 +38,7 @@ export const CATALOG_BOOKS: CatalogBook[] = [
       narrativeStyle: "lyrical",
       qualities: ["Kindness", "Gentle Heart"],
       premise:
-        "A 12-spread heirloom Valentine's couples book for new parents built from six true things, closing with a verbatim love letter on Page 11.",
+        "A 12-spread heirloom couples book for new parents built from six true things, closing with a verbatim love letter on Page 11.",
     },
   },
   {
@@ -455,7 +455,7 @@ export const PARENT_REVIEWS = [
 export const PARENT_FAQS = [
   {
     q: "How does a personalized BookMagic book work?",
-    a: "Pick any story from our shelf, upload one clear front-facing photo of your child, and enter their name. Gemini 4 Hydrogen writes your personalized edition and illustrates your child's recognizable likeness across every spread.",
+    a: "Pick any story from our shelf, upload one clear front-facing photo of your child, and enter their name. Gemini 4 Neon writes your personalized edition and illustrates your child's recognizable likeness across every spread.",
   },
   {
     q: "Can I see a free personalized preview before buying a hardcover?",

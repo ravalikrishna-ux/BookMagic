@@ -9,11 +9,22 @@ const COLOR_CREAM = rgb(0.985, 0.969, 0.938);
 const COLOR_LINEN = rgb(0.945, 0.914, 0.855);
 const COLOR_INK = rgb(0.122, 0.141, 0.169);
 const COLOR_MUTED = rgb(0.35, 0.38, 0.42);
-const COLOR_ACCENT = rgb(0.784, 0.333, 0.239);
+const DEFAULT_COLOR_ACCENT = rgb(0.784, 0.333, 0.239);
 const COLOR_GOLD = rgb(0.722, 0.541, 0.243);
 const COLOR_SAGE = rgb(0.247, 0.4, 0.345);
 const COLOR_SAGE_BG = rgb(0.902, 0.941, 0.925);
 const COLOR_WHITE = rgb(1, 1, 1);
+
+function resolveAccentPdfColor(hex?: string) {
+  const clean = (hex || "").replace("#", "").trim();
+  if (/^[0-9A-Fa-f]{6}$/.test(clean)) {
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    return rgb(r, g, b);
+  }
+  return DEFAULT_COLOR_ACCENT;
+}
 
 /**
  * Normalizes Unicode characters to WinAnsi-safe equivalents for pdf-lib StandardFonts.
@@ -155,9 +166,22 @@ export async function generateLuluInteriorPdf(
   config: LuluPrintConfig
 ): Promise<{ bytes: Uint8Array; filename: string; pageCount: number }> {
   const specs = computeLuluSpecs(config, book.pages.length);
+  const pub = book.publishSettings || {};
+  const COLOR_ACCENT = resolveAccentPdfColor(pub.accentColorHex);
+  const publisherName =
+    sanitizePdfText(pub.imprintPublisher || "") ||
+    "BookMagic Keepsake Publishing";
+  const editionKicker =
+    sanitizePdfText(
+      pub.coverKicker ||
+        (pub.imprintPublisher
+          ? pub.imprintPublisher
+          : "BOOKMAGIC PERSONALIZED EDITION")
+    ).toUpperCase();
+
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(sanitizePdfText(book.title));
-  pdfDoc.setAuthor("BookMagic Personalized Publishing");
+  pdfDoc.setAuthor(publisherName);
   pdfDoc.setSubject(`Lulu POD ${specs.podPackageId}`);
 
   const fontSerif = await pdfDoc.embedFont(StandardFonts.TimesRoman);
@@ -209,7 +233,11 @@ export async function generateLuluInteriorPdf(
     const p = newCreamPage();
     const titleLines = wrapLines(book.title, fontSerifBold, 24, innerW);
     drawCenteredLines(p, titleLines, fontSerifBold, 24, pageH * 0.6, 32, COLOR_INK);
-    const sub = sanitizePdfText(`A BookMagic Keepsake Edition for ${book.meta.heroName}`);
+    const sub = sanitizePdfText(
+      pub.imprintPublisher
+        ? `${pub.imprintPublisher} • For ${book.meta.heroName}`
+        : `A Keepsake Edition for ${book.meta.heroName}`
+    );
     drawCenteredLines(p, [sub], fontSerifItalic, 13, pageH * 0.48, 20, COLOR_MUTED);
   }
 
@@ -217,19 +245,21 @@ export async function generateLuluInteriorPdf(
   {
     const p = newCreamPage();
     const year = new Date().getFullYear();
+    const cityYearLine = sanitizePdfText(pub.imprintCityYear || "");
     const lines = [
       sanitizePdfText(book.title),
       sanitizePdfText(book.subtitle),
+      ...(cityYearLine ? [cityYearLine] : []),
       "",
       `Created exclusively for ${sanitizePdfText(book.meta.heroName)}.`,
       `Illustration Style: ${sanitizePdfText(book.artStyle)}`,
       `Print Specification: Lulu ${specs.trim.dimensionsLabel}`,
       `POD Package ID: ${specs.podPackageId}`,
       "",
-      `Copyright (c) ${year} BookMagic Family Keepsake Edition.`,
+      `Copyright (c) ${year} ${publisherName}.`,
       "Printed on demand via Lulu Press. All personal memories reserved.",
     ];
-    let y = safeMargin + 150;
+    let y = safeMargin + 165;
     for (const line of lines) {
       if (line) {
         p.drawText(line, {
@@ -255,8 +285,17 @@ export async function generateLuluInteriorPdf(
       borderColor: COLOR_GOLD,
       borderWidth: 1,
     });
-    const kicker = "BOOKMAGIC PERSONALIZED EDITION";
-    drawCenteredLines(p, [kicker], fontSansBold, 9.5, pageH * 0.76, 14, COLOR_GOLD);
+    if (editionKicker) {
+      drawCenteredLines(
+        p,
+        [editionKicker],
+        fontSansBold,
+        9.5,
+        pageH * 0.76,
+        14,
+        COLOR_GOLD
+      );
+    }
     const titleLines = wrapLines(book.title, fontSerifBold, 30, innerW - 40);
     const afterTitleY = drawCenteredLines(
       p,
@@ -557,9 +596,19 @@ export async function generateLuluInteriorPdf(
   // --- CLOSING PAGE 1: The End & Tonight's Extraordinary Word ---
   {
     const p = newCreamPage();
-    drawCenteredLines(p, ["THE END"], fontSerifBold, 28, pageH * 0.68, 34, COLOR_INK);
+    const closingTitle =
+      sanitizePdfText(pub.closingHeading || "THE END").toUpperCase();
+    drawCenteredLines(
+      p,
+      [closingTitle],
+      fontSerifBold,
+      28,
+      pageH * 0.68,
+      34,
+      COLOR_INK
+    );
     const endLines = wrapLines(
-      `Bound with endless love for ${book.meta.heroName}.`,
+      pub.closingSubline || `Bound with endless love for ${book.meta.heroName}.`,
       fontSerifItalic,
       14,
       innerW - 40
@@ -667,9 +716,15 @@ export async function generateLuluInteriorPdf(
   // --- FINAL PAGE: Clean Colophon (Bottom-right kept clear for Lulu barcode) ---
   {
     const p = newCreamPage();
+    const colophonMark = sanitizePdfText(
+      pub.imprintPublisher || "BOOKMAGIC"
+    ).toUpperCase();
+    const colophonSub = sanitizePdfText(
+      pub.imprintCityYear || "Personalized Stories Made With Love"
+    );
     drawCenteredLines(
       p,
-      ["BOOKMAGIC"],
+      [colophonMark],
       fontSerifBold,
       14,
       pageH * 0.56,
@@ -678,7 +733,7 @@ export async function generateLuluInteriorPdf(
     );
     drawCenteredLines(
       p,
-      ["Personalized Stories Made With Love"],
+      [colophonSub],
       fontSerifItalic,
       11,
       pageH * 0.51,
@@ -711,9 +766,14 @@ export async function generateLuluCoverPdf(
   overrideCoverDims?: { widthIn: number; heightIn: number }
 ): Promise<{ bytes: Uint8Array; filename: string }> {
   const specs = computeLuluSpecs(config, book.pages.length);
+  const pub = book.publishSettings || {};
+  const COLOR_ACCENT = resolveAccentPdfColor(pub.accentColorHex);
+  const publisherName =
+    sanitizePdfText(pub.imprintPublisher || "") || "BookMagic Publishing";
+
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(`${sanitizePdfText(book.title)} - Lulu Cover`);
-  pdfDoc.setAuthor("BookMagic Personalized Publishing");
+  pdfDoc.setAuthor(publisherName);
 
   const fontSerifBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
   const fontSerifItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
@@ -749,7 +809,7 @@ export async function generateLuluCoverPdf(
       color: COLOR_ACCENT,
     });
     if (spineW >= 16) {
-      const spineTitle = sanitizePdfText(book.title);
+      const spineTitle = sanitizePdfText(pub.spineTitle || book.title);
       const fontSize = Math.min(11, Math.max(7.5, spineW * 0.45));
       const textW = fontSerifBold.widthOfTextAtSize(spineTitle, fontSize);
       page.drawText(spineTitle, {
@@ -821,18 +881,26 @@ export async function generateLuluCoverPdf(
   const backSafe = 0.65 * PT_PER_IN;
   const backInnerW = trimW - backSafe * 2;
   const blurb =
+    pub.backCoverBlurb ||
     book.refrain ||
-    `A one-of-a-kind BookMagic keepsake starring ${book.meta.heroName} — crafted with love to be read aloud again and again.`;
+    `A one-of-a-kind keepsake starring ${book.meta.heroName} — crafted with love to be read aloud again and again.`;
 
-  const kicker = "A BOOKMAGIC PERSONALIZED EDITION";
-  const kickerW = fontSansBold.widthOfTextAtSize(kicker, 8.5);
-  page.drawText(kicker, {
-    x: backX + (trimW - kickerW) / 2,
-    y: wrapPt + trimH * 0.68,
-    size: 8.5,
-    font: fontSansBold,
-    color: COLOR_GOLD,
-  });
+  const kicker = sanitizePdfText(
+    pub.coverKicker ||
+      (pub.imprintPublisher
+        ? pub.imprintPublisher
+        : "A PERSONALIZED KEEPSAKE EDITION")
+  ).toUpperCase();
+  if (kicker) {
+    const kickerW = fontSansBold.widthOfTextAtSize(kicker, 8.5);
+    page.drawText(kicker, {
+      x: backX + (trimW - kickerW) / 2,
+      y: wrapPt + trimH * 0.68,
+      size: 8.5,
+      font: fontSansBold,
+      color: COLOR_GOLD,
+    });
+  }
 
   const blurbLines = wrapLines(`"${blurb}"`, fontSerifItalic, 14, backInnerW);
   let by = wrapPt + trimH * 0.61;
@@ -849,7 +917,7 @@ export async function generateLuluCoverPdf(
   }
 
   // Keep lower-right back cover clear for Lulu's printer barcode; place colophon on lower-left
-  page.drawText("BookMagic Publishing", {
+  page.drawText(publisherName, {
     x: backX + backSafe,
     y: wrapPt + backSafe,
     size: 9,

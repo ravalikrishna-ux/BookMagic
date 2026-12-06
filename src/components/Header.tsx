@@ -7,8 +7,10 @@ import {
   Gift,
   Heart,
   Library,
+  Palette,
   Settings,
 } from "lucide-react";
+import { PRIMARY_STORY_MODEL_LABEL } from "@/lib/models";
 import { StudioView } from "@/lib/types";
 
 interface HeaderProps {
@@ -19,6 +21,7 @@ interface HeaderProps {
   aiConnected: boolean;
   aiStatusLoading: boolean;
   onOpenSettings: () => void;
+  onOpenThemes?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -29,15 +32,23 @@ export const Header: React.FC<HeaderProps> = ({
   aiConnected,
   aiStatusLoading,
   onOpenSettings,
+  onOpenThemes,
 }) => {
   return (
     <div className="header-stack no-print">
       <div className="announcement-bar">
         <div className="container announcement-inner">
           <span>
-            <Gift size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
-            <strong>Look What Love Made</strong> — Valentine&apos;s Edition for
-            New Parents &bull; Order hardcover by Fri, Jan 29 for Feb 12 delivery
+            <Gift
+              size={13}
+              style={{
+                display: "inline",
+                verticalAlign: "-2px",
+                marginRight: 6,
+              }}
+            />
+            <strong>Six True Things</strong> — Personalized Keepsake Hardcovers
+            for Couples &amp; New Parents &bull; Fully customizable for print
           </span>
           <button
             type="button"
@@ -63,7 +74,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span>
               <span className="brand-name">BookMagic</span>
               <span className="brand-tagline">
-                Valentine&apos;s Edition &bull; Look What Love Made
+                Heirloom Publishing &bull; Six True Things
               </span>
             </span>
           </button>
@@ -75,7 +86,10 @@ export const Header: React.FC<HeaderProps> = ({
               className={`nav-pill nav-pill-valentine ${activeView === "valentine" ? "active" : ""}`}
               onClick={() => onNavigate("valentine")}
             >
-              <Heart size={14} fill={activeView === "valentine" ? "currentColor" : "none"} />
+              <Heart
+                size={14}
+                fill={activeView === "valentine" ? "currentColor" : "none"}
+              />
               Six True Things
             </button>
             <button
@@ -101,6 +115,16 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           <div className="header-actions">
+            {onOpenThemes && (
+              <button
+                id="nav-theme-studio"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenThemes}
+              >
+                <Palette size={14} /> Themes
+              </button>
+            )}
             <button
               id="nav-start-story"
               type="button"
@@ -119,7 +143,7 @@ export const Header: React.FC<HeaderProps> = ({
                 aiStatusLoading
                   ? "Checking Gemini AI status..."
                   : aiConnected
-                    ? "Gemini 4 Hydrogen Connected — Click to manage API key"
+                    ? `${PRIMARY_STORY_MODEL_LABEL} Connected — Click to manage API key`
                     : "Preview Mode — Click to connect Gemini API key"
               }
             >

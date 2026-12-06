@@ -179,6 +179,12 @@ export interface ValentineFormData {
   giverName: string;
   partnerName: string;
   childName: string;
+  bookTitlePresetId?: string;
+  customTitle?: string;
+  customSubtitle?: string;
+  closingLine?: string;
+  occasionSignOff?: string;
+  imprintPublisher?: string;
   meetingChip: ValentineMeetingChip;
   meetingPlace: string;
   detailOnlyYouKnow: string;
@@ -214,6 +220,17 @@ export interface WonderWord {
   meaning: string;
 }
 
+export interface PublishSettings {
+  coverKicker?: string;
+  spineTitle?: string;
+  backCoverBlurb?: string;
+  imprintPublisher?: string;
+  imprintCityYear?: string;
+  closingHeading?: string;
+  closingSubline?: string;
+  accentColorHex?: string;
+}
+
 export interface BookPage {
   pageNumber: number;
   chapterBadge?: string;
@@ -238,6 +255,7 @@ export interface Storybook {
   dedication: string;
   refrain?: string;
   wonderWord?: WonderWord;
+  publishSettings?: PublishSettings;
   coverImageUrl: string;
   coverImageError?: string;
   isRegeneratingCover?: boolean;

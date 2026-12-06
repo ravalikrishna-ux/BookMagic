@@ -1,12 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  AlertTriangle,
-  BookOpen,
-  Heart,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, BookOpen, Heart, Trash2 } from "lucide-react";
 import { SavedPortrait, Storybook, StudioView } from "@/lib/types";
 import { SAMPLE_VALENTINE_BOOK } from "@/lib/valentineStory";
 
@@ -45,11 +40,11 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
       <div className="section-heading">
         <div>
           <p className="section-kicker">Saved Locally in Your Browser</p>
-          <h1 className="section-title">My Valentine&apos;s Books</h1>
+          <h1 className="section-title">My Keepsake Books</h1>
           <p className="section-desc">
-            Every edition of <em>Look What Love Made</em> you create is saved
-            right here so you can re-read, edit Page 11, or export print-ready
-            hardcover PDFs anytime.
+            Every personalized keepsake edition you create is saved right here so
+            you can re-read, customize cover &amp; imprint details, edit Page
+            11, or export print-ready hardcover PDFs anytime.
           </p>
         </div>
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -58,7 +53,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             className="btn btn-primary btn-sm"
             onClick={() => onNavigate("valentine")}
           >
-            <Heart size={15} /> Create Look What Love Made
+            <Heart size={15} /> Create a New Keepsake Book
           </button>
         </div>
       </div>
@@ -76,7 +71,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               margin: "0 0 8px",
             }}
           >
-            Your Valentine&apos;s keepsake starts with six true things
+            Your keepsake hardcover starts with six true things
           </h2>
           <p
             style={{
@@ -85,9 +80,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               margin: "0 auto 22px",
             }}
           >
-            Answer six quick prompts in under 4 minutes to create your 12-spread
-            edition of <em>Look What Love Made</em> — saved automatically right
-            here.
+            Answer six quick prompts in under 4 minutes, pick or write your own
+            custom cover title, and save your 12-spread edition automatically
+            right here.
           </p>
           <button
             type="button"
@@ -111,7 +106,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 <h3>{book.title}</h3>
                 <p>{book.subtitle}</p>
                 <div className="book-card-meta">
-                  <span className="meta-chip">{book.meta.themeLabel}</span>
+                  <span className="meta-chip">
+                    {book.publishSettings?.imprintPublisher ||
+                      book.meta.themeLabel}
+                  </span>
                   <span className="meta-chip">
                     {`${book.pages.length} Spreads`}
                   </span>
@@ -125,7 +123,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                     className="btn btn-primary btn-sm"
                     onClick={() => onOpenBook(book)}
                   >
-                    <BookOpen size={14} /> Open Book
+                    <BookOpen size={14} /> Open &amp; Customize
                   </button>
                   <button
                     type="button"
@@ -152,7 +150,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         <div className="section-heading">
           <div>
             <p className="section-kicker">Sample Edition</p>
-            <h2 className="section-title">Peek Inside Look What Love Made</h2>
+            <h2 className="section-title">
+              Peek Inside &ldquo;{SAMPLE_VALENTINE_BOOK.title}&rdquo;
+            </h2>
           </div>
         </div>
         <div className="sample-grid">

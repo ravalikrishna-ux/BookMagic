@@ -7,13 +7,15 @@ import {
   ArrowRight,
   BookmarkCheck,
   Edit3,
+  Feather,
   Heart,
   Package,
   Printer,
   RefreshCw,
 } from "lucide-react";
 import { BookPage, Storybook } from "@/lib/types";
-import { LuluPrintModal } from "./LuluPrintModal";
+import { VALENTINE_TITLE_OPTIONS } from "@/lib/valentineStory";
+import { LuluModalTab, LuluPrintModal } from "./LuluPrintModal";
 
 interface BookReaderProps {
   book: Storybook;
@@ -54,14 +56,21 @@ export const BookReader: React.FC<BookReaderProps> = ({
   aiConnected,
 }) => {
   const [spreadIndex, setSpreadIndex] = useState(0);
+  const [editingCover, setEditingCover] = useState(false);
   const [editingPageNum, setEditingPageNum] = useState<number | null>(null);
   const [editingDedication, setEditingDedication] = useState(false);
   const [luluOpen, setLuluOpen] = useState(false);
+  const [luluInitialTab, setLuluInitialTab] = useState<LuluModalTab>("imprint");
   const [toast, setToast] = useState<{
     message: string;
     tone: "success" | "info" | "error";
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  const openPublishModal = (tab: LuluModalTab) => {
+    setLuluInitialTab(tab);
+    setLuluOpen(true);
+  };
 
   const showToast = (
     message: string,
@@ -86,7 +95,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
     const list: [SpreadSlot, SpreadSlot][] = [];
     list.push([{ type: "cover" }, null]);
     if (book.pages.length > 0) {
-      list.push([{ type: "dedication" }, { type: "page", page: book.pages[0] }]);
+      list.push([
+        { type: "dedication" },
+        { type: "page", page: book.pages[0] },
+      ]);
       for (let i = 1; i < book.pages.length; i += 2) {
         const left: SpreadSlot = { type: "page", page: book.pages[i] };
         const right: SpreadSlot =
@@ -130,11 +142,11 @@ export const BookReader: React.FC<BookReaderProps> = ({
 
   const currentSpread = spreads[spreadIndex] || [null, null];
 
-  const handlePageTextChange = (pageNumber: number, newText: string) => {
+  const handlePagePatch = (pageNumber: number, patch: Partial<BookPage>) => {
     const nextBook: Storybook = {
       ...book,
       pages: book.pages.map((p) =>
-        p.pageNumber === pageNumber ? { ...p, text: newText } : p
+        p.pageNumber === pageNumber ? { ...p, ...patch } : p
       ),
     };
     onUpdateBook(nextBook);
@@ -154,7 +166,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
     if (left?.type === "page") {
       return `Page ${left.page.pageNumber} & Back Cover`;
     }
-    return "The End";
+    return book.publishSettings?.closingHeading || "The End";
   };
 
   const starringFaces = (book.referenceFaces || []).filter(
@@ -191,8 +203,11 @@ export const BookReader: React.FC<BookReaderProps> = ({
     }
   };
 
+  const pub = book.publishSettings || {};
+
   const metaSubtitleParts = [
     book.subtitle,
+    pub.imprintPublisher ? pub.imprintPublisher : null,
     book.artStyle,
     book.imageModel
       ? book.imageModel
@@ -272,7 +287,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
               fontWeight: 700,
             }}
           >
-            BookMagic Heirloom Edition
+            {pub.imprintPublisher || "Heirloom Keepsake Edition"}
           </p>
           <h2
             style={{
@@ -281,7 +296,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
               margin: "0 0 12px",
             }}
           >
-            The End
+            {pub.closingHeading || "The End"}
           </h2>
           <p
             style={{
@@ -290,7 +305,8 @@ export const BookReader: React.FC<BookReaderProps> = ({
               margin: "0 0 18px",
             }}
           >
-            {`Bound with love for ${book.meta.heroName.trim() || "your family"}. Ready to read again tonight or print as a keepsake booklet.`}
+            {pub.closingSubline ||
+              `Bound with love for ${book.meta.heroName.trim() || "your family"}. Ready to read again tonight or publish as a keepsake hardcover.`}
           </p>
 
           {book.wonderWord && (
@@ -315,9 +331,9 @@ export const BookReader: React.FC<BookReaderProps> = ({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => setLuluOpen(true)}
+              onClick={() => openPublishModal("imprint")}
             >
-              <Package size={15} /> Order Hardcover Keepsake
+              <Feather size={15} /> Customize &amp; Publish Hardcover
             </button>
             <button
               type="button"
@@ -359,7 +375,9 @@ export const BookReader: React.FC<BookReaderProps> = ({
                 <div className="gift-photo-mat">
                   <img
                     src={displayPhoto}
-                    alt={page.framedPhotoCaption || "Framed couple keepsake photo"}
+                    alt={
+                      page.framedPhotoCaption || "Framed couple keepsake photo"
+                    }
                   />
                   {page.framedPhotoCaption && (
                     <span className="gift-photo-caption">
@@ -382,19 +400,49 @@ export const BookReader: React.FC<BookReaderProps> = ({
               ) : null}
 
               {isEditing ? (
-                <div style={{ width: "100%" }}>
+                <div
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    textAlign: "left",
+                  }}
+                >
+                  <input
+                    className="input"
+                    style={{ fontSize: "0.84rem", padding: "7px 10px" }}
+                    value={page.chapterBadge || ""}
+                    onChange={(e) =>
+                      handlePagePatch(page.pageNumber, {
+                        chapterBadge: e.target.value,
+                      })
+                    }
+                    placeholder="Page Kicker (e.g., In My Own Words)"
+                  />
+                  <input
+                    className="input"
+                    style={{ fontSize: "0.84rem", padding: "7px 10px" }}
+                    value={page.framedPhotoCaption || ""}
+                    onChange={(e) =>
+                      handlePagePatch(page.pageNumber, {
+                        framedPhotoCaption: e.target.value,
+                      })
+                    }
+                    placeholder="Framed Photo Caption"
+                  />
                   <textarea
                     className="page-story-textarea"
                     rows={6}
                     value={page.text}
                     onChange={(e) =>
-                      handlePageTextChange(page.pageNumber, e.target.value)
+                      handlePagePatch(page.pageNumber, { text: e.target.value })
                     }
                   />
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    style={{ marginTop: 8 }}
+                    style={{ alignSelf: "center" }}
                     onClick={() => {
                       setEditingPageNum(null);
                       showToast("Your gift note has been saved.", "success");
@@ -433,7 +481,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
       return (
         <div className="spread-half">
           <div>
-            {page.chapterBadge && (
+            {page.chapterBadge && !isEditing && (
               <div className="chapter-badge">{page.chapterBadge}</div>
             )}
 
@@ -510,18 +558,29 @@ export const BookReader: React.FC<BookReaderProps> = ({
             )}
 
             {isEditing ? (
-              <div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <input
+                  className="input"
+                  style={{ fontSize: "0.84rem", padding: "7px 10px" }}
+                  value={page.chapterBadge || ""}
+                  onChange={(e) =>
+                    handlePagePatch(page.pageNumber, {
+                      chapterBadge: e.target.value,
+                    })
+                  }
+                  placeholder="Spread Header (optional)"
+                />
                 <textarea
                   className="page-story-textarea"
                   value={page.text}
                   onChange={(e) =>
-                    handlePageTextChange(page.pageNumber, e.target.value)
+                    handlePagePatch(page.pageNumber, { text: e.target.value })
                   }
                 />
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  style={{ marginTop: 8 }}
+                  style={{ alignSelf: "flex-start" }}
                   onClick={() => {
                     setEditingPageNum(null);
                     showToast(
@@ -600,12 +659,20 @@ export const BookReader: React.FC<BookReaderProps> = ({
               </div>
             )}
             <button
+              id="reader-customize-publish"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => openPublishModal("imprint")}
+            >
+              <Feather size={15} /> Customize for Publishing
+            </button>
+            <button
               id="reader-lulu-print"
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => setLuluOpen(true)}
+              onClick={() => openPublishModal("export")}
             >
-              <Package size={15} /> Order Hardcover
+              <Package size={15} /> Export &amp; Order Hardcover
             </button>
             <button
               id="reader-print-pdf"
@@ -620,84 +687,198 @@ export const BookReader: React.FC<BookReaderProps> = ({
 
         <div className="book-stage">
           {spreadIndex === 0 ? (
-            <div className="book-cover-stage">
-              {book.coverImageUrl ? (
-                <>
-                  <img
-                    src={book.coverImageUrl}
-                    alt={`Cover illustration for ${book.title}`}
-                    className="book-cover-art"
-                  />
-                  <div className="book-cover-overlay">
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 8,
-                      }}
-                    >
-                      <span className="cover-kicker">
-                        {isTemplatePreview
-                          ? "Template Preview"
-                          : "BookMagic Keepsake"}
-                      </span>
-                      {aiConnected && (
-                        <button
-                          type="button"
-                          className="regen-art-btn"
-                          style={{ position: "static" }}
-                          disabled={
-                            book.isRegeneratingCover || !canRedrawArt
-                          }
-                          onClick={handleTriggerRedrawCover}
-                          title={
-                            !canRedrawArt
-                              ? "Upload a face photo first to redraw cover art"
-                              : "Redraw cover with Gemini"
-                          }
-                        >
-                          <RefreshCw size={12} />
-                          {book.isRegeneratingCover
-                            ? "Painting..."
-                            : !canRedrawArt
-                              ? "Needs Face Photo"
-                              : "Redraw Cover"}
-                        </button>
-                      )}
+            <div className="book-cover-stage-wrap">
+              <div className="book-cover-stage">
+                {book.coverImageUrl ? (
+                  <>
+                    <img
+                      src={book.coverImageUrl}
+                      alt={`Cover illustration for ${book.title}`}
+                      className="book-cover-art"
+                    />
+                    <div className="book-cover-overlay">
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span className="cover-kicker">
+                          {pub.coverKicker ||
+                            pub.imprintPublisher ||
+                            (isTemplatePreview
+                              ? "Template Preview"
+                              : "Heirloom Keepsake")}
+                        </span>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            id="cover-edit-title-btn"
+                            type="button"
+                            className="regen-art-btn"
+                            style={{ position: "static" }}
+                            onClick={() => setEditingCover((v) => !v)}
+                          >
+                            <Edit3 size={12} />
+                            {editingCover ? "Done" : "Edit Cover Title"}
+                          </button>
+                          {aiConnected && (
+                            <button
+                              type="button"
+                              className="regen-art-btn"
+                              style={{ position: "static" }}
+                              disabled={
+                                book.isRegeneratingCover || !canRedrawArt
+                              }
+                              onClick={handleTriggerRedrawCover}
+                              title={
+                                !canRedrawArt
+                                  ? "Upload a face photo first to redraw cover art"
+                                  : "Redraw cover with Gemini"
+                              }
+                            >
+                              <RefreshCw size={12} />
+                              {book.isRegeneratingCover
+                                ? "Painting..."
+                                : !canRedrawArt
+                                  ? "Needs Face Photo"
+                                  : "Redraw Cover"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <h2 className="cover-title">{book.title}</h2>
+                        <p className="cover-subtitle">{book.subtitle}</p>
+                      </div>
                     </div>
-                    <div>
-                      <h2 className="cover-title">{book.title}</h2>
-                      <p className="cover-subtitle">{book.subtitle}</p>
-                    </div>
+                  </>
+                ) : (
+                  <div
+                    className="art-error-box"
+                    style={{ aspectRatio: "3 / 4", padding: 36 }}
+                  >
+                    <AlertCircle size={32} />
+                    <strong>Cover illustration didn&apos;t complete</strong>
+                    <span>
+                      {book.coverImageError ||
+                        "Tap below to generate the cover with Gemini."}
+                    </span>
+                    {aiConnected && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={book.isRegeneratingCover || !canRedrawArt}
+                        onClick={handleTriggerRedrawCover}
+                      >
+                        <RefreshCw size={14} />
+                        {book.isRegeneratingCover
+                          ? "Painting Cover..."
+                          : !canRedrawArt
+                            ? "Upload Photo First"
+                            : "Retry Cover Illustration"}
+                      </button>
+                    )}
                   </div>
-                </>
-              ) : (
-                <div
-                  className="art-error-box"
-                  style={{ aspectRatio: "3 / 4", padding: 36 }}
-                >
-                  <AlertCircle size={32} />
-                  <strong>Cover illustration didn&apos;t complete</strong>
-                  <span>
-                    {book.coverImageError ||
-                      "Tap below to generate the cover with Gemini."}
-                  </span>
-                  {aiConnected && (
+                )}
+              </div>
+
+              {editingCover && (
+                <div className="cover-inline-editor">
+                  <div className="cover-inline-head">
+                    <strong>Customize Front Cover Text</strong>
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={book.isRegeneratingCover || !canRedrawArt}
-                      onClick={handleTriggerRedrawCover}
+                      className="inline-link-btn"
+                      style={{ fontSize: "0.8rem" }}
+                      onClick={() => {
+                        setEditingCover(false);
+                        openPublishModal("imprint");
+                      }}
                     >
-                      <RefreshCw size={14} />
-                      {book.isRegeneratingCover
-                        ? "Painting Cover..."
-                        : !canRedrawArt
-                          ? "Upload Photo First"
-                          : "Retry Cover Illustration"}
+                      Spine &amp; Imprint Settings &rarr;
                     </button>
+                  </div>
+
+                  {book.kind === "valentine" && (
+                    <div className="valentine-inspo-row" style={{ marginTop: 0 }}>
+                      <span className="valentine-inspo-label">Ideas:</span>
+                      {VALENTINE_TITLE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`valentine-inspo-pill ${
+                            book.title === opt.title ? "active-solid" : ""
+                          }`}
+                          onClick={() => onUpdateBook({ ...book, title: opt.title })}
+                        >
+                          {opt.title}
+                        </button>
+                      ))}
+                    </div>
                   )}
+
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="inline-cover-title">
+                      Title
+                    </label>
+                    <input
+                      id="inline-cover-title"
+                      className="input"
+                      value={book.title}
+                      onChange={(e) =>
+                        onUpdateBook({ ...book, title: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label
+                      className="form-label"
+                      htmlFor="inline-cover-subtitle"
+                    >
+                      Subtitle
+                    </label>
+                    <input
+                      id="inline-cover-subtitle"
+                      className="input"
+                      value={book.subtitle}
+                      onChange={(e) =>
+                        onUpdateBook({ ...book, subtitle: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="inline-cover-kicker">
+                      Top Edition Kicker
+                    </label>
+                    <input
+                      id="inline-cover-kicker"
+                      className="input"
+                      value={pub.coverKicker ?? ""}
+                      placeholder="e.g., First Edition • Private Family Press"
+                      onChange={(e) =>
+                        onUpdateBook({
+                          ...book,
+                          publishSettings: {
+                            ...pub,
+                            coverKicker: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setEditingCover(false);
+                      showToast("Cover details saved!", "success");
+                    }}
+                  >
+                    Save Cover
+                  </button>
                 </div>
               )}
             </div>
@@ -755,9 +936,12 @@ export const BookReader: React.FC<BookReaderProps> = ({
       )}
 
       <LuluPrintModal
+        key={luluOpen ? `open-${luluInitialTab}` : "closed"}
         isOpen={luluOpen}
         onClose={() => setLuluOpen(false)}
         book={book}
+        onUpdateBook={onUpdateBook}
+        initialTab={luluInitialTab}
       />
 
       {/* Dedicated clean print/PDF booklet layout */}
@@ -768,6 +952,11 @@ export const BookReader: React.FC<BookReaderProps> = ({
           )}
           <h1>{book.title}</h1>
           <p>{book.subtitle}</p>
+          {pub.imprintPublisher && (
+            <span style={{ fontSize: "0.95rem", color: "#555", marginTop: 10 }}>
+              {pub.imprintPublisher}
+            </span>
+          )}
         </section>
         <section className="print-sheet">
           <p

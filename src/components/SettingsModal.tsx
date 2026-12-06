@@ -7,6 +7,7 @@ import {
   FALLBACK_STORY_MODELS_LABEL,
   PRIMARY_IMAGE_MODEL,
   PRIMARY_STORY_MODEL,
+  PRIMARY_STORY_MODEL_LABEL,
 } from "@/lib/models";
 
 interface SettingsModalProps {
@@ -57,9 +58,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", marginTop: 0 }}>
-          BookMagic uses <strong>Gemini 4 Hydrogen</strong> (<code>{PRIMARY_STORY_MODEL}</code>,
-          fallback: <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for fast story writing
-          and <strong>{PRIMARY_IMAGE_MODEL}</strong> (fallback:{" "}
+          BookMagic uses <strong>{PRIMARY_STORY_MODEL_LABEL}</strong> (
+          <code>{PRIMARY_STORY_MODEL}</code>, fallback:{" "}
+          <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for frontier literary story
+          writing and <strong>{PRIMARY_IMAGE_MODEL}</strong> (fallback:{" "}
           <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for face-personalized
           illustrations.
         </p>
