@@ -70,6 +70,7 @@ import { LandingView } from "./LandingView";
 import { SettingsModal } from "./SettingsModal";
 import { ThemePlayground } from "./ThemePlayground";
 import { ValentineWizard } from "./ValentineWizard";
+import { KeepsakeStudio } from "./keepsake/KeepsakeStudio";
 
 /**
  * When true, only the Six True Things Keepsake Edition flow,
@@ -125,15 +126,28 @@ async function loadImageUrlAsInline(
 }
 
 const VALID_HASH_VIEWS: StudioView[] = VALENTINE_ONLY_MODE
-  ? ["valentine", "bookshelf"]
-  : ["landing", "adventure", "family", "valentine", "dreamers", "bookshelf"];
+  ? ["keepsake", "valentine", "bookshelf"]
+  : [
+      "keepsake",
+      "landing",
+      "adventure",
+      "family",
+      "valentine",
+      "dreamers",
+      "bookshelf",
+    ];
 
 function normalizeView(target: StudioView): StudioView {
   if (!VALENTINE_ONLY_MODE) return target;
-  if (target === "valentine" || target === "bookshelf" || target === "reader") {
+  if (
+    target === "keepsake" ||
+    target === "valentine" ||
+    target === "bookshelf" ||
+    target === "reader"
+  ) {
     return target;
   }
-  return "valentine";
+  return "keepsake";
 }
 
 function isSampleBookId(id: string): boolean {
@@ -144,9 +158,7 @@ function isSampleBookId(id: string): boolean {
 }
 
 export const BookMagicApp: React.FC = () => {
-  const [view, setView] = useState<StudioView>(
-    VALENTINE_ONLY_MODE ? "valentine" : "landing"
-  );
+  const [view, setView] = useState<StudioView>("keepsake");
   const [adventureStep, setAdventureStep] = useState(1);
   const [familyStep, setFamilyStep] = useState(1);
   const [valentineStep, setValentineStep] = useState(1);
@@ -1408,7 +1420,8 @@ export const BookMagicApp: React.FC = () => {
     (b) => b.kind === "valentine"
   ).length;
 
-  const isFullScreenGuided = view === "valentine" && !isGenerating;
+  const isFullScreenGuided =
+    (view === "keepsake" || view === "valentine") && !isGenerating;
 
   return (
     <div className="app-shell">
@@ -1445,6 +1458,15 @@ export const BookMagicApp: React.FC = () => {
           />
         ) : (
           <>
+            {view === "keepsake" && (
+              <KeepsakeStudio
+                aiConnected={aiConnected}
+                customApiKey={customApiKey}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenThemes={() => setThemeOpen(true)}
+                onOpenLegacyBookshelf={() => navigateTo("bookshelf")}
+              />
+            )}
             {!VALENTINE_ONLY_MODE && view === "landing" && (
               <LandingView
                 onNavigate={navigateTo}
@@ -1591,27 +1613,29 @@ export const BookMagicApp: React.FC = () => {
         </footer>
       )}
 
-      <ThemePlayground
-        isOpen={themeOpen}
-        onOpen={() => setThemeOpen(true)}
-        onClose={() => setThemeOpen(false)}
-        activePresetId={themePresetId}
-        colors={themeColors}
-        onSelectPreset={handleSelectThemePreset}
-        onChangeColors={handleChangeThemeColors}
-        onReset={handleResetTheme}
-        hasActiveBook={Boolean(activeBook)}
-        onApplyAccentToBook={(accentHex) => {
-          if (!activeBook) return;
-          handleUpdateBook({
-            ...activeBook,
-            publishSettings: {
-              ...(activeBook.publishSettings || {}),
-              accentColorHex: accentHex,
-            },
-          });
-        }}
-      />
+      {(view !== "keepsake" || themeOpen) && (
+        <ThemePlayground
+          isOpen={themeOpen}
+          onOpen={() => setThemeOpen(true)}
+          onClose={() => setThemeOpen(false)}
+          activePresetId={themePresetId}
+          colors={themeColors}
+          onSelectPreset={handleSelectThemePreset}
+          onChangeColors={handleChangeThemeColors}
+          onReset={handleResetTheme}
+          hasActiveBook={Boolean(activeBook)}
+          onApplyAccentToBook={(accentHex) => {
+            if (!activeBook) return;
+            handleUpdateBook({
+              ...activeBook,
+              publishSettings: {
+                ...(activeBook.publishSettings || {}),
+                accentColorHex: accentHex,
+              },
+            });
+          }}
+        />
+      )}
 
       <SettingsModal
         isOpen={settingsOpen}

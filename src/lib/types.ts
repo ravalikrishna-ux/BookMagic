@@ -1,4 +1,5 @@
 export type StudioView =
+  | "keepsake"
   | "landing"
   | "adventure"
   | "family"
