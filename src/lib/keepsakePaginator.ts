@@ -114,12 +114,22 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
     const pullQuote =
       act.pullQuote.trim() || makePullQuote(act, actSpec, recipient, child);
 
+    const heroScenePrompt =
+      act.heroScenePrompt?.trim() ||
+      `Heartwarming storybook scene for "${act.chapterTitle.trim() || actSpec.title}": ${beat1}. Featuring ${recipient}, ${creator}, and ${child} in a warm, emotional composition.`;
+
+    const companionScenePrompt =
+      act.companionScenePrompt?.trim() ||
+      `Complementary emotional storybook moment for "${act.chapterTitle.trim() || actSpec.title}": ${beat2}. Warm natural lighting, expressive faces, cozy storytelling detail.`;
+
     return {
       ...act,
       chapterTitle: act.chapterTitle.trim() || actSpec.title,
       polishedBeat1: act.polishedBeat1.trim() || beat1,
       polishedBeat2: act.polishedBeat2.trim() || beat2,
       pullQuote,
+      heroScenePrompt,
+      companionScenePrompt,
     };
   }) as [ActInput, ActInput, ActInput, ActInput, ActInput];
 
@@ -127,8 +137,18 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
     project.cast.dedicationNote.trim() ||
     `For ${recipient} —\nFor every quiet sacrifice, every laugh, and the love you pour into ${child} every single day.\n\nWith all my heart,\n${creator}`;
 
+  const coverScenePrompt =
+    project.coverScenePrompt?.trim() ||
+    `Joyful, luminous family cover scene for "${project.cast.bookTitle || spec.titlePresets[0].title}" celebrating ${recipient}, ${creator}, and ${child} together in golden-hour warmth, surrounded by subtle hints of their story.`;
+
+  const closingScenePrompt =
+    project.closingScenePrompt?.trim() ||
+    `Tender closing family portrait of ${recipient}, ${creator}, and ${child} embracing warmly at twilight golden hour, peaceful smiles, timeless keepsake atmosphere.`;
+
   return {
     ...project,
+    coverScenePrompt,
+    closingScenePrompt,
     cast: {
       ...project.cast,
       dedicationNote: defaultDedication,
@@ -156,6 +176,7 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
   const child = project.cast.childName.trim() || "Our Little One";
   const year = new Date().getFullYear();
 
+  const allUploadedIds = project.acts.flatMap((a) => a.photoIds);
   const pages: BookPageSpec[] = [];
 
   // Page 1: Title Page
@@ -175,7 +196,7 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
     template: "copyright_imprint",
     kicker: "Heirloom First Edition",
     headline: project.cast.imprintName.trim() || "Our Family Press",
-    bodyText: `First Printing, ${year}\nCrafted privately on-device for ${recipient}, ${creator}, and ${child}.\nPrinted in 8.5" × 8.5" Hardcover Casewrap.`,
+    bodyText: `First Printing, ${year}\nCrafted for ${recipient}, ${creator}, and ${child}.\nPrinted in 8.5" × 8.5" Hardcover Casewrap.`,
     photoSlots: [],
   });
 
@@ -196,8 +217,12 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
     const actSpec = spec.acts[idx];
     const basePage = 4 + idx * 4;
     const photos = act.photoIds || [];
-    const heroPhotoId = photos[0] || null;
+    const originalHeroId = photos[0] || null;
     const secondaryPhotos = photos.slice(1, 4);
+
+    const activeHeroId = act.generatedHeroAssetId || originalHeroId;
+    const heroSourceIds =
+      photos.length > 0 ? photos.slice(0, 2) : allUploadedIds.slice(0, 2);
 
     // Offset +0 (Left): Act Opener + Beat 1 Story
     pages.push({
@@ -210,48 +235,92 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
       photoSlots: [],
     });
 
-    // Offset +1 (Right): Hero Photo or Styled Placeholder
+    // Offset +1 (Right): Hero Illustration (or uploaded photo / placeholder)
     pages.push({
       pageNumber: basePage + 1,
       actNumber: act.actNumber,
-      template: heroPhotoId ? "full_bleed_photo" : "styled_placeholder",
+      template: activeHeroId ? "full_bleed_photo" : "styled_placeholder",
       kicker: act.chapterTitle || actSpec.title,
       photoSlots: [
         {
           slotId: `act-${act.actNumber}-hero`,
-          assetId: heroPhotoId,
+          assetId: activeHeroId,
           placeholderLabel: actSpec.placeholderLabel,
           actNumber: act.actNumber,
+          scenePrompt: act.heroScenePrompt,
+          sourceAssetIds: heroSourceIds,
+          originalAssetId: originalHeroId,
+          generatedAssetId: act.generatedHeroAssetId || null,
+          isGenerated: Boolean(act.generatedHeroAssetId),
         },
       ],
     });
 
-    // Offset +2 (Left): Secondary Photo Spread (1–3 photos) or Styled Placeholder
-    const secondaryTemplate = chooseSecondaryPhotoTemplate(secondaryPhotos.length);
-    const secondarySlots =
+    // Offset +2 (Left): Companion Illustration (full-bleed) or Secondary Photo Spread
+    const companionSourceIds =
       secondaryPhotos.length > 0
-        ? secondaryPhotos.map((assetId, sIdx) => ({
-            slotId: `act-${act.actNumber}-photo-${sIdx + 2}`,
-            assetId,
-            placeholderLabel: `${actSpec.title} — Photo ${sIdx + 2}`,
-            actNumber: act.actNumber,
-          }))
-        : [
-            {
-              slotId: `act-${act.actNumber}-secondary-placeholder`,
-              assetId: null,
-              placeholderLabel: `Add more photos from "${actSpec.title}"`,
-              actNumber: act.actNumber,
-            },
-          ];
+        ? secondaryPhotos.slice(0, 2)
+        : photos.length > 0
+          ? photos.slice(0, 2)
+          : allUploadedIds.slice(0, 2);
 
-    pages.push({
-      pageNumber: basePage + 2,
-      actNumber: act.actNumber,
-      template: secondaryTemplate,
-      kicker: act.chapterTitle || actSpec.title,
-      photoSlots: secondarySlots,
-    });
+    if (act.generatedCompanionAssetId) {
+      pages.push({
+        pageNumber: basePage + 2,
+        actNumber: act.actNumber,
+        template: "full_bleed_photo",
+        kicker: act.chapterTitle || actSpec.title,
+        photoSlots: [
+          {
+            slotId: `act-${act.actNumber}-companion`,
+            assetId: act.generatedCompanionAssetId,
+            placeholderLabel: `${actSpec.title} — Companion Art`,
+            actNumber: act.actNumber,
+            scenePrompt: act.companionScenePrompt,
+            sourceAssetIds: companionSourceIds,
+            originalAssetId: secondaryPhotos[0] || originalHeroId,
+            generatedAssetId: act.generatedCompanionAssetId,
+            isGenerated: true,
+          },
+        ],
+      });
+    } else {
+      const secondaryTemplate = chooseSecondaryPhotoTemplate(secondaryPhotos.length);
+      const secondarySlots =
+        secondaryPhotos.length > 0
+          ? secondaryPhotos.map((assetId, sIdx) => ({
+              slotId: `act-${act.actNumber}-photo-${sIdx + 2}`,
+              assetId,
+              placeholderLabel: `${actSpec.title} — Illustration ${sIdx + 2}`,
+              actNumber: act.actNumber,
+              scenePrompt: act.companionScenePrompt,
+              sourceAssetIds: [assetId],
+              originalAssetId: assetId,
+              generatedAssetId: null,
+              isGenerated: false,
+            }))
+          : [
+              {
+                slotId: `act-${act.actNumber}-secondary-placeholder`,
+                assetId: null,
+                placeholderLabel: `Illustrate or add photo for "${actSpec.title}"`,
+                actNumber: act.actNumber,
+                scenePrompt: act.companionScenePrompt,
+                sourceAssetIds: companionSourceIds,
+                originalAssetId: originalHeroId,
+                generatedAssetId: null,
+                isGenerated: false,
+              },
+            ];
+
+      pages.push({
+        pageNumber: basePage + 2,
+        actNumber: act.actNumber,
+        template: secondaryTemplate,
+        kicker: act.chapterTitle || actSpec.title,
+        photoSlots: secondarySlots,
+      });
+    }
 
     // Offset +3 (Right): Beat 2 Story + Pull-Quote
     pages.push({
@@ -267,13 +336,15 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
     });
   });
 
-  // Auto-select cover & closing photos from user's uploaded pool if unset
-  const allUploadedIds = project.acts.flatMap((a) => a.photoIds);
+  // Auto-select cover & closing photos from generated/uploaded pool if unset
   const coverAssetId = project.coverAssetId || allUploadedIds[0] || null;
+  const fallbackClosingOriginal =
+    allUploadedIds[allUploadedIds.length - 1] || allUploadedIds[0] || null;
   const closingAssetId =
-    project.closingAssetId ||
-    allUploadedIds[allUploadedIds.length - 1] ||
-    coverAssetId;
+    project.closingAssetId || fallbackClosingOriginal || coverAssetId;
+  const isClosingGenerated = Boolean(
+    closingAssetId && closingAssetId.startsWith("gen-")
+  );
 
   // Page 24 (Left): Closing Family Portrait
   pages.push({
@@ -285,6 +356,11 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
         slotId: "closing-portrait",
         assetId: closingAssetId,
         placeholderLabel: "Closing Family Portrait",
+        scenePrompt: project.closingScenePrompt,
+        sourceAssetIds: allUploadedIds.slice(-2),
+        originalAssetId: fallbackClosingOriginal,
+        generatedAssetId: isClosingGenerated ? closingAssetId : null,
+        isGenerated: isClosingGenerated,
       },
     ],
   });
@@ -350,7 +426,7 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
     template: "colophon",
     kicker: "Colophon",
     headline: project.cast.imprintName.trim() || "Our Family Press",
-    bodyText: `Written and assembled by ${creator} for ${recipient} and ${child}.\nAll photos and voice memories were processed privately on-device.\n8.5" × 8.5" Hardcover Keepsake • 28 Pages.`,
+    bodyText: `Written and illustrated by ${creator} for ${recipient} and ${child}.\nCustom illustrations inspired by family memories.\n8.5" × 8.5" Hardcover Keepsake • 28 Pages.`,
     photoSlots: [],
   });
 
@@ -398,8 +474,19 @@ export function runPreflightChecks(
   let placeholderCount = 0;
   let lowDpiCount = 0;
   let overflowCount = 0;
+  let generatedIllustrationCount = 0;
 
-  const actsWithPhotos = project.acts.filter((a) => a.photoIds.length > 0).length;
+  if (
+    project.coverAssetId &&
+    (mediaMeta[project.coverAssetId]?.kind === "generated" ||
+      project.coverAssetId.startsWith("gen-"))
+  ) {
+    generatedIllustrationCount++;
+  }
+
+  const actsWithPhotos = project.acts.filter(
+    (a) => a.photoIds.length > 0 || Boolean(a.generatedHeroAssetId)
+  ).length;
 
   for (const page of project.pages) {
     // Skip page 27 optional physical tip-in frame from placeholder warnings
@@ -414,12 +501,15 @@ export function runPreflightChecks(
             severity: "warn",
             pageNumber: page.pageNumber,
             actNumber: slot.actNumber,
-            title: `Page ${page.pageNumber}: Unfilled photo slot`,
-            detail: `"${slot.placeholderLabel}" will print as a styled keepsake tip-in frame unless you add a photo.`,
+            title: `Page ${page.pageNumber}: Unfilled illustration slot`,
+            detail: `"${slot.placeholderLabel}" will print as a styled keepsake frame unless you illustrate it or add a photo.`,
           });
         }
       } else {
         const asset = mediaMeta[slot.assetId];
+        if (asset?.kind === "generated" || slot.isGenerated) {
+          generatedIllustrationCount++;
+        }
         if (asset && asset.dpiAtFullBleed < 150) {
           lowDpiCount++;
           issues.push({
@@ -427,7 +517,7 @@ export function runPreflightChecks(
             severity: "warn",
             pageNumber: page.pageNumber,
             actNumber: slot.actNumber,
-            title: `Page ${page.pageNumber}: Low resolution photo (${asset.dpiAtFullBleed} DPI)`,
+            title: `Page ${page.pageNumber}: Low resolution image (${asset.dpiAtFullBleed} DPI)`,
             detail: `${asset.fileName} is below 150 DPI for full-bleed printing and may look slightly soft.`,
           });
         }
@@ -453,6 +543,7 @@ export function runPreflightChecks(
     lowDpiCount,
     overflowCount,
     actsWithPhotos,
+    generatedIllustrationCount,
     issues,
   };
 }

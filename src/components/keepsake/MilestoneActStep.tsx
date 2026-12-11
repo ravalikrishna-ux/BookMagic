@@ -22,6 +22,7 @@ import {
   ActInput,
   KeepsakeProject,
   LocalMediaAsset,
+  getIllustrationTheme,
   getKeepsakeTheme,
   getOccasionSpec,
 } from "@/lib/keepsakeTypes";
@@ -67,6 +68,7 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
 }) => {
   const spec = getOccasionSpec(project.occasion);
   const theme = getKeepsakeTheme(project.cast.themeId);
+  const artTheme = getIllustrationTheme(project.cast.illustrationThemeId);
   const activeActNum = project.activeAct;
   const actSpec = spec.acts[activeActNum - 1];
   const act = project.acts[activeActNum - 1];
@@ -256,12 +258,15 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
 
       {pathTab === "primary" ? (
         <div className="ks-act-columns">
-          {/* Primary Left: 2-4 Photos Picker */}
+          {/* Primary Left: 1-4 Inspiration Photos Picker */}
           <div className="ks-card">
             <div className="ks-card-head">
               <div>
-                <h3>1. Pick 2&ndash;4 Photos</h3>
-                <p className="ks-muted">{actSpec.photoHint}</p>
+                <h3>1. Add 1&ndash;4 Inspiration Photos</h3>
+                <p className="ks-muted">
+                  {actSpec.photoHint} &mdash; used to inspire brand-new{" "}
+                  <strong>{artTheme.name}</strong> illustrations.
+                </p>
               </div>
               <span className="ks-count-badge">
                 {act.photoIds.length} / 4 photos
@@ -286,12 +291,12 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
                   <div key={id} className="ks-photo-tile">
                     <div className="ks-photo-thumb">
                       {url ? (
-                        <img src={url} alt={meta?.fileName || "Uploaded memory"} />
+                        <img src={url} alt={meta?.fileName || "Uploaded inspiration"} />
                       ) : (
                         <div className="ks-photo-loading">Loading...</div>
                       )}
                       {idx === 0 && (
-                        <span className="ks-hero-tag">Hero Page</span>
+                        <span className="ks-hero-tag">Main Inspiration</span>
                       )}
                       <button
                         type="button"
@@ -346,10 +351,10 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
                   )}
                   <strong>
                     {act.photoIds.length === 0
-                      ? "Add 2–4 Photos"
-                      : "Add Another Photo"}
+                      ? "Add Inspiration Photos"
+                      : "Add Another Reference"}
                   </strong>
-                  <span>Stays strictly on your device</span>
+                  <span>Reimagined in {artTheme.name} style</span>
                 </button>
               )}
             </div>

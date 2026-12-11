@@ -6721,6 +6721,254 @@ a {
   }
 }
 
+/* Book Illustration Theme Picker */
+.ks-card-full {
+  grid-column: 1 / -1;
+}
+
+.ks-art-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ks-art-theme-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-paper);
+  overflow: hidden;
+  padding: 0;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ks-art-theme-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.ks-art-theme-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.ks-art-theme-banner {
+  height: 52px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  position: relative;
+}
+
+.ks-art-theme-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 18, 24, 0.55);
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+
+.ks-art-theme-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.ks-art-theme-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ks-art-theme-body strong {
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.ks-art-theme-body small {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+/* Step 4: Live Illustration Progress & Gallery */
+.ks-assembly-card-wide {
+  max-width: 680px;
+}
+
+.ks-progress-wrap {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ks-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.ks-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+  transition: width 0.35s ease;
+}
+
+.ks-progress-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.ks-live-gallery {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ks-live-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.ks-live-thumb img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.ks-live-thumb span {
+  font-size: 0.65rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Step 5: Art Badges, Busy State, Cover Preview & Wide Modal */
+.ks-slot-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 18, 24, 0.72);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.ks-slot-badge.is-art {
+  background: rgba(24, 32, 48, 0.82);
+}
+
+.ks-slot-busy {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 18, 24, 0.68);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  backdrop-filter: blur(3px);
+}
+
+.ks-cover-front-inner {
+  width: 100%;
+  height: 100%;
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.ks-cover-art-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  border: 1.5px solid;
+  overflow: hidden;
+}
+
+.ks-cover-art-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ks-cover-art-frame:hover .ks-slot-hover-tools {
+  opacity: 1;
+}
+
+.ks-cover-art-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.ks-cover-title-block {
+  text-align: center;
+}
+
+.ks-cover-title-block h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  margin: 0 0 4px;
+}
+
+.ks-cover-title-block p {
+  font-size: 0.82rem;
+  font-style: italic;
+  margin: 0;
+}
+
+.ks-modal-wide {
+  max-width: 780px;
+  width: 94vw;
+}
+
 @media (max-width: 860px) {
   .ks-header {
     flex-wrap: wrap;
@@ -6733,6 +6981,12 @@ a {
   .ks-fields-2col,
   .ks-voice-grid {
     grid-template-columns: 1fr;
+  }
+  .ks-art-theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ks-live-gallery {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .ks-act-stepper {
     grid-template-columns: repeat(5, minmax(0, 1fr));

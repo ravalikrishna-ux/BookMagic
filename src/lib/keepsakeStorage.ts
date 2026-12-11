@@ -199,6 +199,7 @@ export async function ingestLocalPhoto(
       focalPoint: { x: 0.5, y: 0.5 },
       caption: "",
       createdAt: new Date().toISOString(),
+      kind: "uploaded",
     };
 
     const db = await openKeepsakeDb();
@@ -222,6 +223,105 @@ export async function ingestLocalPhoto(
   } finally {
     bitmap.close();
   }
+}
+
+/**
+ * Stores a newly AI-generated themed illustration (from a data URL) in IndexedDB
+ * with both print-master and preview blobs, so spread preview and Lulu PDF export
+ * treat it seamlessly alongside uploaded photos.
+ */
+export async function ingestGeneratedIllustration(
+  dataUrl: string,
+  actNumber: 0 | 1 | 2 | 3 | 4 | 5,
+  options: {
+    label: string;
+    illustrationThemeId: LocalMediaAsset["illustrationThemeId"];
+    sourceAssetIds?: string[];
+    scenePrompt?: string;
+  }
+): Promise<{ asset: LocalMediaAsset; previewUrl: string }> {
+  const res = await fetch(dataUrl);
+  const rawBlob = await res.blob();
+  const bitmap = await createImageBitmap(rawBlob);
+
+  try {
+    const printResult = await renderScaledJpeg(bitmap, 2600, 0.94);
+    const previewResult = await renderScaledJpeg(bitmap, 900, 0.86);
+
+    const id = `gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const minEdge = Math.min(printResult.width, printResult.height);
+    // AI-generated illustrations are crisp vector/painterly art; floor effective DPI display reasonably
+    const dpiAtFullBleed = Math.max(180, Math.round(minEdge / 8.75));
+
+    const asset: LocalMediaAsset = {
+      id,
+      actNumber,
+      fileName: `${options.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`,
+      width: printResult.width,
+      height: printResult.height,
+      aspectRatio: Number((printResult.width / printResult.height).toFixed(3)),
+      dpiAtFullBleed,
+      focalPoint: { x: 0.5, y: 0.5 },
+      caption: options.label,
+      createdAt: new Date().toISOString(),
+      kind: "generated",
+      illustrationThemeId: options.illustrationThemeId,
+      sourceAssetIds: options.sourceAssetIds || [],
+      scenePrompt: options.scenePrompt || "",
+    };
+
+    const db = await openKeepsakeDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(
+        [MEDIA_META_STORE, MEDIA_BLOBS_STORE],
+        "readwrite"
+      );
+      tx.objectStore(MEDIA_META_STORE).put(asset);
+      tx.objectStore(MEDIA_BLOBS_STORE).put({
+        id,
+        printBlob: printResult.blob,
+        previewBlob: previewResult.blob,
+      } satisfies StoredMediaBlobs);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+
+    const previewUrl = URL.createObjectURL(previewResult.blob);
+    return { asset, previewUrl };
+  } finally {
+    bitmap.close();
+  }
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const commaIdx = result.indexOf(",");
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error || new Error("Failed to read image blob"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Reads a stored asset's lightweight previewBlob (<= 900px JPEG) as base64
+ * so it can be sent to Gemini as an inspiration photo or style anchor.
+ */
+export async function getAssetBase64ForAi(
+  assetId: string
+): Promise<{ base64: string; mimeType: string } | null> {
+  const blobs = await getMediaBlobs(assetId);
+  const blob = blobs?.previewBlob || blobs?.printBlob;
+  if (!blob) return null;
+  const base64 = await blobToBase64(blob);
+  if (!base64) return null;
+  return {
+    base64,
+    mimeType: blob.type || "image/jpeg",
+  };
 }
 
 export async function checkLocalStorageQuota(): Promise<{

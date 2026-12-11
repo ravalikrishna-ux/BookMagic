@@ -12,9 +12,28 @@ export type KeepsakeThemeId =
   | "botanical_sage"
   | "blush_heirloom";
 
+export type IllustrationThemeId =
+  | "pixar_realistic"
+  | "studio_ghibli"
+  | "bob_ross"
+  | "crayon"
+  | "mono_color"
+  | "warm_watercolor"
+  | "storybook_gouache"
+  | "paper_cutout";
+
 export type InputMode = "voice" | "madlibs" | "mixed";
 
 export type ActStatus = "empty" | "skipped_placeholder" | "complete";
+
+export interface IllustrationThemeSpec {
+  id: IllustrationThemeId;
+  name: string;
+  badge: string;
+  tagline: string;
+  swatchColors: [string, string, string];
+  promptStyle: string;
+}
 
 export interface KeepsakeThemeSpec {
   id: KeepsakeThemeId;
@@ -72,6 +91,81 @@ export const KEEPSAKE_THEMES: KeepsakeThemeSpec[] = [
     mutedHex: "#4E5868",
     accentHex: "#2B3D5B",
     secondaryHex: "#C29648",
+  },
+];
+
+export const ILLUSTRATION_THEMES: IllustrationThemeSpec[] = [
+  {
+    id: "pixar_realistic",
+    name: "Pixar Realistic",
+    badge: "3D Cinema",
+    tagline: "Luminous 3D animated film realism & warm studio light",
+    swatchColors: ["#F6A95C", "#4E7AB5", "#243454"],
+    promptStyle:
+      "cinematic Pixar-inspired 3D realistic animated feature-film still, soft subsurface skin lighting, richly textured knitted fabrics and natural hair strands, expressive warm eyes, shallow cinematic depth of field, golden-hour film glow, heartfelt family movie aesthetic",
+  },
+  {
+    id: "studio_ghibli",
+    name: "Studio Ghibli",
+    badge: "Hand-Painted",
+    tagline: "Lush hand-painted anime storybook & sunlit skies",
+    swatchColors: ["#6AA67A", "#E9B76B", "#527C99"],
+    promptStyle:
+      "lush hand-painted Studio Ghibli inspired anime storybook illustration, soft gouache and watercolor clouds, dappled golden sunlight through leaves, cozy lived-in domestic details, gentle expressive faces, nostalgic Miyazaki picture-book atmosphere",
+  },
+  {
+    id: "bob_ross",
+    name: "Bob Ross Painting",
+    badge: "Oil on Canvas",
+    tagline: "Wet-on-wet oil brushstrokes, happy clouds & golden glow",
+    swatchColors: ["#5D8266", "#D9A45B", "#3B526B"],
+    promptStyle:
+      "warm traditional wet-on-wet oil painting on stretched linen canvas in the beloved joyful style of Bob Ross, lush palette-knife foliage, glowing sunlit clouds, soft misty mountains and cozy woodland warmth, rich impasto oil brush textures, painterly portrait warmth",
+  },
+  {
+    id: "crayon",
+    name: "Wax Crayon",
+    badge: "Playful",
+    tagline: "Charming hand-drawn wax crayon on warm cream paper",
+    swatchColors: ["#E46552", "#F1C44F", "#4B8CC9"],
+    promptStyle:
+      "charming nostalgic wax crayon and colored pencil picture-book illustration on heavy textured cream drawing paper, visible waxy grain and joyful hand-drawn strokes, warm playful primary and pastel hues, tender handcrafted storybook charm",
+  },
+  {
+    id: "mono_color",
+    name: "Mono Color",
+    badge: "Editorial",
+    tagline: "Timeless single-hue fine-art ink & tonal wash",
+    swatchColors: ["#232A34", "#6B7482", "#D9D4CA"],
+    promptStyle:
+      "timeless monochrome fine-art editorial storybook illustration rendered in a single cohesive ink-and-wash tonal palette, luminous highlights, expressive charcoal and ink-wash shading on warm archival cotton paper, gallery-grade heirloom print aesthetic",
+  },
+  {
+    id: "warm_watercolor",
+    name: "Warm Watercolor",
+    badge: "Heirloom",
+    tagline: "Delicate hand-painted watercolor washes & soft ink",
+    swatchColors: ["#D9886A", "#E8C58E", "#7C9B8A"],
+    promptStyle:
+      "delicate hand-painted watercolor children's picture-book illustration on cold-press cotton paper, translucent sunlit washes, soft blooming pigment edges, fine expressive sepia ink outlines, warm heirloom nursery aesthetic",
+  },
+  {
+    id: "storybook_gouache",
+    name: "Storybook Gouache",
+    badge: "Modern Print",
+    tagline: "Velvety matte gouache & rich modern picture-book color",
+    swatchColors: ["#C8553D", "#4F7464", "#E5B96F"],
+    promptStyle:
+      "rich velvety matte gouache picture-book illustration, warm terracotta, sage green, and honey gold color harmony, crisp painterly shapes, cozy modern indie-press heirloom children's book aesthetic",
+  },
+  {
+    id: "paper_cutout",
+    name: "Paper Cutout",
+    badge: "Tactile 3D",
+    tagline: "Layered handcrafted paper diorama with soft shadows",
+    swatchColors: ["#D96B52", "#598C7B", "#F2D59B"],
+    promptStyle:
+      "intricate layered handmade paper-cutout collage and miniature diorama illustration, textured colored cardstock edges, soft natural studio drop shadows between depth layers, tactile handcrafted storybook artistry",
   },
 ];
 
@@ -618,6 +712,7 @@ export interface CastMetadata {
   bookTitle: string;
   subtitle: string;
   themeId: KeepsakeThemeId;
+  illustrationThemeId: IllustrationThemeId;
   voiceStyle: VoiceStyle;
   imprintName: string;
   dedicationNote: string;
@@ -634,6 +729,10 @@ export interface LocalMediaAsset {
   focalPoint: { x: number; y: number };
   caption: string;
   createdAt: string;
+  kind?: "uploaded" | "generated";
+  illustrationThemeId?: IllustrationThemeId;
+  sourceAssetIds?: string[];
+  scenePrompt?: string;
 }
 
 export interface ActInput {
@@ -648,6 +747,10 @@ export interface ActInput {
   polishedBeat1: string;
   polishedBeat2: string;
   pullQuote: string;
+  heroScenePrompt?: string;
+  companionScenePrompt?: string;
+  generatedHeroAssetId?: string | null;
+  generatedCompanionAssetId?: string | null;
 }
 
 export type PageTemplateId =
@@ -670,6 +773,11 @@ export interface PhotoSlotSpec {
   assetId: string | null;
   placeholderLabel: string;
   actNumber?: 1 | 2 | 3 | 4 | 5;
+  scenePrompt?: string;
+  sourceAssetIds?: string[];
+  originalAssetId?: string | null;
+  generatedAssetId?: string | null;
+  isGenerated?: boolean;
 }
 
 export interface BookPageSpec {
@@ -690,7 +798,9 @@ export interface KeepsakeProject {
   acts: [ActInput, ActInput, ActInput, ActInput, ActInput];
   pages: BookPageSpec[];
   coverAssetId: string | null;
+  coverScenePrompt?: string;
   closingAssetId: string | null;
+  closingScenePrompt?: string;
   currentStep: 1 | 2 | 3 | 4 | 5 | 6;
   activeAct: 1 | 2 | 3 | 4 | 5;
   assembledAt: string | null;
@@ -712,6 +822,7 @@ export interface PreflightResult {
   lowDpiCount: number;
   overflowCount: number;
   actsWithPhotos: number;
+  generatedIllustrationCount: number;
   issues: PreflightIssue[];
 }
 
@@ -721,6 +832,14 @@ export function getOccasionSpec(id: OccasionId): OccasionSpec {
 
 export function getKeepsakeTheme(id: KeepsakeThemeId): KeepsakeThemeSpec {
   return KEEPSAKE_THEMES.find((t) => t.id === id) || KEEPSAKE_THEMES[0];
+}
+
+export function getIllustrationTheme(
+  id?: IllustrationThemeId | null
+): IllustrationThemeSpec {
+  return (
+    ILLUSTRATION_THEMES.find((t) => t.id === id) || ILLUSTRATION_THEMES[0]
+  );
 }
 
 export function createDefaultKeepsakeProject(
@@ -747,6 +866,10 @@ export function createDefaultKeepsakeProject(
       polishedBeat1: "",
       polishedBeat2: "",
       pullQuote: "",
+      heroScenePrompt: "",
+      companionScenePrompt: "",
+      generatedHeroAssetId: null,
+      generatedCompanionAssetId: null,
     };
   }) as [ActInput, ActInput, ActInput, ActInput, ActInput];
 
@@ -762,6 +885,7 @@ export function createDefaultKeepsakeProject(
       bookTitle: firstPreset.title,
       subtitle: firstPreset.subtitle,
       themeId: "warm_linen",
+      illustrationThemeId: "pixar_realistic",
       voiceStyle: "warm_literary",
       imprintName: "Our Family Press",
       dedicationNote: "",
@@ -769,7 +893,9 @@ export function createDefaultKeepsakeProject(
     acts,
     pages: [],
     coverAssetId: null,
+    coverScenePrompt: "",
     closingAssetId: null,
+    closingScenePrompt: "",
     currentStep: 1,
     activeAct: 1,
     assembledAt: null,

@@ -5,6 +5,7 @@ import { STORY_MODELS } from "@/lib/models";
 import {
   CastMetadata,
   OccasionId,
+  getIllustrationTheme,
   getOccasionSpec,
 } from "@/lib/keepsakeTypes";
 
@@ -32,6 +33,16 @@ const POLISH_SCHEMA: Record<string, unknown> = {
       description:
         "A heartfelt 25-45 word dedication note from the creator to the recipient.",
     },
+    coverScenePrompt: {
+      type: "string",
+      description:
+        "A vivid 1-2 sentence visual scene description for the front cover illustration featuring the family together (do not mention an art style or any text/words).",
+    },
+    closingScenePrompt: {
+      type: "string",
+      description:
+        "A tender 1-2 sentence visual scene description for the closing family portrait illustration (do not mention an art style or any text/words).",
+    },
     acts: {
       type: "array",
       items: {
@@ -54,6 +65,16 @@ const POLISH_SCHEMA: Record<string, unknown> = {
             description:
               "A single memorable line (<= 16 words) wrapped in quotation marks.",
           },
+          heroScenePrompt: {
+            type: "string",
+            description:
+              "A vivid, concrete 1-2 sentence visual scene description for this act's main illustration based on polishedBeat1 (describe setting, lighting, poses, and mood; never mention art style or text).",
+          },
+          companionScenePrompt: {
+            type: "string",
+            description:
+              "A complementary 1-2 sentence visual scene description for this act's second illustration based on polishedBeat2 (a distinct angle or tender moment; never mention art style or text).",
+          },
         },
         required: [
           "actNumber",
@@ -61,11 +82,13 @@ const POLISH_SCHEMA: Record<string, unknown> = {
           "polishedBeat1",
           "polishedBeat2",
           "pullQuote",
+          "heroScenePrompt",
+          "companionScenePrompt",
         ],
       },
     },
   },
-  required: ["dedicationNote", "acts"],
+  required: ["dedicationNote", "coverScenePrompt", "closingScenePrompt", "acts"],
 };
 
 function shouldTryNextModel(err: unknown): boolean {
@@ -96,6 +119,7 @@ export async function POST(req: NextRequest) {
     }
 
     const spec = getOccasionSpec(body.occasion);
+    const artTheme = getIllustrationTheme(body.cast.illustrationThemeId);
     const voiceGuide =
       body.cast.voiceStyle === "gentle_rhyme"
         ? "Write in effortless, tender, literary rhyming couplets with natural meter (never childish)."
@@ -111,13 +135,14 @@ export async function POST(req: NextRequest) {
       .join("\n\n");
 
     const prompt = `
-Polish these 5 personal family memory acts into a cohesive 28-page hardcover keepsake book for ${spec.badge}.
+Polish these 5 personal family memory acts into a cohesive 28-page illustrated hardcover keepsake book for ${spec.badge}.
 
 CAST:
 - Recipient: ${body.cast.recipientName || body.cast.recipientRole} (${body.cast.recipientRole})
 - Author/Creator: ${body.cast.creatorName || "Dad"}
 - Baby/Child: ${body.cast.childName || "our little one"}${body.cast.childBirthdate ? ` (born ${body.cast.childBirthdate})` : ""}
 - Book Title: ${body.cast.bookTitle}
+- Book Illustration Theme: ${artTheme.name} (${artTheme.tagline})
 
 VOICE & STYLE:
 ${voiceGuide}
@@ -127,7 +152,8 @@ STRICT RULES:
 2. Preserve all exact names and sentimental phrases from Dad's notes.
 3. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly inside an 8.5" x 8.5" print safe zone.
 4. Keep pullQuote under 16 words.
-5. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
+5. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, write vivid, visual, storybook scene descriptions grounded in the family's real memories (no text/words in scenes; do not name an art medium — the image generator applies "${artTheme.name}").
+6. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
 
 DAD'S RAW MEMORIES:
 ${actsSummary}

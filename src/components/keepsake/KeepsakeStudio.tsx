@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Palette, RotateCcw, Settings } from "lucide-react";
+import { generateKeepsakeIllustration } from "@/lib/keepsakeIllustrator";
 import { reflowSingleActInPages } from "@/lib/keepsakePaginator";
 import {
   deleteKeepsakeProject,
@@ -17,6 +18,7 @@ import {
   ActInput,
   BookPageSpec,
   CastMetadata,
+  IllustrationThemeId,
   KeepsakeProject,
   LocalMediaAsset,
   OccasionId,
@@ -40,9 +42,9 @@ interface KeepsakeStudioProps {
 
 const STEP_LABELS: { step: 1 | 2 | 3 | 4 | 5 | 6; label: string }[] = [
   { step: 1, label: "Occasion" },
-  { step: 2, label: "Cast" },
+  { step: 2, label: "Cast & Theme" },
   { step: 3, label: "5 Acts" },
-  { step: 4, label: "Assemble" },
+  { step: 4, label: "Illustrate" },
   { step: 5, label: "Preview" },
   { step: 6, label: "Print PDF" },
 ];
@@ -67,6 +69,15 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
   const whisper = useLocalWhisper();
   const createdUrlsRef = useRef<string[]>([]);
+
+  const handleRegisterAsset = useCallback(
+    (asset: LocalMediaAsset, previewUrl: string) => {
+      createdUrlsRef.current.push(previewUrl);
+      setMediaMeta((prev) => ({ ...prev, [asset.id]: asset }));
+      setPreviewUrls((prev) => ({ ...prev, [asset.id]: previewUrl }));
+    },
+    []
+  );
 
   // Hydrate saved projects & media metadata from IndexedDB on mount
   useEffect(() => {
@@ -121,10 +132,15 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     const referenced = new Set<string>();
     for (const act of project.acts) {
       for (const id of act.photoIds) referenced.add(id);
+      if (act.generatedHeroAssetId) referenced.add(act.generatedHeroAssetId);
+      if (act.generatedCompanionAssetId)
+        referenced.add(act.generatedCompanionAssetId);
     }
     for (const page of project.pages) {
       for (const slot of page.photoSlots) {
         if (slot.assetId) referenced.add(slot.assetId);
+        if (slot.originalAssetId) referenced.add(slot.originalAssetId);
+        if (slot.generatedAssetId) referenced.add(slot.generatedAssetId);
       }
     }
     if (project.coverAssetId) referenced.add(project.coverAssetId);
@@ -375,6 +391,171 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     saveMediaMeta(updated).catch(() => {});
   };
 
+  const handleRegenerateSlotIllustration = async (
+    pageNumber: number,
+    slotId: string,
+    customScenePrompt?: string
+  ) => {
+    const page = project.pages.find((p) => p.pageNumber === pageNumber);
+    const slot = page?.photoSlots.find((s) => s.slotId === slotId);
+    if (!page || !slot) return;
+
+    const allUploadedIds = project.acts.flatMap((a) => a.photoIds);
+    const act = slot.actNumber ? project.acts[slot.actNumber - 1] : null;
+    const sourceIds =
+      slot.sourceAssetIds && slot.sourceAssetIds.length > 0
+        ? slot.sourceAssetIds
+        : act && act.photoIds.length > 0
+          ? act.photoIds.slice(0, 2)
+          : allUploadedIds.slice(0, 2);
+
+    const promptToUse =
+      customScenePrompt?.trim() ||
+      slot.scenePrompt?.trim() ||
+      page.kicker ||
+      `Heartwarming family storybook illustration for "${project.cast.bookTitle}"`;
+
+    const res = await generateKeepsakeIllustration({
+      scenePrompt: promptToUse,
+      illustrationThemeId: project.cast.illustrationThemeId || "pixar_realistic",
+      paletteThemeId: project.cast.themeId,
+      mode: "page",
+      actNumber: slot.actNumber || 0,
+      label: slot.placeholderLabel || `Page ${pageNumber}`,
+      chapterTitle: page.kicker || act?.chapterTitle,
+      cast: project.cast,
+      sourceAssetIds: sourceIds,
+      styleAnchorAssetId:
+        project.coverAssetId && project.coverAssetId.startsWith("gen-")
+          ? project.coverAssetId
+          : null,
+      customApiKey,
+    });
+
+    handleRegisterAsset(res.asset, res.previewUrl);
+
+    setProject((prev) => {
+      const nextPages = prev.pages.map((p) => {
+        if (p.pageNumber !== pageNumber) return p;
+        const nextSlots = p.photoSlots.map((s) =>
+          s.slotId === slotId
+            ? {
+                ...s,
+                assetId: res.asset.id,
+                generatedAssetId: res.asset.id,
+                scenePrompt: promptToUse,
+                isGenerated: true,
+              }
+            : s
+        );
+        const nextTemplate =
+          p.template === "styled_placeholder" ? "full_bleed_photo" : p.template;
+        return { ...p, template: nextTemplate, photoSlots: nextSlots };
+      });
+
+      const nextActs = prev.acts.map((a) => {
+        if (slot.actNumber !== a.actNumber) return a;
+        if (slotId.endsWith("-hero")) {
+          return {
+            ...a,
+            generatedHeroAssetId: res.asset.id,
+            heroScenePrompt: promptToUse,
+          };
+        }
+        if (slotId.includes("companion") || slotId.includes("secondary") || slotId.includes("photo-")) {
+          return {
+            ...a,
+            generatedCompanionAssetId: res.asset.id,
+            companionScenePrompt: promptToUse,
+          };
+        }
+        return a;
+      }) as KeepsakeProject["acts"];
+
+      return {
+        ...prev,
+        closingAssetId:
+          pageNumber === 24 ? res.asset.id : prev.closingAssetId,
+        closingScenePrompt:
+          pageNumber === 24 ? promptToUse : prev.closingScenePrompt,
+        acts: nextActs,
+        pages: nextPages,
+      };
+    });
+  };
+
+  const handleRegenerateCoverIllustration = async (customScenePrompt?: string) => {
+    const allUploadedIds = project.acts.flatMap((a) => a.photoIds);
+    const coverSources =
+      allUploadedIds.length >= 2
+        ? [allUploadedIds[0], allUploadedIds[allUploadedIds.length - 1]]
+        : allUploadedIds.slice(0, 2);
+
+    const promptToUse =
+      customScenePrompt?.trim() ||
+      project.coverScenePrompt?.trim() ||
+      `Joyful keepsake cover for "${project.cast.bookTitle}"`;
+
+    const res = await generateKeepsakeIllustration({
+      scenePrompt: promptToUse,
+      illustrationThemeId: project.cast.illustrationThemeId || "pixar_realistic",
+      paletteThemeId: project.cast.themeId,
+      mode: "cover",
+      actNumber: 0,
+      label: `${project.cast.bookTitle} Cover`,
+      cast: project.cast,
+      sourceAssetIds: coverSources,
+      customApiKey,
+    });
+
+    handleRegisterAsset(res.asset, res.previewUrl);
+    setProject((prev) => ({
+      ...prev,
+      coverAssetId: res.asset.id,
+      coverScenePrompt: promptToUse,
+    }));
+  };
+
+  const handleToggleSlotOriginal = (pageNumber: number, slotId: string) => {
+    setProject((prev) => ({
+      ...prev,
+      pages: prev.pages.map((p) => {
+        if (p.pageNumber !== pageNumber) return p;
+        return {
+          ...p,
+          photoSlots: p.photoSlots.map((s) => {
+            if (s.slotId !== slotId) return s;
+            if (!s.originalAssetId || !s.generatedAssetId) return s;
+            const showOriginal = s.assetId === s.generatedAssetId;
+            return {
+              ...s,
+              assetId: showOriginal ? s.originalAssetId : s.generatedAssetId,
+              isGenerated: !showOriginal,
+            };
+          }),
+        };
+      }),
+    }));
+  };
+
+  const handleReillustrateWithTheme = (newThemeId: IllustrationThemeId) => {
+    setProject((prev) => ({
+      ...prev,
+      cast: {
+        ...prev.cast,
+        illustrationThemeId: newThemeId,
+      },
+      coverAssetId: null,
+      closingAssetId: null,
+      acts: prev.acts.map((a) => ({
+        ...a,
+        generatedHeroAssetId: null,
+        generatedCompanionAssetId: null,
+      })) as KeepsakeProject["acts"],
+      currentStep: 4,
+    }));
+  };
+
   return (
     <div className="ks-shell">
       <header className="ks-header">
@@ -384,7 +565,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           </span>
           <div>
             <strong>BookMagic Keepsake</strong>
-            <small>28-Page Private Storybook Studio</small>
+            <small>28-Page Illustrated Storybook Studio</small>
           </div>
         </div>
 
@@ -508,6 +689,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             project={project}
             aiConnected={aiConnected}
             customApiKey={customApiKey}
+            onRegisterAsset={handleRegisterAsset}
             onComplete={handleAssemblyComplete}
           />
         )}
@@ -517,10 +699,16 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             project={project}
             mediaMeta={mediaMeta}
             previewUrls={previewUrls}
+            aiConnected={aiConnected || Boolean(customApiKey?.trim())}
             onUpdatePage={handleUpdatePage}
             onQuickFillSlot={handleQuickFillSlot}
+            onRegenerateSlot={handleRegenerateSlotIllustration}
+            onRegenerateCover={handleRegenerateCoverIllustration}
+            onToggleSlotOriginal={handleToggleSlotOriginal}
+            onReillustrateWithTheme={handleReillustrateWithTheme}
             onJumpToActForPhotos={handleJumpToActForPhotos}
             onUpdateFocalPoint={handleUpdateFocalPoint}
+            onOpenSettings={onOpenSettings}
             onBackToActs={() => {
               setReturnToPreviewAfterAct(false);
               setProject((p) => ({ ...p, currentStep: 3 }));

@@ -6,21 +6,30 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit3,
+  Eye,
   Focus,
   ImagePlus,
+  Loader2,
+  Palette,
   Printer,
   RefreshCw,
+  Sparkles,
+  Wand2,
 } from "lucide-react";
 import { runPreflightChecks } from "@/lib/keepsakePaginator";
 import {
   BookPageSpec,
+  ILLUSTRATION_THEMES,
+  IllustrationThemeId,
   KeepsakeProject,
   LocalMediaAsset,
   PhotoSlotSpec,
+  getIllustrationTheme,
   getKeepsakeTheme,
 } from "@/lib/keepsakeTypes";
 
@@ -28,6 +37,7 @@ interface SpreadPreviewStepProps {
   project: KeepsakeProject;
   mediaMeta: Record<string, LocalMediaAsset>;
   previewUrls: Record<string, string>;
+  aiConnected: boolean;
   onUpdatePage: (pageNumber: number, patch: Partial<BookPageSpec>) => void;
   onQuickFillSlot: (
     pageNumber: number,
@@ -35,17 +45,27 @@ interface SpreadPreviewStepProps {
     actNumber: 1 | 2 | 3 | 4 | 5 | undefined,
     file: File
   ) => Promise<void>;
+  onRegenerateSlot: (
+    pageNumber: number,
+    slotId: string,
+    customScenePrompt?: string
+  ) => Promise<void>;
+  onRegenerateCover: (customScenePrompt?: string) => Promise<void>;
+  onToggleSlotOriginal: (pageNumber: number, slotId: string) => void;
+  onReillustrateWithTheme: (themeId: IllustrationThemeId) => void;
   onJumpToActForPhotos: (actNumber: 1 | 2 | 3 | 4 | 5) => void;
   onUpdateFocalPoint: (
     assetId: string,
     focalPoint: { x: number; y: number }
   ) => void;
+  onOpenSettings: () => void;
   onBackToActs: () => void;
   onContinueToExport: () => void;
 }
 
 interface SpreadPair {
   label: string;
+  isCoverSpread?: boolean;
   left: BookPageSpec | null;
   right: BookPageSpec | null;
 }
@@ -56,26 +76,40 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   project,
   mediaMeta,
   previewUrls,
+  aiConnected,
   onUpdatePage,
   onQuickFillSlot,
+  onRegenerateSlot,
+  onRegenerateCover,
+  onToggleSlotOriginal,
+  onReillustrateWithTheme,
   onJumpToActForPhotos,
   onUpdateFocalPoint,
+  onOpenSettings,
   onBackToActs,
   onContinueToExport,
 }) => {
   const theme = getKeepsakeTheme(project.cast.themeId);
+  const artTheme = getIllustrationTheme(project.cast.illustrationThemeId);
   const preflight = useMemo(
     () => runPreflightChecks(project, mediaMeta),
     [project, mediaMeta]
   );
 
-  // Build 15 facing spread pairs covering Cover + Pages 1–28
+  // Build Cover Spread + 15 facing interior spread pairs covering Pages 1–28
   const spreads = useMemo<SpreadPair[]>(() => {
     const byNum = new Map<number, BookPageSpec>();
     for (const p of project.pages) byNum.set(p.pageNumber, p);
 
     const list: SpreadPair[] = [];
-    // Spread 0: Front Endsheet + Page 1 (Title Page)
+    // Spread 0: Hardcover Front & Back Cover Preview
+    list.push({
+      label: "Cover",
+      isCoverSpread: true,
+      left: null,
+      right: null,
+    });
+    // Spread 1: Front Endsheet + Page 1 (Title Page)
     list.push({
       label: "Title Page (p.1)",
       left: null,
@@ -101,9 +135,19 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     return list;
   }, [project.pages]);
 
-  const [spreadIdx, setSpreadIdx] = useState(2); // Start on Act 1 (Pages 4-5)
+  const [spreadIdx, setSpreadIdx] = useState(0); // Start on Front Cover
   const [editingPageNum, setEditingPageNum] = useState<number | null>(null);
   const [focalAssetId, setFocalAssetId] = useState<string | null>(null);
+  const [busySlotKey, setBusySlotKey] = useState<string | null>(null);
+  const [regenError, setRegenError] = useState<string | null>(null);
+  const [showThemeModal, setShowThemeModal] = useState(false);
+  const [promptTarget, setPromptTarget] = useState<{
+    kind: "cover" | "slot";
+    pageNumber?: number;
+    slotId?: string;
+    label: string;
+    scenePrompt: string;
+  } | null>(null);
 
   const quickFileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingSlotRef = useRef<{
@@ -114,10 +158,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
 
   const currentSpread = spreads[Math.min(spreadIdx, spreads.length - 1)];
 
-  const triggerQuickUpload = (
-    pageNumber: number,
-    slot: PhotoSlotSpec
-  ) => {
+  const triggerQuickUpload = (pageNumber: number, slot: PhotoSlotSpec) => {
     pendingSlotRef.current = {
       pageNumber,
       slotId: slot.slotId,
@@ -142,6 +183,47 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     pendingSlotRef.current = null;
   };
 
+  const runRegenerateSlot = async (
+    pageNumber: number,
+    slotId: string,
+    customPrompt?: string
+  ) => {
+    if (!aiConnected) {
+      onOpenSettings();
+      return;
+    }
+    const key = `${pageNumber}:${slotId}`;
+    setBusySlotKey(key);
+    setRegenError(null);
+    try {
+      await onRegenerateSlot(pageNumber, slotId, customPrompt);
+    } catch (err) {
+      setRegenError(
+        err instanceof Error ? err.message : "Could not generate illustration."
+      );
+    } finally {
+      setBusySlotKey(null);
+    }
+  };
+
+  const runRegenerateCover = async (customPrompt?: string) => {
+    if (!aiConnected) {
+      onOpenSettings();
+      return;
+    }
+    setBusySlotKey("cover");
+    setRegenError(null);
+    try {
+      await onRegenerateCover(customPrompt);
+    } catch (err) {
+      setRegenError(
+        err instanceof Error ? err.message : "Could not generate cover art."
+      );
+    } finally {
+      setBusySlotKey(null);
+    }
+  };
+
   const renderPhotoSlot = (
     page: BookPageSpec,
     slot: PhotoSlotSpec,
@@ -149,6 +231,16 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   ) => {
     const url = slot.assetId ? previewUrls[slot.assetId] : null;
     const meta = slot.assetId ? mediaMeta[slot.assetId] : null;
+    const slotKey = `${page.pageNumber}:${slot.slotId}`;
+    const isBusy = busySlotKey === slotKey;
+    const isGeneratedArt =
+      Boolean(slot.isGenerated) || meta?.kind === "generated";
+    const canToggleOriginal = Boolean(
+      slot.originalAssetId && slot.generatedAssetId
+    );
+    const slotTheme = meta?.illustrationThemeId
+      ? getIllustrationTheme(meta.illustrationThemeId)
+      : artTheme;
 
     if (url && slot.assetId) {
       const fx = Math.round((meta?.focalPoint.x ?? 0.5) * 100);
@@ -160,22 +252,67 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
             alt={slot.placeholderLabel}
             style={{ objectPosition: `${fx}% ${fy}%` }}
           />
-          <div className="ks-slot-hover-tools">
-            <button
-              type="button"
-              onClick={() => triggerQuickUpload(page.pageNumber, slot)}
-              title="Swap photo"
-            >
-              <RefreshCw size={12} /> Swap
-            </button>
-            <button
-              type="button"
-              onClick={() => setFocalAssetId(slot.assetId)}
-              title="Adjust crop focus"
-            >
-              <Focus size={12} /> Focus
-            </button>
-          </div>
+          <span className={`ks-slot-badge ${isGeneratedArt ? "is-art" : ""}`}>
+            {isGeneratedArt ? (
+              <>
+                <Sparkles size={10} /> {slotTheme.name}
+              </>
+            ) : (
+              "Original Photo"
+            )}
+          </span>
+
+          {isBusy ? (
+            <div className="ks-slot-busy">
+              <Loader2 size={22} className="ks-spin" />
+              <span>Painting {artTheme.name}...</span>
+            </div>
+          ) : (
+            <div className="ks-slot-hover-tools">
+              <button
+                type="button"
+                onClick={() =>
+                  setPromptTarget({
+                    kind: "slot",
+                    pageNumber: page.pageNumber,
+                    slotId: slot.slotId,
+                    label: slot.placeholderLabel || `Page ${page.pageNumber}`,
+                    scenePrompt: slot.scenePrompt || page.kicker || "",
+                  })
+                }
+                title={`Re-illustrate in ${artTheme.name}`}
+              >
+                <Wand2 size={12} /> Re-illustrate
+              </button>
+              {canToggleOriginal && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSlotOriginal(page.pageNumber, slot.slotId)}
+                  title={
+                    isGeneratedArt
+                      ? "Switch to original uploaded photo"
+                      : "Switch back to themed illustration"
+                  }
+                >
+                  <Eye size={12} /> {isGeneratedArt ? "Original" : "Art"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => triggerQuickUpload(page.pageNumber, slot)}
+                title="Upload a different photo"
+              >
+                <RefreshCw size={12} /> Swap
+              </button>
+              <button
+                type="button"
+                onClick={() => setFocalAssetId(slot.assetId)}
+                title="Adjust crop focus"
+              >
+                <Focus size={12} /> Focus
+              </button>
+            </div>
+          )}
         </div>
       );
     }
@@ -189,25 +326,142 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           borderColor: theme.accentHex,
         }}
       >
-        <Camera size={22} style={{ color: theme.accentHex }} />
-        <strong>{slot.placeholderLabel}</strong>
-        <div className="ks-slot-ph-actions">
-          <button
-            type="button"
-            className="ks-btn ks-btn-primary ks-btn-xs"
-            onClick={() => triggerQuickUpload(page.pageNumber, slot)}
-          >
-            <ImagePlus size={12} /> Tap to Add Photo
-          </button>
-          {slot.actNumber && (
-            <button
-              type="button"
-              className="ks-btn ks-btn-ghost ks-btn-xs"
-              onClick={() => onJumpToActForPhotos(slot.actNumber!)}
+        {isBusy ? (
+          <>
+            <Loader2 size={22} className="ks-spin" style={{ color: theme.accentHex }} />
+            <strong>Painting {artTheme.name} illustration...</strong>
+          </>
+        ) : (
+          <>
+            <Camera size={22} style={{ color: theme.accentHex }} />
+            <strong>{slot.placeholderLabel}</strong>
+            <div className="ks-slot-ph-actions">
+              {page.pageNumber !== 27 && (
+                <button
+                  type="button"
+                  className="ks-btn ks-btn-primary ks-btn-xs"
+                  onClick={() => runRegenerateSlot(page.pageNumber, slot.slotId)}
+                >
+                  <Wand2 size={12} /> Illustrate ({artTheme.name})
+                </button>
+              )}
+              <button
+                type="button"
+                className="ks-btn ks-btn-ghost ks-btn-xs"
+                onClick={() => triggerQuickUpload(page.pageNumber, slot)}
+              >
+                <ImagePlus size={12} /> Add Photo
+              </button>
+              {slot.actNumber && (
+                <button
+                  type="button"
+                  className="ks-btn ks-btn-ghost ks-btn-xs"
+                  onClick={() => onJumpToActForPhotos(slot.actNumber!)}
+                >
+                  Open Act {slot.actNumber}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const renderCoverSpread = () => {
+    const coverUrl = project.coverAssetId
+      ? previewUrls[project.coverAssetId]
+      : null;
+    const isCoverBusy = busySlotKey === "cover";
+
+    return (
+      <div className="ks-spread-book">
+        {/* Back Cover (Left) */}
+        <div
+          className="ks-book-page side-left ks-cover-back"
+          style={{ background: theme.paperHex, color: theme.inkHex }}
+        >
+          <div className="ks-page-editorial" style={{ textAlign: "center" }}>
+            <span className="ks-page-kicker" style={{ color: theme.accentHex }}>
+              Back Cover
+            </span>
+            <p
+              className="ks-page-body"
+              style={{ fontStyle: "italic", color: theme.mutedHex }}
             >
-              Open Act {slot.actNumber}
-            </button>
-          )}
+              {project.cast.dedicationNote ||
+                `A custom ${artTheme.name} keepsake storybook crafted for ${
+                  project.cast.recipientName || project.cast.recipientRole
+                }.`}
+            </p>
+            <span
+              className="ks-page-kicker"
+              style={{ color: theme.secondaryHex, marginTop: "auto" }}
+            >
+              {project.cast.imprintName || "Our Family Press"}
+            </span>
+          </div>
+        </div>
+
+        <div className="ks-gutter-shadow" aria-hidden="true" />
+
+        {/* Front Cover (Right) */}
+        <div
+          className="ks-book-page side-right ks-cover-front"
+          style={{ background: theme.paperHex, color: theme.inkHex }}
+        >
+          <div className="ks-cover-front-inner">
+            <div
+              className="ks-cover-art-frame"
+              style={{ borderColor: theme.secondaryHex }}
+            >
+              {coverUrl ? (
+                <>
+                  <img src={coverUrl} alt={project.cast.bookTitle} />
+                  <span className="ks-slot-badge is-art">
+                    <Sparkles size={10} /> {artTheme.name} Cover
+                  </span>
+                </>
+              ) : (
+                <div
+                  className="ks-cover-art-empty"
+                  style={{ background: theme.surfaceHex, color: theme.mutedHex }}
+                >
+                  <Wand2 size={24} style={{ color: theme.accentHex }} />
+                  <span>Front Cover Illustration</span>
+                </div>
+              )}
+
+              {isCoverBusy ? (
+                <div className="ks-slot-busy">
+                  <Loader2 size={22} className="ks-spin" />
+                  <span>Painting Cover...</span>
+                </div>
+              ) : (
+                <div className="ks-slot-hover-tools">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPromptTarget({
+                        kind: "cover",
+                        label: "Front Cover Illustration",
+                        scenePrompt: project.coverScenePrompt || "",
+                      })
+                    }
+                  >
+                    <Wand2 size={12} /> Re-illustrate Cover
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="ks-cover-title-block">
+              <h3>{project.cast.bookTitle}</h3>
+              {project.cast.subtitle && (
+                <p style={{ color: theme.mutedHex }}>{project.cast.subtitle}</p>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -340,13 +594,17 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
       <div className="ks-readiness-bar">
         <div className="ks-readiness-stats">
           <span className="ks-stat-pill">
-            <CheckCircle2 size={14} /> {preflight.actsWithPhotos} / 5 Acts have photos
+            <Wand2 size={14} /> Theme: <strong>{artTheme.name}</strong>
+          </span>
+          <span className="ks-stat-pill">
+            <CheckCircle2 size={14} /> {preflight.generatedIllustrationCount} AI
+            illustrations
           </span>
           <span className="ks-stat-pill">28 Pages &middot; 8.5&quot; &times; 8.5&quot;</span>
           {preflight.placeholderCount > 0 && (
             <span className="ks-stat-pill tone-warn">
-              <AlertTriangle size={14} /> {preflight.placeholderCount} placeholder
-              {preflight.placeholderCount === 1 ? "" : "s"} — tap to add photo
+              <AlertTriangle size={14} /> {preflight.placeholderCount} unfilled slot
+              {preflight.placeholderCount === 1 ? "" : "s"}
             </span>
           )}
           {preflight.overflowCount > 0 && (
@@ -357,6 +615,13 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         </div>
 
         <div className="ks-readiness-actions">
+          <button
+            type="button"
+            className="ks-btn ks-btn-secondary"
+            onClick={() => setShowThemeModal(true)}
+          >
+            <Palette size={14} /> Switch Art Theme
+          </button>
           <button
             type="button"
             className="ks-btn ks-btn-ghost"
@@ -373,6 +638,12 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           </button>
         </div>
       </div>
+
+      {regenError && (
+        <div className="ks-inline-alert">
+          <AlertTriangle size={14} /> <span>{regenError}</span>
+        </div>
+      )}
 
       {/* Spread Navigation */}
       <div className="ks-spread-nav">
@@ -404,11 +675,15 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
 
       {/* Two-Page Square Spread Stage */}
       <div className="ks-spread-stage">
-        <div className="ks-spread-book">
-          {renderPageSurface(currentSpread.left, "left")}
-          <div className="ks-gutter-shadow" aria-hidden="true" />
-          {renderPageSurface(currentSpread.right, "right")}
-        </div>
+        {currentSpread.isCoverSpread ? (
+          renderCoverSpread()
+        ) : (
+          <div className="ks-spread-book">
+            {renderPageSurface(currentSpread.left, "left")}
+            <div className="ks-gutter-shadow" aria-hidden="true" />
+            {renderPageSurface(currentSpread.right, "right")}
+          </div>
+        )}
       </div>
 
       {/* Spread Thumbnail Strip */}
@@ -434,6 +709,125 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           );
         })}
       </div>
+
+      {/* Switch Illustration Theme Modal */}
+      {showThemeModal && (
+        <div
+          className="ks-modal-backdrop"
+          onClick={() => setShowThemeModal(false)}
+        >
+          <div
+            className="ks-modal-card ks-modal-wide"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Switch Book Illustration Theme</h3>
+            <p className="ks-muted">
+              Pick a new style to re-illustrate your entire 28-page book using your
+              uploaded photos as inspiration.
+            </p>
+            <div className="ks-art-theme-grid" style={{ marginTop: 14 }}>
+              {ILLUSTRATION_THEMES.map((art) => {
+                const isCurrent = art.id === artTheme.id;
+                return (
+                  <button
+                    key={art.id}
+                    type="button"
+                    className={`ks-art-theme-card ${isCurrent ? "is-active" : ""}`}
+                    onClick={() => {
+                      setShowThemeModal(false);
+                      onReillustrateWithTheme(art.id);
+                    }}
+                  >
+                    <div
+                      className="ks-art-theme-banner"
+                      style={{
+                        background: `linear-gradient(135deg, ${art.swatchColors[0]} 0%, ${art.swatchColors[1]} 55%, ${art.swatchColors[2]} 100%)`,
+                      }}
+                    >
+                      <span className="ks-art-theme-badge">{art.badge}</span>
+                      {isCurrent && (
+                        <span className="ks-art-theme-check">
+                          <Check size={12} />
+                        </span>
+                      )}
+                    </div>
+                    <div className="ks-art-theme-body">
+                      <strong>{art.name}</strong>
+                      <small>{art.tagline}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ks-modal-actions">
+              <button
+                type="button"
+                className="ks-btn ks-btn-ghost"
+                onClick={() => setShowThemeModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Re-illustrate Scene Prompt Modal */}
+      {promptTarget && (
+        <div
+          className="ks-modal-backdrop"
+          onClick={() => setPromptTarget(null)}
+        >
+          <div className="ks-modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Re-illustrate: {promptTarget.label}</h3>
+            <p className="ks-muted">
+              Generates a brand-new <strong>{artTheme.name}</strong> illustration
+              inspired by your uploaded photos. Tweak the scene direction if you like:
+            </p>
+            <label className="ks-field" style={{ marginTop: 12 }}>
+              <span>Scene Direction</span>
+              <textarea
+                rows={4}
+                value={promptTarget.scenePrompt}
+                onChange={(e) =>
+                  setPromptTarget({
+                    ...promptTarget,
+                    scenePrompt: e.target.value,
+                  })
+                }
+              />
+            </label>
+            <div className="ks-modal-actions">
+              <button
+                type="button"
+                className="ks-btn ks-btn-ghost"
+                onClick={() => setPromptTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ks-btn ks-btn-primary"
+                onClick={() => {
+                  const target = promptTarget;
+                  setPromptTarget(null);
+                  if (target.kind === "cover") {
+                    runRegenerateCover(target.scenePrompt);
+                  } else if (target.pageNumber && target.slotId) {
+                    runRegenerateSlot(
+                      target.pageNumber,
+                      target.slotId,
+                      target.scenePrompt
+                    );
+                  }
+                }}
+              >
+                <Wand2 size={14} /> Paint New {artTheme.name} Art
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Inline Text Editor Drawer */}
       {editingPage && (

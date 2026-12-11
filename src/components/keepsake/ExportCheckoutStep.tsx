@@ -18,7 +18,11 @@ import {
   generateKeepsakeInteriorPdf,
   triggerPdfDownload,
 } from "@/lib/keepsakePdfExport";
-import { KeepsakeProject, LocalMediaAsset } from "@/lib/keepsakeTypes";
+import {
+  KeepsakeProject,
+  LocalMediaAsset,
+  getIllustrationTheme,
+} from "@/lib/keepsakeTypes";
 import { computeLuluSpecs } from "@/lib/lulu";
 
 interface ExportCheckoutStepProps {
@@ -34,6 +38,7 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
   onBackToPreview,
   onJumpToAct,
 }) => {
+  const artTheme = getIllustrationTheme(project.cast.illustrationThemeId);
   const preflight = useMemo(
     () => runPreflightChecks(project, mediaMeta),
     [project, mediaMeta]
@@ -230,7 +235,13 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
               </strong>
             </div>
             <div className="ks-pf-row">
-              <span>Acts With Photos</span>
+              <span>Illustration Theme</span>
+              <strong>
+                {artTheme.name} ({preflight.generatedIllustrationCount} generated artworks)
+              </strong>
+            </div>
+            <div className="ks-pf-row">
+              <span>Acts With Photos / Art</span>
               <strong>{preflight.actsWithPhotos} of 5 acts</strong>
             </div>
           </div>
@@ -240,7 +251,7 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
               <CheckCircle2 size={18} />
               <div>
                 <strong>All preflight checks passed!</strong>
-                <p>No text overflows, no low-DPI photos, and all story slots filled.</p>
+                <p>No text overflows, crisp artwork, and all story slots filled.</p>
               </div>
             </div>
           ) : (
@@ -276,8 +287,8 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
             <Download size={17} /> Export Print-Ready PDFs
           </h3>
           <p className="ks-muted">
-            Your high-resolution photos are cropped and embedded directly inside your browser
-            using <code>pdf-lib</code>. Nothing is uploaded.
+            Your themed <strong>{artTheme.name}</strong> illustrations and 28 pages are
+            cropped and embedded directly inside your browser using <code>pdf-lib</code>.
           </p>
 
           <button

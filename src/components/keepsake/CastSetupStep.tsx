@@ -9,13 +9,17 @@ import {
   Mic,
   Palette,
   Sparkles,
+  Wand2,
 } from "lucide-react";
 import {
   CastMetadata,
+  ILLUSTRATION_THEMES,
+  IllustrationThemeId,
   KEEPSAKE_THEMES,
   KeepsakeProject,
   KeepsakeThemeId,
   VoiceStyle,
+  getIllustrationTheme,
   getOccasionSpec,
 } from "@/lib/keepsakeTypes";
 import { WhisperEngineStatus } from "@/lib/useLocalWhisper";
@@ -57,6 +61,7 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
 }) => {
   const spec = getOccasionSpec(project.occasion);
   const { cast } = project;
+  const activeArtTheme = getIllustrationTheme(cast.illustrationThemeId);
 
   return (
     <div className="ks-step ks-cast-step">
@@ -85,9 +90,10 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
 
       <div className="ks-section-head">
         <span className="ks-kicker">{spec.badge} Edition</span>
-        <h2>Step 2 &mdash; Quick Cast &amp; Book Setup</h2>
+        <h2>Step 2 &mdash; Cast, Theme &amp; Illustration Style</h2>
         <p>
-          Just the essentials so your prompts, Mad-Libs, and cover feel personal from Act 1.
+          Pick your book&apos;s art world — your uploaded photos will inspire brand-new{" "}
+          <strong>{activeArtTheme.name}</strong> illustrations across all 28 pages.
         </p>
       </div>
 
@@ -194,9 +200,60 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
           </div>
         </div>
 
+        {/* Full-width Book Illustration Theme Picker */}
+        <div className="ks-card ks-card-full">
+          <div className="ks-card-head">
+            <div>
+              <h3>
+                <Wand2 size={16} /> Book Illustration Theme
+              </h3>
+              <p className="ks-muted">
+                Instead of pasting raw photos, we use your photos as creative inspiration to
+                illustrate a cohesive storybook in this style.
+              </p>
+            </div>
+            <span className="ks-count-badge">{activeArtTheme.name}</span>
+          </div>
+          <div className="ks-art-theme-grid">
+            {ILLUSTRATION_THEMES.map((art) => {
+              const active = (cast.illustrationThemeId || "pixar_realistic") === art.id;
+              return (
+                <button
+                  key={art.id}
+                  type="button"
+                  className={`ks-art-theme-card ${active ? "is-active" : ""}`}
+                  onClick={() =>
+                    onUpdateCast({
+                      illustrationThemeId: art.id as IllustrationThemeId,
+                    })
+                  }
+                >
+                  <div
+                    className="ks-art-theme-banner"
+                    style={{
+                      background: `linear-gradient(135deg, ${art.swatchColors[0]} 0%, ${art.swatchColors[1]} 55%, ${art.swatchColors[2]} 100%)`,
+                    }}
+                  >
+                    <span className="ks-art-theme-badge">{art.badge}</span>
+                    {active && (
+                      <span className="ks-art-theme-check">
+                        <Check size={12} />
+                      </span>
+                    )}
+                  </div>
+                  <div className="ks-art-theme-body">
+                    <strong>{art.name}</strong>
+                    <small>{art.tagline}</small>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="ks-card">
           <h3>
-            <Palette size={16} /> Heirloom Print Palette
+            <Palette size={16} /> Heirloom Paper &amp; Ink Palette
           </h3>
           <div className="ks-theme-grid">
             {KEEPSAKE_THEMES.map((theme) => {
