@@ -7,6 +7,7 @@ import {
   OccasionId,
   getIllustrationTheme,
   getOccasionSpec,
+  isVacationOccasion,
 } from "@/lib/keepsakeTypes";
 
 export const maxDuration = 60;
@@ -119,9 +120,15 @@ export async function POST(req: NextRequest) {
     }
 
     const spec = getOccasionSpec(body.occasion);
+    const isVacation = isVacationOccasion(body.occasion);
     const artTheme = getIllustrationTheme(body.cast.illustrationThemeId);
-    const voiceGuide =
-      body.cast.voiceStyle === "gentle_rhyme"
+    const voiceGuide = isVacation
+      ? body.cast.voiceStyle === "gentle_rhyme"
+        ? "Write in effortless, joyful, bedtime-ready rhyming couplets addressed directly to the child ('you') — memorable enough to be read aloud 100 times."
+        : body.cast.voiceStyle === "conversational"
+          ? "Write in a warm, playful, loving parent storytelling voice addressed directly to the child ('you'), celebrating the funny little detours as much as the big sights."
+          : "Write in warm, luminous heirloom picture-book prose addressed directly to the child ('you') — vivid sensory details so this trip stays alive long after childhood amnesia."
+      : body.cast.voiceStyle === "gentle_rhyme"
         ? "Write in effortless, tender, literary rhyming couplets with natural meter (never childish)."
         : body.cast.voiceStyle === "conversational"
           ? "Write in warm, honest, down-to-earth everyday prose — like a thoughtful husband speaking from the heart."
@@ -130,32 +137,49 @@ export async function POST(req: NextRequest) {
     const actsSummary = body.acts
       .map(
         (a) =>
-          `Act ${a.actNumber} (${a.title}):\n- Dad's raw memory/notes: ${a.seedText}\n- Quick chips: ${a.selectedChips.join(", ") || "none"}`
+          `Act ${a.actNumber} (${a.title}):\n- Parent's raw memory/notes: ${a.seedText}\n- Quick chips: ${a.selectedChips.join(", ") || "none"}`
       )
       .join("\n\n");
 
-    const prompt = `
-Polish these 5 personal family memory acts into a cohesive 28-page illustrated hardcover keepsake book for ${spec.badge}.
-
-CAST:
+    const castBlock = isVacation
+      ? `CAST & TRIP:
+- Child (Book Hero & Recipient): ${body.cast.childName || body.cast.recipientName || "our little explorer"}${body.cast.childAgeOnTrip ? ` (${body.cast.childAgeOnTrip} on this trip)` : ""}
+- Destination: ${body.cast.tripDestination || "our family vacation"}${body.cast.tripDates ? ` (${body.cast.tripDates})` : ""}
+- Travel Crew / Authors: ${body.cast.creatorName || "Mom & Dad"}${body.cast.travelBuddy ? ` + ${body.cast.travelBuddy}` : ""}
+- Book Title: ${body.cast.bookTitle}
+- Book Illustration Theme: ${artTheme.name} (${artTheme.tagline})`
+      : `CAST:
 - Recipient: ${body.cast.recipientName || body.cast.recipientRole} (${body.cast.recipientRole})
 - Author/Creator: ${body.cast.creatorName || "Dad"}
 - Baby/Child: ${body.cast.childName || "our little one"}${body.cast.childBirthdate ? ` (born ${body.cast.childBirthdate})` : ""}
 - Book Title: ${body.cast.bookTitle}
-- Book Illustration Theme: ${artTheme.name} (${artTheme.tagline})
+- Book Illustration Theme: ${artTheme.name} (${artTheme.tagline})`;
+
+    const vacationGuidance = isVacation
+      ? `\nVACATION TIME-CAPSULE GOAL:
+- This book exists because young kids forget early vacations unless parents turn them into a beloved bedtime storybook—and a time capsule for when the child eventually goes back there themselves someday.
+- Address the child warmly in second person ("you").
+- Make the dedication note explain why we made this book ("You were too little to keep this trip in your head, so we kept it in these pages until you go back someday").
+- Ground every scene prompt in the real destination's scenery, light, and travel atmosphere.`
+      : "";
+
+    const prompt = `
+Polish these 5 personal family memory acts into a cohesive 28-page illustrated hardcover keepsake book for ${spec.badge}.
+
+${castBlock}
 
 VOICE & STYLE:
-${voiceGuide}
+${voiceGuide}${vacationGuidance}
 
 STRICT RULES:
-1. NEVER invent specific events, places, or dates that are not in Dad's raw memory/notes.
-2. Preserve all exact names and sentimental phrases from Dad's notes.
+1. NEVER invent specific events, places, or dates that are not in the parent's raw memory/notes.
+2. Preserve all exact names, funny quotes, and sentimental phrases from the notes.
 3. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly inside an 8.5" x 8.5" print safe zone.
 4. Keep pullQuote under 16 words.
 5. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, write vivid, visual, storybook scene descriptions grounded in the family's real memories (no text/words in scenes; do not name an art medium — the image generator applies "${artTheme.name}").
 6. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
 
-DAD'S RAW MEMORIES:
+RAW MEMORIES:
 ${actsSummary}
 `;
 
@@ -168,8 +192,9 @@ ${actsSummary}
         const interaction = await ai.interactions.create({
           model,
           input: prompt,
-          system_instruction:
-            "You are an heirloom family-book editor polishing a father's real voice transcripts into print-ready keepsake spreads. Never fabricate facts. Output strictly valid JSON.",
+          system_instruction: isVacation
+            ? "You are an heirloom children's travel-book editor turning a parent's real vacation voice memories into a bedtime storybook so a young child never forgets the trip. Never fabricate facts. Output strictly valid JSON."
+            : "You are an heirloom family-book editor polishing a parent's real voice transcripts into print-ready keepsake spreads. Never fabricate facts. Output strictly valid JSON.",
           response_format: {
             type: "text",
             mime_type: "application/json",

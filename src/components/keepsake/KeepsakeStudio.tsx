@@ -182,8 +182,14 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     }
   }, [project.currentStep, project.activeAct]);
 
-  const handleSelectOccasion = (occasion: OccasionId) => {
+  const handleSelectOccasion = (
+    occasion: OccasionId,
+    initialCast?: Partial<CastMetadata>
+  ) => {
     const fresh = createDefaultKeepsakeProject(occasion);
+    if (initialCast) {
+      fresh.cast = { ...fresh.cast, ...initialCast };
+    }
     fresh.currentStep = 2;
     setReturnToPreviewAfterAct(false);
     setProject(fresh);

@@ -8,6 +8,7 @@ import {
   PreflightIssue,
   PreflightResult,
   getOccasionSpec,
+  isVacationOccasion,
 } from "./keepsakeTypes";
 
 export function buildMadLibSentence(
@@ -66,11 +67,26 @@ function makePullQuote(
   act: ActInput,
   actSpec: ActTemplateSpec,
   recipient: string,
-  child: string
+  child: string,
+  isVacation: boolean,
+  destination?: string
 ): string {
   if (act.selectedChips.length > 0) {
     const joined = act.selectedChips.slice(0, 2).join(" & ");
-    return `“${joined} — the moments that made us.”`;
+    return isVacation
+      ? `“${joined} — the little details we never want you to lose.”`
+      : `“${joined} — the moments that made us.”`;
+  }
+  if (isVacation) {
+    const place = destination || "this big, bright world";
+    const vacationDefaults: Record<number, string> = {
+      1: `“Your very first glimpse of ${place}, with eyes wide open.”`,
+      2: `“If we could bottle one afternoon forever, it would be this one.”`,
+      3: `“We came for the views, and you fell in love with the funniest little things.”`,
+      4: `“The best view on the whole trip was seeing ${place} through your eyes.”`,
+      5: `“When you go back someday, know we were here holding your hand first.”`,
+    };
+    return vacationDefaults[act.actNumber] || `“${actSpec.subtitle}.”`;
   }
   const defaults: Record<number, string> = {
     1: `“Every small beginning was quietly leading to us.”`,
@@ -89,9 +105,15 @@ function makePullQuote(
  */
 export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject {
   const spec = getOccasionSpec(project.occasion);
-  const recipient = project.cast.recipientName.trim() || project.cast.recipientRole || "you";
-  const creator = project.cast.creatorName.trim() || "Dad";
-  const child = project.cast.childName.trim() || "our little one";
+  const isVacation = isVacationOccasion(project.occasion);
+  const child = project.cast.childName.trim() || "our little explorer";
+  const recipient = isVacation
+    ? child
+    : project.cast.recipientName.trim() || project.cast.recipientRole || "you";
+  const creator =
+    project.cast.creatorName.trim() || (isVacation ? "Mom & Dad" : "Dad");
+  const destination = project.cast.tripDestination?.trim() || "a brand-new place";
+  const ageOnTrip = project.cast.childAgeOnTrip?.trim() || "so little";
 
   const polishedActs = project.acts.map((act, idx): ActInput => {
     const actSpec = spec.acts[idx];
@@ -102,7 +124,15 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
     let beat2 = b2;
 
     if (!beat2) {
-      if (project.cast.voiceStyle === "gentle_rhyme") {
+      if (isVacation) {
+        if (project.cast.voiceStyle === "gentle_rhyme") {
+          beat2 = `You were only ${ageOnTrip} when we wandered ${destination},\nso we tucked this bright story in your bedtime rotation.`;
+        } else if (project.cast.voiceStyle === "conversational") {
+          beat2 = `You might not remember every detail of ${destination} on your own, ${child}—so ${creator} wrote it all down right here for every bedtime read-aloud.`;
+        } else {
+          beat2 = `Early memories fade like footprints in sand, yet every time we read this page together, ${destination} comes rushing back to life for you, ${child}.`;
+        }
+      } else if (project.cast.voiceStyle === "gentle_rhyme") {
         beat2 = `Through every quiet morning and every starry night,\nwith ${recipient} and ${child}, our whole world feels just right.`;
       } else if (project.cast.voiceStyle === "conversational") {
         beat2 = `Looking back now, it is the small, real details like this that ${creator} never wants to forget — the moments that turned us into the family we are today.`;
@@ -112,15 +142,20 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
     }
 
     const pullQuote =
-      act.pullQuote.trim() || makePullQuote(act, actSpec, recipient, child);
+      act.pullQuote.trim() ||
+      makePullQuote(act, actSpec, recipient, child, isVacation, destination);
 
     const heroScenePrompt =
       act.heroScenePrompt?.trim() ||
-      `Heartwarming storybook scene for "${act.chapterTitle.trim() || actSpec.title}": ${beat1}. Featuring ${recipient}, ${creator}, and ${child} in a warm, emotional composition.`;
+      (isVacation
+        ? `Heartwarming travel storybook scene in ${destination} for "${act.chapterTitle.trim() || actSpec.title}": ${beat1}. Featuring ${child} (${ageOnTrip}) with ${creator} in joyful, sunlit adventure composition.`
+        : `Heartwarming storybook scene for "${act.chapterTitle.trim() || actSpec.title}": ${beat1}. Featuring ${recipient}, ${creator}, and ${child} in a warm, emotional composition.`);
 
     const companionScenePrompt =
       act.companionScenePrompt?.trim() ||
-      `Complementary emotional storybook moment for "${act.chapterTitle.trim() || actSpec.title}": ${beat2}. Warm natural lighting, expressive faces, cozy storytelling detail.`;
+      (isVacation
+        ? `Complementary storybook travel moment in ${destination} for "${act.chapterTitle.trim() || actSpec.title}": ${beat2}. Golden-hour lighting, expressive wonder on ${child}'s face, rich local travel detail.`
+        : `Complementary emotional storybook moment for "${act.chapterTitle.trim() || actSpec.title}": ${beat2}. Warm natural lighting, expressive faces, cozy storytelling detail.`);
 
     return {
       ...act,
@@ -135,15 +170,21 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
 
   const defaultDedication =
     project.cast.dedicationNote.trim() ||
-    `For ${recipient} —\nFor every quiet sacrifice, every laugh, and the love you pour into ${child} every single day.\n\nWith all my heart,\n${creator}`;
+    (isVacation
+      ? `For ${child} —\nYou were only ${ageOnTrip} when we took you to ${destination}. One day you'll go back there on your own two feet—until then, we kept all the magic in these pages so you'll never forget.\n\nLove always,\n${creator}`
+      : `For ${recipient} —\nFor every quiet sacrifice, every laugh, and the love you pour into ${child} every single day.\n\nWith all my heart,\n${creator}`);
 
   const coverScenePrompt =
     project.coverScenePrompt?.trim() ||
-    `Joyful, luminous family cover scene for "${project.cast.bookTitle || spec.titlePresets[0].title}" celebrating ${recipient}, ${creator}, and ${child} together in golden-hour warmth, surrounded by subtle hints of their story.`;
+    (isVacation
+      ? `Joyful, luminous family travel cover scene in ${destination} for "${project.cast.bookTitle || spec.titlePresets[0].title}" featuring ${child} (${ageOnTrip}) and ${creator} hand-in-hand in golden-hour warmth with scenic travel details.`
+      : `Joyful, luminous family cover scene for "${project.cast.bookTitle || spec.titlePresets[0].title}" celebrating ${recipient}, ${creator}, and ${child} together in golden-hour warmth, surrounded by subtle hints of their story.`);
 
   const closingScenePrompt =
     project.closingScenePrompt?.trim() ||
-    `Tender closing family portrait of ${recipient}, ${creator}, and ${child} embracing warmly at twilight golden hour, peaceful smiles, timeless keepsake atmosphere.`;
+    (isVacation
+      ? `Tender closing family travel portrait of ${child} and ${creator} looking out over ${destination} at sunset golden hour, holding hands, timeless keepsake atmosphere.`
+      : `Tender closing family portrait of ${recipient}, ${creator}, and ${child} embracing warmly at twilight golden hour, peaceful smiles, timeless keepsake atmosphere.`);
 
   return {
     ...project,
@@ -171,9 +212,17 @@ function chooseSecondaryPhotoTemplate(extraCount: number): PageTemplateId {
  */
 export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
   const spec = getOccasionSpec(project.occasion);
-  const recipient = project.cast.recipientName.trim() || project.cast.recipientRole || "You";
-  const creator = project.cast.creatorName.trim() || "Dad";
-  const child = project.cast.childName.trim() || "Our Little One";
+  const isVacation = isVacationOccasion(project.occasion);
+  const child = project.cast.childName.trim() || (isVacation ? "Our Little Explorer" : "Our Little One");
+  const recipient = isVacation
+    ? child
+    : project.cast.recipientName.trim() || project.cast.recipientRole || "You";
+  const creator =
+    project.cast.creatorName.trim() || (isVacation ? "Mom & Dad" : "Dad");
+  const destination = project.cast.tripDestination?.trim() || "Our Big Adventure";
+  const tripDates = project.cast.tripDates?.trim();
+  const ageOnTrip = project.cast.childAgeOnTrip?.trim();
+  const travelBuddy = project.cast.travelBuddy?.trim();
   const year = new Date().getFullYear();
 
   const allUploadedIds = project.acts.flatMap((a) => a.photoIds);
@@ -183,10 +232,10 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
   pages.push({
     pageNumber: 1,
     template: "title_page",
-    kicker: spec.badge,
+    kicker: isVacation && tripDates ? `${destination} • ${tripDates}` : spec.badge,
     headline: project.cast.bookTitle.trim() || spec.titlePresets[0].title,
     bodyText: project.cast.subtitle.trim() || spec.titlePresets[0].subtitle,
-    pullQuote: `Made with love by ${creator}`,
+    pullQuote: isVacation ? `Saved for ${child} by ${creator}` : `Made with love by ${creator}`,
     photoSlots: [],
   });
 
@@ -194,9 +243,11 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
   pages.push({
     pageNumber: 2,
     template: "copyright_imprint",
-    kicker: "Heirloom First Edition",
+    kicker: isVacation ? "Vacation Time Capsule • First Edition" : "Heirloom First Edition",
     headline: project.cast.imprintName.trim() || "Our Family Press",
-    bodyText: `First Printing, ${year}\nCrafted for ${recipient}, ${creator}, and ${child}.\nPrinted in 8.5" × 8.5" Hardcover Casewrap.`,
+    bodyText: isVacation
+      ? `First Printing, ${year}\nCrafted by ${creator} so ${child} will never forget ${destination}.\nPrinted in 8.5" × 8.5" Hardcover Casewrap.`
+      : `First Printing, ${year}\nCrafted for ${recipient}, ${creator}, and ${child}.\nPrinted in 8.5" × 8.5" Hardcover Casewrap.`,
     photoSlots: [],
   });
 
@@ -204,11 +255,13 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
   pages.push({
     pageNumber: 3,
     template: "dedication",
-    kicker: "Dedication",
+    kicker: isVacation ? "Why We Made This Book" : "Dedication",
     headline: `For ${recipient}`,
     bodyText:
       project.cast.dedicationNote.trim() ||
-      `For ${recipient} — thank you for making our home the warmest place on earth.\n\nLove always, ${creator}`,
+      (isVacation
+        ? `For ${child} — you were only ${ageOnTrip || "so little"} when we went to ${destination}. One day you'll go back yourself—until then, this book holds all the magic for you.\n\nLove always, ${creator}`
+        : `For ${recipient} — thank you for making our home the warmest place on earth.\n\nLove always, ${creator}`),
     photoSlots: [],
   });
 
@@ -331,7 +384,9 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
       bodyText:
         act.polishedBeat2 ||
         `These are the pages we will turn back to years from now, remembering how full our hearts were.`,
-      pullQuote: act.pullQuote || makePullQuote(act, actSpec, recipient, child),
+      pullQuote:
+        act.pullQuote ||
+        makePullQuote(act, actSpec, recipient, child, isVacation, destination),
       photoSlots: [],
     });
   });
@@ -370,35 +425,50 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
   pages.push({
     pageNumber: 25,
     template: "closing_letter",
-    kicker: "In My Own Words",
-    headline: `Always Yours, ${creator}`,
+    kicker: isVacation ? "For When You Go Back Someday" : "In My Own Words",
+    headline: isVacation ? `Until You Return, ${child}` : `Always Yours, ${creator}`,
     bodyText:
       act5.polishedBeat1 && act5.polishedBeat2
         ? `${act5.polishedBeat1}\n\n${act5.polishedBeat2}`
-        : `No matter how many chapters lie ahead, this one — with ${recipient} and ${child} — will always be my favorite.\n\nForever yours,\n${creator}`,
-    pullQuote: `${spec.badge} • ${year}`,
+        : isVacation
+          ? `One day you'll visit ${destination} again on your own two feet. When you do, remember that long before you could remember, we were right here holding your tiny hand.\n\nWith all our love,\n${creator}`
+          : `No matter how many chapters lie ahead, this one — with ${recipient} and ${child} — will always be my favorite.\n\nForever yours,\n${creator}`,
+    pullQuote: isVacation
+      ? `${destination} • ${tripDates || year}`
+      : `${spec.badge} • ${year}`,
     photoSlots: [],
   });
 
-  // Page 26 (Left): Keepsake Milestones & Family Stats
+  // Page 26 (Left): Keepsake Milestones & Family Stats / Trip Passport
   const collectedChips = project.acts
     .flatMap((a) => a.selectedChips)
     .slice(0, 6);
-  const milestoneLines = [
-    `Recipient: ${recipient}`,
-    `Author: ${creator}`,
-    `Little Star: ${child}${project.cast.childBirthdate ? ` (${project.cast.childBirthdate})` : ""}`,
-    `Occasion: ${spec.badge} ${year}`,
-    collectedChips.length > 0
-      ? `Favorite Chapters: ${collectedChips.join(" • ")}`
-      : `Chapters Captured: All 5 Family Acts`,
-  ].join("\n");
+  const milestoneLines = isVacation
+    ? [
+        `Little Explorer: ${child}${ageOnTrip ? ` (${ageOnTrip})` : ""}`,
+        `Destination: ${destination}`,
+        `When We Went: ${tripDates || year}`,
+        `Travel Crew: ${creator}${travelBuddy ? ` + ${travelBuddy}` : ""}`,
+        collectedChips.length > 0
+          ? `Trip Highlights: ${collectedChips.join(" • ")}`
+          : `Memories Preserved: All 5 Vacation Chapters`,
+        `Date I went back someday: _____________________`,
+      ].join("\n")
+    : [
+        `Recipient: ${recipient}`,
+        `Author: ${creator}`,
+        `Little Star: ${child}${project.cast.childBirthdate ? ` (${project.cast.childBirthdate})` : ""}`,
+        `Occasion: ${spec.badge} ${year}`,
+        collectedChips.length > 0
+          ? `Favorite Chapters: ${collectedChips.join(" • ")}`
+          : `Chapters Captured: All 5 Family Acts`,
+      ].join("\n");
 
   pages.push({
     pageNumber: 26,
     template: "keepsake_milestones",
-    kicker: "Keepsake Time Capsule",
-    headline: "Our Chapter at a Glance",
+    kicker: isVacation ? "Trip Passport & Time Capsule" : "Keepsake Time Capsule",
+    headline: isVacation ? "Where We Went Together" : "Our Chapter at a Glance",
     bodyText: milestoneLines,
     photoSlots: [],
   });
@@ -407,15 +477,20 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
   pages.push({
     pageNumber: 27,
     template: "styled_placeholder",
-    kicker: "A Space for Tomorrow",
-    headline: "Paste a Print or Write a Note",
-    bodyText:
-      "Leave this archival frame open for a handwritten message, a Polaroid, or a memory still to come.",
+    kicker: isVacation ? "For Your Return Trip" : "A Space for Tomorrow",
+    headline: isVacation
+      ? "Paste a Ticket Stub or Return Photo"
+      : "Paste a Print or Write a Note",
+    bodyText: isVacation
+      ? `Save this frame for a boarding pass, a postcard from ${destination}, or a photo from the day you go back yourself.`
+      : "Leave this archival frame open for a handwritten message, a Polaroid, or a memory still to come.",
     photoSlots: [
       {
         slotId: "keepsake-tipin",
         assetId: null,
-        placeholderLabel: "Optional Keepsake Photo or Polaroid",
+        placeholderLabel: isVacation
+          ? "Optional Return Trip Photo or Ticket Stub"
+          : "Optional Keepsake Photo or Polaroid",
       },
     ],
   });
@@ -426,7 +501,9 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
     template: "colophon",
     kicker: "Colophon",
     headline: project.cast.imprintName.trim() || "Our Family Press",
-    bodyText: `Written and illustrated by ${creator} for ${recipient} and ${child}.\nCustom illustrations inspired by family memories.\n8.5" × 8.5" Hardcover Keepsake • 28 Pages.`,
+    bodyText: isVacation
+      ? `Saved by ${creator} for ${child}, so ${destination} is never forgotten.\nBuilt for 100 bedtime re-reads.\n8.5" × 8.5" Hardcover Keepsake • 28 Pages.`
+      : `Written and illustrated by ${creator} for ${recipient} and ${child}.\nCustom illustrations inspired by family memories.\n8.5" × 8.5" Hardcover Keepsake • 28 Pages.`,
     photoSlots: [],
   });
 

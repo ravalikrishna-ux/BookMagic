@@ -1,4 +1,5 @@
 export type OccasionId =
+  | "family_vacation"
   | "valentines"
   | "mothers_day"
   | "first_birthday"
@@ -204,6 +205,157 @@ export interface OccasionSpec {
 }
 
 export const OCCASION_SPECS: OccasionSpec[] = [
+  {
+    id: "family_vacation",
+    badge: "Vacation Time Capsule",
+    title: "Before They Forget This Trip",
+    subtitle:
+      "Toddlers & young kids lose almost every early travel memory—until they go back on their own someday. Turn your trip into the bedtime book they'll keep forever.",
+    defaultRecipientRole: "Little Explorer",
+    defaultCreatorRole: "Mom & Dad",
+    titlePresets: [
+      {
+        title: "The Trip You'll Always Remember",
+        subtitle: "So You Never Forget Where We Went Together",
+      },
+      {
+        title: "For When You Go Back Someday",
+        subtitle: "Our First Big Adventure Together",
+      },
+      {
+        title: "Little Feet, Big World",
+        subtitle: "A Bedtime Travel Keepsake",
+      },
+    ],
+    acts: [
+      {
+        actNumber: 1,
+        title: "Getting There & First Sight",
+        subtitle: "The journey & the moment their eyes went wide",
+        voicePrompt:
+          "How did you get there, and what was the very first thing that made their eyes go wide when you arrived?",
+        photoHint: "Airport or road-trip snaps, stroller adventures, or first sight of the destination",
+        placeholderLabel: "The Journey & First Sight",
+        madLibParts: [
+          "We packed ",
+          { key: "packed", placeholder: "way too many snacks", defaultValue: "a suitcase full of snacks" },
+          ", traveled by ",
+          { key: "transport", placeholder: "airplane", defaultValue: "airplane" },
+          ", and the moment we arrived, you stared in wonder at ",
+          { key: "firstSight", placeholder: "the giant sparkling waves", defaultValue: "a whole brand-new world" },
+          ".",
+        ],
+        quickChips: [
+          "Window seat",
+          "Airport snacks",
+          "Stroller sprint",
+          "First sight of the ocean",
+          "Fell asleep on arrival",
+          "New bed excitement",
+        ],
+      },
+      {
+        actNumber: 2,
+        title: "The Big Wonder Moment",
+        subtitle: "The magic you don't want them to lose",
+        voicePrompt:
+          "What was the single most magical moment of the whole trip—the one you wish they could remember forever?",
+        photoHint: "The signature landmark, beach, mountain, or joyful wide-eyed moment",
+        placeholderLabel: "The Big Wonder Moment",
+        madLibParts: [
+          "I wish you could remember the afternoon at ",
+          { key: "spot", placeholder: "the sunny beach", defaultValue: "our favorite spot" },
+          ", when you ",
+          { key: "action", placeholder: "chased the tiny waves", defaultValue: "lit up with pure wonder" },
+          " and laughed so hard ",
+          { key: "reaction", placeholder: "everyone nearby smiled", defaultValue: "we wished we could freeze time" },
+          ".",
+        ],
+        quickChips: [
+          "Pure awe",
+          "Sand between toes",
+          "First time seeing animals",
+          "Sunset magic",
+          "Wouldn't leave",
+          "Core memory",
+        ],
+      },
+      {
+        actNumber: 3,
+        title: "The Tiny Obsession",
+        subtitle: "What they actually cared about (and the funniest detour)",
+        voicePrompt:
+          "What silly, unexpected little thing did they obsess over—or what hilarious detour became your favorite story?",
+        photoHint: "Funny candid moments, treats, hotel elevators, pigeons, or puddle-jumping",
+        placeholderLabel: "The Tiny Obsession",
+        madLibParts: [
+          "We traveled all that way, and your absolute favorite thing was ",
+          { key: "obsession", placeholder: "the hotel elevator and chasing pigeons", defaultValue: "the smallest, funniest surprise" },
+          ". You kept saying \"",
+          { key: "quote", placeholder: "again, again!", defaultValue: "look at that!" },
+          "\" everywhere we went.",
+        ],
+        quickChips: [
+          "Hotel elevator",
+          "Pigeons & bugs",
+          "Ice cream every day",
+          "Pool > sightseeing",
+          "Epic nap anywhere",
+          "Refused to wear shoes",
+        ],
+      },
+      {
+        actNumber: 4,
+        title: "Us, Out in the World",
+        subtitle: "Quiet closeness in a brand-new place",
+        voicePrompt:
+          "Describe a quiet, tender moment together—shoulder rides, bedtime in a new room, or sharing a favorite meal.",
+        photoHint: "Holding hands, shoulder rides, cozy dinners, or sleepy travel cuddles",
+        placeholderLabel: "Us, Out in the World",
+        madLibParts: [
+          "At the end of a long day, with you tucked on ",
+          { key: "cozySpot", placeholder: "Dad's shoulders", defaultValue: "our shoulders" },
+          ", we realized the best part of the trip wasn't the view—it was ",
+          { key: "realization", placeholder: "seeing the world through your eyes", defaultValue: "seeing everything through your eyes" },
+          ".",
+        ],
+        quickChips: [
+          "Shoulder rides",
+          "Sleepy bedtime story",
+          "New favorite food",
+          "Holding tiny hands",
+          "Rainy-day cuddle",
+          "Matching outfits",
+        ],
+      },
+      {
+        actNumber: 5,
+        title: "For When You Go Back Someday",
+        subtitle: "A time-capsule note for their future self",
+        voicePrompt:
+          "Leave a note for the day they visit this place again as a grown-up. What should they look for, and what do you want them to know?",
+        photoHint: "Your favorite family portrait from the trip",
+        placeholderLabel: "For When You Go Back Someday",
+        madLibParts: [
+          "One day, you'll go back on your own two feet. When you do, visit ",
+          { key: "returnSpot", placeholder: "that little ice cream shop by the water", defaultValue: "the place where we stood together" },
+          ", order ",
+          { key: "treat", placeholder: "a giant scoop of strawberry", defaultValue: "your favorite treat" },
+          ", and remember that long before you could remember, ",
+          { key: "promise", placeholder: "we were right here holding your hand", defaultValue: "we were right here holding your hand" },
+          ".",
+        ],
+        quickChips: [
+          "Go back at sunset",
+          "Order the same treat",
+          "You were so brave",
+          "We held your hand",
+          "First of many trips",
+          "Take us with you",
+        ],
+      },
+    ],
+  },
   {
     id: "valentines",
     badge: "Valentine's Day",
@@ -709,6 +861,10 @@ export interface CastMetadata {
   creatorName: string;
   childName: string;
   childBirthdate: string;
+  tripDestination?: string;
+  tripDates?: string;
+  childAgeOnTrip?: string;
+  travelBuddy?: string;
   bookTitle: string;
   subtitle: string;
   themeId: KeepsakeThemeId;
@@ -826,6 +982,10 @@ export interface PreflightResult {
   issues: PreflightIssue[];
 }
 
+export function isVacationOccasion(occasion: OccasionId): boolean {
+  return occasion === "family_vacation";
+}
+
 export function getOccasionSpec(id: OccasionId): OccasionSpec {
   return OCCASION_SPECS.find((o) => o.id === id) || OCCASION_SPECS[0];
 }
@@ -843,7 +1003,7 @@ export function getIllustrationTheme(
 }
 
 export function createDefaultKeepsakeProject(
-  occasion: OccasionId = "valentines"
+  occasion: OccasionId = "family_vacation"
 ): KeepsakeProject {
   const spec = getOccasionSpec(occasion);
   const firstPreset = spec.titlePresets[0];
@@ -879,14 +1039,18 @@ export function createDefaultKeepsakeProject(
     cast: {
       recipientName: "",
       recipientRole: spec.defaultRecipientRole,
-      creatorName: "",
+      creatorName: occasion === "family_vacation" ? "Mom & Dad" : "",
       childName: "",
       childBirthdate: "",
+      tripDestination: "",
+      tripDates: "",
+      childAgeOnTrip: "",
+      travelBuddy: "",
       bookTitle: firstPreset.title,
       subtitle: firstPreset.subtitle,
       themeId: "warm_linen",
       illustrationThemeId: "pixar_realistic",
-      voiceStyle: "warm_literary",
+      voiceStyle: occasion === "family_vacation" ? "gentle_rhyme" : "warm_literary",
       imprintName: "Our Family Press",
       dedicationNote: "",
     },
