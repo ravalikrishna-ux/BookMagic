@@ -1,4 +1,8 @@
-import { KeepsakeProject, LocalMediaAsset } from "./keepsakeTypes";
+import {
+  KeepsakeProject,
+  LocalMediaAsset,
+  ensureProjectSession,
+} from "./keepsakeTypes";
 import { extractPhotoSignals } from "./photoMetadata";
 
 const DB_NAME = "BookMagicKeepsakeDB";
@@ -6,6 +10,66 @@ const DB_VERSION = 1;
 const PROJECTS_STORE = "projects";
 const MEDIA_META_STORE = "media_meta";
 const MEDIA_BLOBS_STORE = "media_blobs";
+const ACTIVE_SESSION_KEY = "bookmagic_active_session_v1";
+const SAVED_EMAIL_KEY = "bookmagic_saved_email_v1";
+
+export interface ActiveSessionPointer {
+  projectId: string;
+  sessionCode: string;
+  email?: string;
+  updatedAt: string;
+}
+
+export function saveActiveSessionPointer(
+  pointer: ActiveSessionPointer | null
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!pointer) {
+      window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+    } else {
+      window.localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(pointer));
+    }
+  } catch {
+    // Ignore storage errors in private browsing
+  }
+}
+
+export function loadActiveSessionPointer(): ActiveSessionPointer | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveSessionPointer;
+    if (parsed?.projectId && parsed?.sessionCode) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveRememberedEmail(email: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = email.trim();
+    if (clean) {
+      window.localStorage.setItem(SAVED_EMAIL_KEY, clean);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadRememberedEmail(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(SAVED_EMAIL_KEY) || "";
+  } catch {
+    return "";
+  }
+}
 
 export interface StoredMediaBlobs {
   id: string;
@@ -42,9 +106,15 @@ function openKeepsakeDb(): Promise<IDBDatabase> {
 
 export async function saveKeepsakeProject(project: KeepsakeProject): Promise<void> {
   const db = await openKeepsakeDb();
+  const nowIso = new Date().toISOString();
+  const normalized = ensureProjectSession(project);
   const payload: KeepsakeProject = {
-    ...project,
-    updatedAt: new Date().toISOString(),
+    ...normalized,
+    updatedAt: nowIso,
+    session: {
+      ...normalized.session!,
+      lastSavedAt: nowIso,
+    },
   };
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(PROJECTS_STORE, "readwrite");
@@ -61,7 +131,9 @@ export async function loadAllKeepsakeProjects(): Promise<KeepsakeProject[]> {
       const tx = db.transaction(PROJECTS_STORE, "readonly");
       const req = tx.objectStore(PROJECTS_STORE).getAll();
       req.onsuccess = () => {
-        const list = (req.result as KeepsakeProject[]) || [];
+        const list = ((req.result as KeepsakeProject[]) || []).map((p) =>
+          ensureProjectSession(p)
+        );
         list.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
         resolve(list);
       };
@@ -70,6 +142,19 @@ export async function loadAllKeepsakeProjects(): Promise<KeepsakeProject[]> {
   } catch {
     return [];
   }
+}
+
+export async function loadKeepsakeProjectBySessionCode(
+  sessionCode: string
+): Promise<KeepsakeProject | null> {
+  const clean = sessionCode.trim().toUpperCase();
+  if (!clean) return null;
+  const projects = await loadAllKeepsakeProjects();
+  return (
+    projects.find(
+      (p) => p.session?.sessionCode?.trim().toUpperCase() === clean
+    ) || null
+  );
 }
 
 export async function deleteKeepsakeProject(projectId: string): Promise<void> {

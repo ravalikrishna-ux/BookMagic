@@ -8604,3 +8604,271 @@ a {
   color: var(--accent);
   font-weight: 600;
 }
+
+/* ==========================================================================
+   Step 4 Live 12-Slot Progress Grid, Elapsed Timer & Session Save Card
+   ========================================================================== */
+
+.ks-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ks-elapsed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-inset);
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ks-slow-note {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-card));
+  color: var(--ink);
+  font-size: 0.82rem;
+  text-align: left;
+}
+
+.ks-slot-progress-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ks-slot-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.ks-slot-tile-media {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-paper);
+  color: var(--ink-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.ks-slot-tile.is-generating .ks-slot-tile-media {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--bg-card));
+  color: var(--accent);
+}
+
+.ks-slot-tile.is-done .ks-slot-tile-media {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.ks-slot-tile.is-failed .ks-slot-tile-media {
+  border-color: #c8553d;
+  background: color-mix(in srgb, #c8553d 12%, var(--bg-paper));
+  color: #c8553d;
+}
+
+.ks-slot-tile-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ks-slot-tile-label {
+  font-size: 0.66rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ks-assembly-actions {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bm-header-save-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-paper);
+  color: var(--ink);
+  gap: 5px;
+}
+
+.bm-header-save-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.bm-header-save-btn.is-saved {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-paper));
+  color: var(--accent);
+}
+
+.bm-session-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bm-session-card.is-inline {
+  background: color-mix(in srgb, var(--bg-paper) 75%, var(--bg-card));
+}
+
+.bm-session-card.is-modal {
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.bm-session-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bm-session-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bm-session-code-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--bg-card));
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.bm-session-saved-time {
+  font-size: 0.74rem;
+  color: var(--ink-subtle);
+}
+
+.bm-session-card-copy strong {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.bm-session-card-copy p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.bm-session-form {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bm-session-input-wrap {
+  flex: 1;
+  min-width: 210px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.bm-session-mail-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--ink-subtle);
+  pointer-events: none;
+}
+
+.bm-session-input-wrap input {
+  width: 100%;
+  padding: 8px 12px 8px 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-paper);
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.bm-session-input-wrap input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg-card);
+}
+
+.bm-session-saved-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bm-session-error {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.bm-resume-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.bm-resume-list .bm-resume-strip {
+  margin-bottom: 0;
+}
+
+.bm-resume-email-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .ks-slot-progress-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

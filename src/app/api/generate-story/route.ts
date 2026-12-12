@@ -15,7 +15,8 @@ import {
   resolveValentinePublishingMeta,
 } from "@/lib/valentineStory";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
+const TOTAL_BUDGET_MS = 105_000;
 
 const STORY_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -113,22 +114,41 @@ function resolveApiKey(req: NextRequest): string | null {
 }
 
 function shouldTryNextStoryModel(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error);
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
   return (
     msg.includes("404") ||
-    msg.includes("NOT_FOUND") ||
+    msg.includes("not_found") ||
     msg.includes("403") ||
-    msg.includes("PERMISSION_DENIED") ||
+    msg.includes("permission_denied") ||
     msg.includes("429") ||
-    msg.includes("RESOURCE_EXHAUSTED") ||
-    msg.includes("Quota exceeded") ||
-    msg.includes("FreeTier") ||
-    msg.includes("Free Tier") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("quota exceeded") ||
+    msg.includes("freetier") ||
+    msg.includes("free tier") ||
     msg.includes("paid tier") ||
-    msg.includes("Paid tier") ||
     msg.includes("not available") ||
     msg.includes("no longer available") ||
-    msg.includes("not found")
+    msg.includes("not found") ||
+    msg.includes("500") ||
+    msg.includes("502") ||
+    msg.includes("503") ||
+    msg.includes("504") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("abort") ||
+    msg.includes("etimedout") ||
+    msg.includes("deadline_exceeded")
+  );
+}
+
+function isTimeoutError(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("abort") ||
+    msg.includes("deadline_exceeded") ||
+    msg.includes("504")
   );
 }
 
@@ -303,22 +323,35 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
 
     let lastError: unknown = null;
     for (const model of STORY_MODELS) {
+      const remainingMs = TOTAL_BUDGET_MS - (performance.now() - startedAt);
+      if (remainingMs < 8_000) {
+        lastError = new Error("Story generation timed out within time budget.");
+        break;
+      }
+      const attemptTimeoutMs = Math.min(
+        35_000,
+        Math.max(10_000, Math.floor(remainingMs - 2_000))
+      );
+
       usedModel = model;
       try {
         const isGemini4 = model.startsWith("gemini-4");
-        const interaction = await ai.interactions.create({
-          model,
-          input: prompt,
-          system_instruction: systemInstruction,
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: STORY_JSON_SCHEMA,
+        const interaction = await ai.interactions.create(
+          {
+            model,
+            input: prompt,
+            system_instruction: systemInstruction,
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema: STORY_JSON_SCHEMA,
+            },
+            generation_config: {
+              thinking_level: isGemini4 ? "medium" : "low",
+            },
           },
-          generation_config: {
-            thinking_level: isGemini4 ? "medium" : "low",
-          },
-        });
+          { timeout: attemptTimeoutMs, maxRetries: 0 }
+        );
 
         const rawText = interaction.output_text?.trim();
         if (!rawText) {
@@ -410,6 +443,9 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
     const message =
       error instanceof Error ? error.message : "Failed to generate story.";
     console.error("[BookMagic] /api/generate-story error:", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: message },
+      { status: isTimeoutError(error) ? 504 : 500 }
+    );
   }
 }

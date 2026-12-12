@@ -1,9 +1,21 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Palette, RotateCcw, Settings } from "lucide-react";
+import {
+  BookOpen,
+  BookmarkCheck,
+  Mail,
+  Palette,
+  RotateCcw,
+  Settings,
+  X,
+} from "lucide-react";
 import { generateKeepsakeIllustration } from "@/lib/keepsakeIllustrator";
-import { reflowSingleActInPages } from "@/lib/keepsakePaginator";
+import {
+  assemble28Pages,
+  polishProjectLocally,
+  reflowSingleActInPages,
+} from "@/lib/keepsakePaginator";
 import {
   deleteKeepsakeProject,
   deleteMediaAsset,
@@ -11,6 +23,7 @@ import {
   ingestLocalPhoto,
   loadAllKeepsakeProjects,
   loadAllMediaMeta,
+  saveActiveSessionPointer,
   saveKeepsakeProject,
   saveMediaMeta,
   saveMediaMetaBatch,
@@ -24,7 +37,9 @@ import {
   LocalMediaAsset,
   MemoryPhotoItem,
   OccasionId,
+  countGeneratedIllustrations,
   createDefaultKeepsakeProject,
+  ensureProjectSession,
   isVacationOccasion,
 } from "@/lib/keepsakeTypes";
 import {
@@ -40,6 +55,7 @@ import { ExportCheckoutStep } from "./ExportCheckoutStep";
 import { KeepsakeErrorBoundary } from "./KeepsakeErrorBoundary";
 import { MilestoneActStep, PhotoUploadProgress } from "./MilestoneActStep";
 import { OccasionStep } from "./OccasionStep";
+import { SessionSaveCard } from "./SessionSaveCard";
 import { SpreadPreviewStep } from "./SpreadPreviewStep";
 import { StoryAssemblyStep } from "./StoryAssemblyStep";
 
@@ -81,6 +97,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   const [hydrated, setHydrated] = useState(false);
   const [uploadProgress, setUploadProgress] =
     useState<PhotoUploadProgress | null>(null);
+  const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const whisper = useLocalWhisper();
   const createdUrlsRef = useRef<string[]>([]);
@@ -105,7 +123,29 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     []
   );
 
-  // Hydrate saved projects & media metadata from IndexedDB on mount
+  const normalizeResumedProject = useCallback(
+    (draft: KeepsakeProject): KeepsakeProject => {
+      const normalized = ensureProjectSession(draft);
+      const genCount = countGeneratedIllustrations(normalized);
+
+      if (normalized.currentStep === 4) {
+        if (genCount >= 12 && normalized.pages.length === 28) {
+          return { ...normalized, currentStep: 5 };
+        }
+        return { ...normalized, currentStep: 4 };
+      }
+
+      if (normalized.currentStep === 5 && normalized.pages.length !== 28) {
+        const assembled = assemble28Pages(polishProjectLocally(normalized));
+        return { ...assembled, currentStep: 5 };
+      }
+
+      return normalized;
+    },
+    []
+  );
+
+  // Hydrate saved projects & media metadata from IndexedDB on mount, restoring ?session= if present
   useEffect(() => {
     let active = true;
     const init = async () => {
@@ -116,6 +156,26 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       if (!active) return;
       setSavedProjects(projects);
       setMediaMeta(meta);
+
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const requestedCode = params.get("session")?.trim().toUpperCase();
+        if (requestedCode) {
+          const match = projects.find(
+            (p) =>
+              p.session?.sessionCode?.trim().toUpperCase() === requestedCode
+          );
+          if (match) {
+            setProject(normalizeResumedProject(match));
+            setSessionNotice(null);
+          } else {
+            setSessionNotice(
+              `Session ${requestedCode} wasn't found in this browser. Uploaded photos are stored locally on the device where you started — open the link on that browser, or start a new book below.`
+            );
+          }
+        }
+      }
+
       setHydrated(true);
     };
     init();
@@ -127,7 +187,37 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         URL.revokeObjectURL(u);
       }
     };
-  }, []);
+  }, [normalizeResumedProject]);
+
+  // Keep ?session= in URL and localStorage pointer in sync when actively building
+  useEffect(() => {
+    if (!hydrated || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const code = project.session?.sessionCode;
+
+    if (project.currentStep >= 2 && code) {
+      if (url.searchParams.get("session") !== code) {
+        url.searchParams.set("session", code);
+        window.history.replaceState(null, "", url.toString());
+      }
+      saveActiveSessionPointer({
+        projectId: project.id,
+        sessionCode: code,
+        email: project.session?.email,
+        updatedAt: new Date().toISOString(),
+      });
+    } else if (project.currentStep === 1 && url.searchParams.has("session")) {
+      url.searchParams.delete("session");
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [
+    hydrated,
+    project.currentStep,
+    project.id,
+    project.session?.email,
+    project.session?.sessionCode,
+  ]);
 
   // Hydrate preview object URLs for any referenced asset IDs not yet loaded
   const hydrateAssetUrls = useCallback(async (assetIds: string[]) => {
@@ -225,6 +315,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     }
     fresh.currentStep = 2;
     setReturnToPreviewAfterAct(false);
+    setSessionNotice(null);
     setProject(fresh);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -233,16 +324,97 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
   const handleResumeProject = (draft: KeepsakeProject) => {
     setReturnToPreviewAfterAct(false);
-    setProject({
-      ...draft,
-      currentStep: draft.currentStep === 4 ? 5 : draft.currentStep,
-    });
+    setSessionNotice(null);
+    setProject(normalizeResumedProject(draft));
   };
 
   const handleDeleteDraft = async (projectId: string) => {
     await deleteKeepsakeProject(projectId);
     setSavedProjects((prev) => prev.filter((p) => p.id !== projectId));
   };
+
+  const handleCheckpointProject = useCallback((partial: KeepsakeProject) => {
+    setProject((prev) => {
+      if (prev.id !== partial.id) return prev;
+      return {
+        ...partial,
+        currentStep: prev.currentStep,
+        session: {
+          ...ensureProjectSession(partial).session!,
+          email: prev.session?.email ?? partial.session?.email,
+          emailSavedAt:
+            prev.session?.emailSavedAt ?? partial.session?.emailSavedAt,
+          emailPromptDismissed:
+            prev.session?.emailPromptDismissed ??
+            partial.session?.emailPromptDismissed,
+        },
+      };
+    });
+    saveKeepsakeProject(partial)
+      .then(() => loadAllKeepsakeProjects())
+      .then((list) => setSavedProjects(list))
+      .catch(() => {});
+  }, []);
+
+  const handleSaveSessionEmail = useCallback(
+    (email: string, _emailed: boolean, savedAt: string) => {
+      setProject((prev) => {
+        const normalized = ensureProjectSession(prev);
+        const updated: KeepsakeProject = {
+          ...normalized,
+          session: {
+            ...normalized.session!,
+            email,
+            emailSavedAt: savedAt,
+            emailPromptDismissed: false,
+            lastSavedAt: savedAt,
+          },
+        };
+        saveKeepsakeProject(updated)
+          .then(() => loadAllKeepsakeProjects())
+          .then((list) => setSavedProjects(list))
+          .catch(() => {});
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleDismissEmailPrompt = useCallback(() => {
+    setProject((prev) => {
+      const normalized = ensureProjectSession(prev);
+      return {
+        ...normalized,
+        session: {
+          ...normalized.session!,
+          emailPromptDismissed: true,
+        },
+      };
+    });
+  }, []);
+
+  const handlePauseAndExit = useCallback(() => {
+    setReturnToPreviewAfterAct(false);
+    setProject((prev) => ({
+      ...prev,
+      currentStep: 1,
+    }));
+  }, []);
+
+  const handleResumeMissingIllustrations = useCallback(() => {
+    setReturnToPreviewAfterAct(false);
+    setProject((prev) => {
+      const normalized = ensureProjectSession(prev);
+      return {
+        ...normalized,
+        currentStep: 4,
+        session: {
+          ...normalized.session!,
+          generationStatus: "illustrating",
+        },
+      };
+    });
+  }, []);
 
   const handleUpdateCast = (patch: Partial<CastMetadata>) => {
     setProject((prev) => ({
@@ -616,12 +788,24 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
   const syncMemoryPhotosAndContinue = () => {
     setProject((prev) => {
+      const normalized = ensureProjectSession(prev);
+      const resetSession = {
+        ...normalized.session!,
+        generationStatus: "idle" as const,
+        generationProgress: {
+          done: 0,
+          total: 12,
+          failed: 0,
+          storyPolished: false,
+        },
+      };
+
       if (!isVacationOccasion(prev.occasion)) {
-        return { ...prev, currentStep: 4 };
+        return { ...normalized, session: resetSession, currentStep: 4 };
       }
       const photos = prev.memoryPhotos || [];
       if (photos.length === 0) {
-        return { ...prev, currentStep: 4 };
+        return { ...normalized, session: resetSession, currentStep: 4 };
       }
 
       const metaMap = mediaMetaRef.current;
@@ -673,10 +857,11 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       }) as KeepsakeProject["acts"];
 
       return {
-        ...prev,
+        ...normalized,
         coverAssetId: null,
         closingAssetId: null,
         acts: nextActs,
+        session: resetSession,
         currentStep: 4,
       };
     });
@@ -1050,6 +1235,26 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               Create a Book
             </button>
           )}
+          {!isHome && (
+            <button
+              type="button"
+              className={`ks-btn ks-btn-xs bm-header-save-btn ${
+                project.session?.email ? "is-saved" : ""
+              }`}
+              title="Save work with email or copy session link"
+              onClick={() => setSessionModalOpen(true)}
+            >
+              {project.session?.email ? (
+                <>
+                  <BookmarkCheck size={14} /> Saved ({project.session.sessionCode})
+                </>
+              ) : (
+                <>
+                  <Mail size={14} /> Save Work
+                </>
+              )}
+            </button>
+          )}
           {onOpenThemes && (
             <button
               type="button"
@@ -1094,6 +1299,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         {project.currentStep === 1 && (
           <OccasionStep
             savedProjects={savedProjects}
+            sessionNotice={sessionNotice}
+            onDismissSessionNotice={() => setSessionNotice(null)}
             onSelectOccasion={handleSelectOccasion}
             onResumeProject={handleResumeProject}
             onDeleteProject={handleDeleteDraft}
@@ -1124,6 +1331,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             onCancelUpload={handleCancelUpload}
             onDismissUploadSummary={handleDismissUploadSummary}
             onSortMemoryPhotosByTimeline={handleSortMemoryPhotosByTimeline}
+            onSaveSessionEmail={handleSaveSessionEmail}
+            onDismissEmailPrompt={handleDismissEmailPrompt}
             onSelectAct={(actNum) =>
               setProject((p) => ({ ...p, activeAct: actNum }))
             }
@@ -1145,9 +1354,14 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           <StoryAssemblyStep
             project={project}
             mediaMeta={mediaMeta}
+            previewUrls={previewUrls}
             aiConnected={aiConnected}
             customApiKey={customApiKey}
             onRegisterAsset={handleRegisterAsset}
+            onCheckpoint={handleCheckpointProject}
+            onSaveSessionEmail={handleSaveSessionEmail}
+            onDismissEmailPrompt={handleDismissEmailPrompt}
+            onPauseAndExit={handlePauseAndExit}
             onComplete={handleAssemblyComplete}
           />
         )}
@@ -1164,6 +1378,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             onRegenerateCover={handleRegenerateCoverIllustration}
             onToggleSlotOriginal={handleToggleSlotOriginal}
             onReillustrateWithTheme={handleReillustrateWithTheme}
+            onResumeMissingIllustrations={handleResumeMissingIllustrations}
             onJumpToActForPhotos={handleJumpToActForPhotos}
             onUpdateFocalPoint={handleUpdateFocalPoint}
             onOpenSettings={onOpenSettings}
@@ -1187,6 +1402,35 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         )}
         </KeepsakeErrorBoundary>
       </main>
+
+      {sessionModalOpen && (
+        <div
+          className="ks-modal-backdrop"
+          onClick={() => setSessionModalOpen(false)}
+        >
+          <div
+            className="ks-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ks-card-head" style={{ marginBottom: 12 }}>
+              <h3 style={{ margin: 0 }}>Save &amp; Track Your Session</h3>
+              <button
+                type="button"
+                className="bm-icon-btn"
+                aria-label="Close save dialog"
+                onClick={() => setSessionModalOpen(false)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <SessionSaveCard
+              project={project}
+              variant="modal"
+              onEmailSaved={handleSaveSessionEmail}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -2,6 +2,7 @@
 
 import React from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   BookHeart,
   BookOpen,
@@ -9,19 +10,24 @@ import {
   Check,
   Compass,
   Heart,
+  Mail,
   Sparkles,
   Trash2,
   Wand2,
+  X,
 } from "lucide-react";
 import {
   CastMetadata,
   KeepsakeProject,
   OccasionId,
+  countGeneratedIllustrations,
   isVacationOccasion,
 } from "@/lib/keepsakeTypes";
 
 interface OccasionStepProps {
   savedProjects: KeepsakeProject[];
+  sessionNotice?: string | null;
+  onDismissSessionNotice?: () => void;
   onSelectOccasion: (
     occasion: OccasionId,
     initialCast?: Partial<CastMetadata>
@@ -32,11 +38,13 @@ interface OccasionStepProps {
 
 export const OccasionStep: React.FC<OccasionStepProps> = ({
   savedProjects,
+  sessionNotice,
+  onDismissSessionNotice,
   onSelectOccasion,
   onResumeProject,
   onDeleteProject,
 }) => {
-  const latestDraft = savedProjects[0] || null;
+  const recentDrafts = savedProjects.slice(0, 3);
 
   const scrollTo = (id: string) => {
     if (typeof document === "undefined") return;
@@ -45,6 +53,33 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
 
   return (
     <div className="bm-home">
+      {sessionNotice && (
+        <div
+          className="ks-inline-alert"
+          style={{
+            marginBottom: 18,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <AlertTriangle size={15} /> {sessionNotice}
+          </span>
+          {onDismissSessionNotice && (
+            <button
+              type="button"
+              className="bm-icon-btn"
+              aria-label="Dismiss session notice"
+              onClick={onDismissSessionNotice}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Editorial Split Hero — Wonderbly / Hooray Heroes inspired */}
       <section className="bm-hero">
         <div className="bm-hero-copy">
@@ -123,44 +158,68 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
         </div>
       </section>
 
-      {/* Optional Resume Draft Strip — never forced on load */}
-      {latestDraft && (
-        <section className="bm-resume-strip" aria-label="Saved draft">
-          <div className="bm-resume-meta">
-            <span className="bm-resume-badge">Saved Draft</span>
-            <div>
-              <strong>
-                {latestDraft.cast.bookTitle || "Untitled Keepsake Book"}
-              </strong>
-              <span className="bm-resume-sub">
-                {isVacationOccasion(latestDraft.occasion)
-                  ? "Memory Imprint Book"
-                  : "Gift for Mom"}{" "}
-                &middot;{" "}
-                {latestDraft.memoryPhotos?.length
-                  ? `${latestDraft.memoryPhotos.length} photos added`
-                  : `${latestDraft.acts.filter((a) => a.photoIds.length > 0).length} moments with photos`}
-              </span>
-            </div>
-          </div>
-          <div className="bm-resume-actions">
-            <button
-              type="button"
-              className="ks-btn ks-btn-primary"
-              onClick={() => onResumeProject(latestDraft)}
-            >
-              Continue Editing <ArrowRight size={15} />
-            </button>
-            <button
-              type="button"
-              className="ks-btn ks-btn-ghost ks-btn-icon"
-              title="Delete draft"
-              aria-label="Delete saved draft"
-              onClick={() => onDeleteProject(latestDraft.id)}
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
+      {/* Optional Resume Saved Sessions Strip — never forced on load */}
+      {recentDrafts.length > 0 && (
+        <section className="bm-resume-list" aria-label="Saved sessions">
+          {recentDrafts.map((draft) => {
+            const genCount =
+              draft.session?.generationProgress?.done ??
+              countGeneratedIllustrations(draft);
+            const hasRemainingArt = draft.currentStep === 4 && genCount < 12;
+            const photoCount = draft.memoryPhotos?.length
+              ? `${draft.memoryPhotos.length} photos added`
+              : `${draft.acts.filter((a) => a.photoIds.length > 0).length} moments with photos`;
+            const progressLabel =
+              draft.currentStep >= 4 || genCount > 0
+                ? `${genCount}/12 illustrations painted`
+                : photoCount;
+
+            return (
+              <div key={draft.id} className="bm-resume-strip">
+                <div className="bm-resume-meta">
+                  <span className="bm-resume-badge">
+                    {draft.session?.sessionCode || "Saved Draft"}
+                  </span>
+                  <div>
+                    <strong>
+                      {draft.cast.bookTitle || "Untitled Keepsake Book"}
+                    </strong>
+                    <span className="bm-resume-sub">
+                      {isVacationOccasion(draft.occasion)
+                        ? "Memory Imprint Book"
+                        : "Gift for Mom"}{" "}
+                      &middot; {progressLabel}
+                      {draft.session?.email && (
+                        <span className="bm-resume-email-tag">
+                          {" "}
+                          &middot; <Mail size={11} /> {draft.session.email}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+                <div className="bm-resume-actions">
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-primary"
+                    onClick={() => onResumeProject(draft)}
+                  >
+                    {hasRemainingArt ? "Resume Illustrations" : "Continue Editing"}{" "}
+                    <ArrowRight size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-ghost ks-btn-icon"
+                    title="Delete saved session"
+                    aria-label="Delete saved session"
+                    onClick={() => onDeleteProject(draft.id)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </section>
       )}
 

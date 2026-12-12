@@ -53,6 +53,7 @@ interface SpreadPreviewStepProps {
   onRegenerateCover: (customScenePrompt?: string) => Promise<void>;
   onToggleSlotOriginal: (pageNumber: number, slotId: string) => void;
   onReillustrateWithTheme: (themeId: IllustrationThemeId) => void;
+  onResumeMissingIllustrations?: () => void;
   onJumpToActForPhotos: (actNumber: 1 | 2 | 3 | 4 | 5) => void;
   onUpdateFocalPoint: (
     assetId: string,
@@ -83,6 +84,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   onRegenerateCover,
   onToggleSlotOriginal,
   onReillustrateWithTheme,
+  onResumeMissingIllustrations,
   onJumpToActForPhotos,
   onUpdateFocalPoint,
   onOpenSettings,
@@ -615,6 +617,18 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         </div>
 
         <div className="ks-readiness-actions">
+          {aiConnected &&
+            preflight.generatedIllustrationCount < 12 &&
+            onResumeMissingIllustrations && (
+              <button
+                type="button"
+                className="ks-btn ks-btn-secondary"
+                onClick={onResumeMissingIllustrations}
+              >
+                <Wand2 size={14} /> Finish{" "}
+                {12 - preflight.generatedIllustrationCount} Remaining Art
+              </button>
+            )}
           <button
             type="button"
             className="ks-btn ks-btn-secondary"

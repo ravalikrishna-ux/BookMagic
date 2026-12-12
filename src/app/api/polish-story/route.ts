@@ -10,7 +10,8 @@ import {
   isVacationOccasion,
 } from "@/lib/keepsakeTypes";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
+const TOTAL_BUDGET_MS = 105_000;
 
 interface PhotoSignalSummary {
   capturedAt?: string | null;
@@ -119,11 +120,31 @@ function shouldTryNextModel(err: unknown): boolean {
   return (
     msg.includes("404") ||
     msg.includes("not found") ||
+    msg.includes("not_found") ||
     msg.includes("unsupported") ||
     msg.includes("429") ||
     msg.includes("quota") ||
     msg.includes("unavailable") ||
-    msg.includes("503")
+    msg.includes("500") ||
+    msg.includes("502") ||
+    msg.includes("503") ||
+    msg.includes("504") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("abort") ||
+    msg.includes("etimedout") ||
+    msg.includes("deadline_exceeded")
+  );
+}
+
+function isTimeoutError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("abort") ||
+    msg.includes("deadline_exceeded") ||
+    msg.includes("504")
   );
 }
 
@@ -261,23 +282,36 @@ ${actsSummary}
     let lastErr: unknown = null;
 
     for (const model of STORY_MODELS) {
+      const remainingMs = TOTAL_BUDGET_MS - (performance.now() - startedAt);
+      if (remainingMs < 8_000) {
+        lastErr = new Error("Story polish timed out within time budget.");
+        break;
+      }
+      const attemptTimeoutMs = Math.min(
+        35_000,
+        Math.max(10_000, Math.floor(remainingMs - 2_000))
+      );
+
       try {
         const isGemini4 = model.startsWith("gemini-4");
-        const interaction = await ai.interactions.create({
-          model,
-          input: inputBlocks.length > 1 ? inputBlocks : prompt,
-          system_instruction: isVacation
-            ? "You are an heirloom children's travel-book author turning a family's real trip photos, GPS locations, timeline, and captions into a cohesive bedtime storybook. Use the visual details and real places faithfully. Output strictly valid JSON."
-            : "You are an heirloom family-book editor polishing a parent's real memories and photos into print-ready keepsake spreads. Never fabricate facts. Output strictly valid JSON.",
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: POLISH_SCHEMA,
+        const interaction = await ai.interactions.create(
+          {
+            model,
+            input: inputBlocks.length > 1 ? inputBlocks : prompt,
+            system_instruction: isVacation
+              ? "You are an heirloom children's travel-book author turning a family's real trip photos, GPS locations, timeline, and captions into a cohesive bedtime storybook. Use the visual details and real places faithfully. Output strictly valid JSON."
+              : "You are an heirloom family-book editor polishing a parent's real memories and photos into print-ready keepsake spreads. Never fabricate facts. Output strictly valid JSON.",
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema: POLISH_SCHEMA,
+            },
+            generation_config: {
+              thinking_level: isGemini4 ? "low" : "minimal",
+            },
           },
-          generation_config: {
-            thinking_level: isGemini4 ? "low" : "minimal",
-          },
-        });
+          { timeout: attemptTimeoutMs, maxRetries: 0 }
+        );
 
         const raw = interaction.output_text?.trim();
         if (!raw) throw new Error("Empty response from Gemini.");
@@ -302,7 +336,7 @@ ${actsSummary}
         error:
           lastErr instanceof Error ? lastErr.message : "AI polish failed.",
       },
-      { status: 502 }
+      { status: isTimeoutError(lastErr) ? 504 : 502 }
     );
   } catch (err) {
     metric("keepsake.polish", 1, { outcome: "error" });

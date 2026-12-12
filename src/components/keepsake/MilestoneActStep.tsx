@@ -35,6 +35,7 @@ import {
   summarizeTripStops,
 } from "@/lib/photoMetadata";
 import { UseLocalWhisperResult } from "@/lib/useLocalWhisper";
+import { SessionSaveCard } from "./SessionSaveCard";
 
 export interface PhotoUploadProgress {
   active: boolean;
@@ -58,6 +59,12 @@ interface MilestoneActStepProps {
   onCancelUpload?: () => void;
   onDismissUploadSummary?: () => void;
   onSortMemoryPhotosByTimeline?: () => void;
+  onSaveSessionEmail?: (
+    email: string,
+    emailed: boolean,
+    savedAt: string
+  ) => void;
+  onDismissEmailPrompt?: () => void;
   onSelectAct: (actNum: 1 | 2 | 3 | 4 | 5) => void;
   onUpdateAct: (
     actNum: 1 | 2 | 3 | 4 | 5,
@@ -166,6 +173,8 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
   onCancelUpload,
   onDismissUploadSummary,
   onSortMemoryPhotosByTimeline,
+  onSaveSessionEmail,
+  onDismissEmailPrompt,
   onUpdateAct,
   onAddPhotos,
   onRemovePhoto,
@@ -638,6 +647,22 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
           </div>
         )}
 
+        {memoryPhotos.length >= 3 &&
+          onSaveSessionEmail &&
+          !project.session?.email &&
+          !project.session?.emailPromptDismissed && (
+            <div style={{ marginBottom: 20 }}>
+              <SessionSaveCard
+                project={project}
+                variant="compact"
+                headline="Save your photos & captions to your session"
+                description="Want to enter an email to save your progress? You can return to this exact draft anytime."
+                onEmailSaved={onSaveSessionEmail}
+                onDismiss={onDismissEmailPrompt}
+              />
+            </div>
+          )}
+
         <div className="bm-step-cta-bar is-split">
           <button
             type="button"
@@ -833,6 +858,22 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
           );
         })}
       </div>
+
+      {filledMoments >= 2 &&
+        onSaveSessionEmail &&
+        !project.session?.email &&
+        !project.session?.emailPromptDismissed && (
+          <div style={{ marginBottom: 20 }}>
+            <SessionSaveCard
+              project={project}
+              variant="compact"
+              headline="Save Mom's book progress to your session"
+              description="Want to enter an email to save your progress? You can pick up right where you left off anytime."
+              onEmailSaved={onSaveSessionEmail}
+              onDismiss={onDismissEmailPrompt}
+            />
+          </div>
+        )}
 
       <div className="bm-step-cta-bar is-split">
         <button

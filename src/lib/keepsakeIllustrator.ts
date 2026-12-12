@@ -27,6 +27,8 @@ export interface GenerateKeepsakeSlotParams {
   styleAnchorAssetId?: string | null;
   customApiKey?: string;
   base64Cache?: Map<string, { base64: string; mimeType: string } | null>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface GenerateKeepsakeSlotResult {
@@ -51,6 +53,29 @@ function isRetryableStatus(status: number): boolean {
   return status === 429 || status === 502 || status === 503 || status === 504;
 }
 
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException
+    ? err.name === "AbortError"
+    : err instanceof Error && err.name === "AbortError";
+}
+
+function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 /**
  * Generates a single themed illustration via /api/generate-keepsake-image
  * using the user's uploaded photos + detected location & lighting as inspiration,
@@ -59,6 +84,10 @@ function isRetryableStatus(status: number): boolean {
 export async function generateKeepsakeIllustration(
   params: GenerateKeepsakeSlotParams
 ): Promise<GenerateKeepsakeSlotResult> {
+  if (params.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+
   const uniqueSources = Array.from(
     new Set((params.sourceAssetIds || []).filter(Boolean))
   ).slice(0, 3);
@@ -69,10 +98,18 @@ export async function generateKeepsakeIllustration(
     )
   ).filter((p): p is { base64: string; mimeType: string } => Boolean(p));
 
+  if (params.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+
   const styleAnchor =
     params.mode === "page" && params.styleAnchorAssetId
       ? await loadCachedBase64(params.styleAnchorAssetId, params.base64Cache)
       : null;
+
+  if (params.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -95,15 +132,34 @@ export async function generateKeepsakeIllustration(
     apiKey: params.customApiKey?.trim() || undefined,
   });
 
+  const baseTimeoutMs = params.timeoutMs ?? 65_000;
   let data: { imageUrl?: string; model?: string; error?: string } = {};
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (params.signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+
+    const attemptTimeoutMs =
+      attempt === 0 ? baseTimeoutMs : Math.min(baseTimeoutMs, 55_000);
+    const attemptController = new AbortController();
+    let timedOut = false;
+
+    const onParentAbort = () => attemptController.abort();
+    params.signal?.addEventListener("abort", onParentAbort, { once: true });
+
+    const timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      attemptController.abort();
+    }, attemptTimeoutMs);
+
     try {
       const res = await fetch("/api/generate-keepsake-image", {
         method: "POST",
         headers,
         body: payload,
+        signal: attemptController.signal,
       });
       data = await res.json().catch(() => ({}));
       if (res.ok && data?.imageUrl) {
@@ -114,17 +170,35 @@ export async function generateKeepsakeIllustration(
         data?.error || `Illustration failed (HTTP ${res.status}).`
       );
       if (attempt === 0 && isRetryableStatus(res.status)) {
-        await new Promise((r) => setTimeout(r, 1500));
+        await abortableDelay(1500, params.signal);
         continue;
       }
       break;
     } catch (err) {
+      if (params.signal?.aborted || (isAbortError(err) && !timedOut)) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      if (timedOut) {
+        lastError = new Error(
+          "Image generation timed out — you can retry this page in Preview."
+        );
+        if (attempt === 0) {
+          await abortableDelay(1500, params.signal);
+          continue;
+        }
+        break;
+      }
       lastError =
-        err instanceof Error ? err : new Error("Network error generating illustration.");
+        err instanceof Error
+          ? err
+          : new Error("Network error generating illustration.");
       if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 1500));
+        await abortableDelay(1500, params.signal);
         continue;
       }
+    } finally {
+      clearTimeout(timeoutHandle);
+      params.signal?.removeEventListener("abort", onParentAbort);
     }
   }
 

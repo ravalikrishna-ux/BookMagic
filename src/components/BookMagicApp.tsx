@@ -273,7 +273,7 @@ export const BookMagicApp: React.FC = () => {
           window.history.replaceState(
             null,
             "",
-            nextHash || window.location.pathname
+            nextHash || `${window.location.pathname}${window.location.search}`
           );
         }
       }
@@ -427,7 +427,11 @@ export const BookMagicApp: React.FC = () => {
       // Always start on the homepage when the website loads
       setView("keepsake");
       if (typeof window !== "undefined" && window.location.hash) {
-        window.history.replaceState(null, "", window.location.pathname);
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}`
+        );
       }
       setDraftHydrated(true);
     });

@@ -9,7 +9,8 @@ import {
 } from "@/lib/keepsakeTypes";
 import { IMAGE_MODELS } from "@/lib/models";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
+const TOTAL_BUDGET_MS = 105_000;
 
 interface InspirationPhoto {
   base64: string;
@@ -51,20 +52,42 @@ function resolveApiKey(req: NextRequest, bodyKey?: string): string | null {
 }
 
 function shouldTryNextModel(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error);
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
   return (
     msg.includes("404") ||
-    msg.includes("NOT_FOUND") ||
+    msg.includes("not_found") ||
     msg.includes("no longer available") ||
     msg.includes("not found") ||
     msg.includes("returned no image") ||
-    msg.includes("IMAGE_OTHER") ||
+    msg.includes("image_other") ||
     msg.includes("400") ||
     msg.includes("429") ||
+    msg.includes("500") ||
+    msg.includes("502") ||
     msg.includes("503") ||
-    msg.includes("RESOURCE_EXHAUSTED") ||
-    msg.includes("Quota exceeded")
+    msg.includes("504") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("abort") ||
+    msg.includes("etimedout") ||
+    msg.includes("deadline_exceeded") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("quota exceeded")
   );
+}
+
+function isTimeoutErrorList(errors: string[]): boolean {
+  if (errors.length === 0) return false;
+  return errors.every((e) => {
+    const low = e.toLowerCase();
+    return (
+      low.includes("timeout") ||
+      low.includes("timed out") ||
+      low.includes("abort") ||
+      low.includes("deadline_exceeded") ||
+      low.includes("504")
+    );
+  });
 }
 
 function formatError(errors: string[]): string {
@@ -78,6 +101,9 @@ function formatError(errors: string[]): string {
   }
   if (joined.includes("RESOURCE_EXHAUSTED") || joined.includes("429")) {
     return "Gemini image rate limit reached. Wait a few seconds and tap Re-illustrate.";
+  }
+  if (isTimeoutErrorList(errors)) {
+    return "Image generation timed out waiting for the AI model. Your other progress is saved — tap Re-illustrate on this page to retry.";
   }
   const first = errors[0] || "Illustration generation failed.";
   return first.length > 220 ? `${first.slice(0, 220)}...` : first;
@@ -196,16 +222,29 @@ ${
     const errors: string[] = [];
 
     for (const model of IMAGE_MODELS) {
+      const remainingMs = TOTAL_BUDGET_MS - (performance.now() - startedAt);
+      if (remainingMs < 8_000) {
+        errors.push(`${model}: Request time budget exceeded (timeout).`);
+        break;
+      }
+      const attemptTimeoutMs = Math.min(
+        45_000,
+        Math.max(10_000, Math.floor(remainingMs - 2_000))
+      );
+
       usedModel = model;
       try {
-        const interaction = await ai.interactions.create({
-          model,
-          input: inputBlocks,
-          response_format: {
-            type: "image",
-            aspect_ratio: aspectRatio,
+        const interaction = await ai.interactions.create(
+          {
+            model,
+            input: inputBlocks,
+            response_format: {
+              type: "image",
+              aspect_ratio: aspectRatio,
+            },
           },
-        });
+          { timeout: attemptTimeoutMs, maxRetries: 0 }
+        );
 
         const generated = interaction.output_image;
         if (generated?.data) {
@@ -251,11 +290,11 @@ ${
       theme: requestedTheme,
       model: usedModel,
     });
-    const statusCode = errors.some(
-      (e) => e.includes("429") || e.includes("RESOURCE_EXHAUSTED")
-    )
-      ? 429
-      : 500;
+    const statusCode = isTimeoutErrorList(errors)
+      ? 504
+      : errors.some((e) => e.includes("429") || e.includes("RESOURCE_EXHAUSTED"))
+        ? 429
+        : 500;
     return NextResponse.json({ error: formatError(errors) }, { status: statusCode });
   } catch (error) {
     metric("keepsake.image", 1, {

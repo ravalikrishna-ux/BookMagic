@@ -969,6 +969,21 @@ export interface BookPageSpec {
   photoSlots: PhotoSlotSpec[];
 }
 
+export interface KeepsakeSessionInfo {
+  sessionCode: string;
+  email?: string;
+  emailSavedAt?: string | null;
+  emailPromptDismissed?: boolean;
+  lastSavedAt?: string | null;
+  generationStatus?: "idle" | "polishing" | "illustrating" | "paused" | "completed";
+  generationProgress?: {
+    done: number;
+    total: number;
+    failed: number;
+    storyPolished: boolean;
+  };
+}
+
 export interface KeepsakeProject {
   id: string;
   occasion: OccasionId;
@@ -984,6 +999,7 @@ export interface KeepsakeProject {
   activeAct: 1 | 2 | 3 | 4 | 5;
   assembledAt: string | null;
   updatedAt: string;
+  session?: KeepsakeSessionInfo;
 }
 
 export interface PreflightIssue {
@@ -1025,6 +1041,92 @@ export function getIllustrationTheme(
   );
 }
 
+const SESSION_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function generateSessionCode(): string {
+  let part1 = "";
+  let part2 = "";
+  for (let i = 0; i < 4; i++) {
+    part1 +=
+      SESSION_CODE_CHARS[
+        Math.floor(Math.random() * SESSION_CODE_CHARS.length)
+      ];
+  }
+  for (let i = 0; i < 2; i++) {
+    part2 +=
+      SESSION_CODE_CHARS[
+        Math.floor(Math.random() * SESSION_CODE_CHARS.length)
+      ];
+  }
+  return `BM-${part1}-${part2}`;
+}
+
+export function countGeneratedIllustrations(project: KeepsakeProject): number {
+  let count = 0;
+  if (project.coverAssetId && project.coverAssetId.startsWith("gen-")) {
+    count += 1;
+  }
+  for (const act of project.acts) {
+    if (act.generatedHeroAssetId && act.generatedHeroAssetId.startsWith("gen-")) {
+      count += 1;
+    }
+    if (
+      act.generatedCompanionAssetId &&
+      act.generatedCompanionAssetId.startsWith("gen-")
+    ) {
+      count += 1;
+    }
+  }
+  if (project.closingAssetId && project.closingAssetId.startsWith("gen-")) {
+    count += 1;
+  }
+  return count;
+}
+
+export function ensureProjectSession(
+  project: KeepsakeProject
+): KeepsakeProject {
+  const existing = project.session;
+  const generatedDone = countGeneratedIllustrations(project);
+  if (existing && existing.sessionCode) {
+    return {
+      ...project,
+      session: {
+        ...existing,
+        generationStatus: existing.generationStatus || "idle",
+        generationProgress: existing.generationProgress || {
+          done: generatedDone,
+          total: 12,
+          failed: 0,
+          storyPolished: Boolean(
+            project.acts.every(
+              (a) => a.polishedBeat1.trim() && a.polishedBeat2.trim()
+            )
+          ),
+        },
+      },
+    };
+  }
+  return {
+    ...project,
+    session: {
+      sessionCode: generateSessionCode(),
+      lastSavedAt: project.updatedAt || new Date().toISOString(),
+      generationStatus: generatedDone >= 12 ? "completed" : "idle",
+      generationProgress: {
+        done: generatedDone,
+        total: 12,
+        failed: 0,
+        storyPolished: Boolean(
+          project.acts.every(
+            (a) => a.polishedBeat1.trim() && a.polishedBeat2.trim()
+          )
+        ),
+      },
+    },
+  };
+}
+
 export function createDefaultKeepsakeProject(
   occasion: OccasionId = "family_vacation"
 ): KeepsakeProject {
@@ -1055,6 +1157,8 @@ export function createDefaultKeepsakeProject(
       generatedCompanionAssetId: null,
     };
   }) as [ActInput, ActInput, ActInput, ActInput, ActInput];
+
+  const nowIso = new Date().toISOString();
 
   return {
     id: `keepsake-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1088,6 +1192,17 @@ export function createDefaultKeepsakeProject(
     currentStep: 1,
     activeAct: 1,
     assembledAt: null,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nowIso,
+    session: {
+      sessionCode: generateSessionCode(),
+      lastSavedAt: nowIso,
+      generationStatus: "idle",
+      generationProgress: {
+        done: 0,
+        total: 12,
+        failed: 0,
+        storyPolished: false,
+      },
+    },
   };
 }
