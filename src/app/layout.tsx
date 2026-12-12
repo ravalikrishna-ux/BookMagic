@@ -22,9 +22,9 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  title: "BookMagic — Six True Things (Customizable Heirloom Keepsakes)",
+  title: "BookMagic — Personalized Illustrated Hardcover Books",
   description:
-    "A 12-spread personalized keepsake hardcover book for couples and new parents — built from six true things, fully customizable for final publishing.",
+    "Create personalized AI-illustrated hardcover keepsake books: heartfelt gifts from Dad to Mom, and memory imprint books that turn your toddler's favorite trips into bedtime stories.",
 };
 
 export default function RootLayout({

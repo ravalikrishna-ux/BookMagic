@@ -267,9 +267,7 @@ export const BookMagicApp: React.FC = () => {
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
       if (VALID_HASH_VIEWS.includes(safeView)) {
-        const isHome = VALENTINE_ONLY_MODE
-          ? safeView === "valentine"
-          : safeView === "landing";
+        const isHome = safeView === "keepsake";
         const nextHash = isHome ? "" : `#${safeView}`;
         if (window.location.hash !== nextHash) {
           window.history.replaceState(
@@ -425,27 +423,11 @@ export const BookMagicApp: React.FC = () => {
         if (typeof draft.valentineStep === "number") {
           setValentineStep(Math.max(1, draft.valentineStep));
         }
-
-        const hashView =
-          typeof window !== "undefined"
-            ? (window.location.hash.replace("#", "") as StudioView)
-            : "";
-        if (hashView && VALID_HASH_VIEWS.includes(hashView)) {
-          setView(normalizeView(hashView));
-        } else if (
-          draft.view === "adventure" ||
-          draft.view === "family" ||
-          draft.view === "valentine" ||
-          draft.view === "dreamers" ||
-          draft.view === "bookshelf"
-        ) {
-          setView(normalizeView(draft.view));
-        }
-      } else if (typeof window !== "undefined") {
-        const hashView = window.location.hash.replace("#", "") as StudioView;
-        if (hashView && VALID_HASH_VIEWS.includes(hashView)) {
-          setView(normalizeView(hashView));
-        }
+      }
+      // Always start on the homepage when the website loads
+      setView("keepsake");
+      if (typeof window !== "undefined" && window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname);
       }
       setDraftHydrated(true);
     });

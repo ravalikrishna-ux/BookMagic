@@ -104,11 +104,18 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
                   data.acts.find(
                     (x: { actNumber: number }) => x.actNumber === act.actNumber
                   ) || data.acts[idx];
+                const hasMemoryPhotos = Boolean(
+                  project.memoryPhotos && project.memoryPhotos.length > 0
+                );
                 return {
                   ...act,
                   chapterTitle: match?.chapterTitle || act.chapterTitle,
-                  polishedBeat1: match?.polishedBeat1 || act.polishedBeat1,
-                  polishedBeat2: match?.polishedBeat2 || act.polishedBeat2,
+                  polishedBeat1: hasMemoryPhotos && act.polishedBeat1.trim()
+                    ? act.polishedBeat1
+                    : match?.polishedBeat1 || act.polishedBeat1,
+                  polishedBeat2: hasMemoryPhotos && act.polishedBeat2.trim()
+                    ? act.polishedBeat2
+                    : match?.polishedBeat2 || act.polishedBeat2,
                   pullQuote: match?.pullQuote || act.pullQuote,
                   heroScenePrompt: match?.heroScenePrompt || act.heroScenePrompt,
                   companionScenePrompt:

@@ -21,8 +21,10 @@ import {
   IllustrationThemeId,
   KeepsakeProject,
   LocalMediaAsset,
+  MemoryPhotoItem,
   OccasionId,
   createDefaultKeepsakeProject,
+  isVacationOccasion,
 } from "@/lib/keepsakeTypes";
 import { useLocalWhisper } from "@/lib/useLocalWhisper";
 import { CastSetupStep } from "./CastSetupStep";
@@ -40,13 +42,15 @@ interface KeepsakeStudioProps {
   onOpenLegacyBookshelf?: () => void;
 }
 
-const STEP_LABELS: { step: 1 | 2 | 3 | 4 | 5 | 6; label: string }[] = [
-  { step: 1, label: "Occasion" },
-  { step: 2, label: "Cast & Theme" },
-  { step: 3, label: "5 Acts" },
-  { step: 4, label: "Illustrate" },
-  { step: 5, label: "Preview" },
-  { step: 6, label: "Print PDF" },
+const BUILDER_STEPS: {
+  id: number;
+  label: string;
+  targetStep: 2 | 3 | 4 | 5;
+}[] = [
+  { id: 1, label: "Personalize", targetStep: 2 },
+  { id: 2, label: "Photos & Captions", targetStep: 3 },
+  { id: 3, label: "Illustrate", targetStep: 4 },
+  { id: 4, label: "Preview & Print", targetStep: 5 },
 ];
 
 export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
@@ -143,6 +147,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         if (slot.generatedAssetId) referenced.add(slot.generatedAssetId);
       }
     }
+    for (const mem of project.memoryPhotos || []) {
+      if (mem.assetId) referenced.add(mem.assetId);
+      if (mem.generatedAssetId) referenced.add(mem.generatedAssetId);
+    }
     if (project.coverAssetId) referenced.add(project.coverAssetId);
     if (project.closingAssetId) referenced.add(project.closingAssetId);
     if (referenced.size > 0) {
@@ -151,6 +159,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   }, [
     hydrateAssetUrls,
     project.acts,
+    project.memoryPhotos,
     project.closingAssetId,
     project.coverAssetId,
     project.pages,
@@ -178,7 +187,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   // Keep viewport cleanly positioned at top when switching steps or acts
   useEffect(() => {
     if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
   }, [project.currentStep, project.activeAct]);
 
@@ -193,6 +202,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     fresh.currentStep = 2;
     setReturnToPreviewAfterAct(false);
     setProject(fresh);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
   };
 
   const handleResumeProject = (draft: KeepsakeProject) => {
@@ -302,6 +314,136 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         return { ...a, photoIds: arr };
       }) as KeepsakeProject["acts"];
       return { ...prev, acts: nextActs };
+    });
+  };
+
+  const handleAddMemoryPhotos = async (files: FileList) => {
+    const existing = project.memoryPhotos || [];
+    const remaining = Math.max(0, 10 - existing.length);
+    const chosen = Array.from(files).slice(0, remaining);
+    if (chosen.length === 0) return;
+
+    const newItems: MemoryPhotoItem[] = [];
+    const newMeta: Record<string, LocalMediaAsset> = {};
+    const newUrls: Record<string, string> = {};
+
+    for (let i = 0; i < chosen.length; i++) {
+      const actSlot = (Math.min(5, Math.floor((existing.length + i) / 2) + 1)) as
+        | 1
+        | 2
+        | 3
+        | 4
+        | 5;
+      const { asset, previewUrl } = await ingestLocalPhoto(chosen[i], actSlot);
+      createdUrlsRef.current.push(previewUrl);
+      newMeta[asset.id] = asset;
+      newUrls[asset.id] = previewUrl;
+      newItems.push({
+        id: `mem-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+        assetId: asset.id,
+        caption: "",
+        generatedAssetId: null,
+      });
+    }
+
+    setMediaMeta((prev) => ({ ...prev, ...newMeta }));
+    setPreviewUrls((prev) => ({ ...prev, ...newUrls }));
+
+    setProject((prev) => ({
+      ...prev,
+      coverAssetId: prev.coverAssetId || newItems[0]?.assetId || null,
+      memoryPhotos: [...(prev.memoryPhotos || []), ...newItems].slice(0, 10),
+    }));
+  };
+
+  const handleUpdateMemoryCaption = (id: string, caption: string) => {
+    setProject((prev) => ({
+      ...prev,
+      memoryPhotos: (prev.memoryPhotos || []).map((item) =>
+        item.id === id ? { ...item, caption } : item
+      ),
+    }));
+  };
+
+  const handleRemoveMemoryPhoto = (id: string) => {
+    const target = (project.memoryPhotos || []).find((m) => m.id === id);
+    setProject((prev) => ({
+      ...prev,
+      coverAssetId:
+        target && prev.coverAssetId === target.assetId ? null : prev.coverAssetId,
+      memoryPhotos: (prev.memoryPhotos || []).filter((item) => item.id !== id),
+    }));
+    if (target?.assetId) {
+      deleteMediaAsset(target.assetId).catch(() => {});
+    }
+  };
+
+  const handleMoveMemoryPhoto = (index: number, direction: -1 | 1) => {
+    setProject((prev) => {
+      const arr = [...(prev.memoryPhotos || [])];
+      const target = index + direction;
+      if (target < 0 || target >= arr.length) return prev;
+      [arr[index], arr[target]] = [arr[target], arr[index]];
+      return { ...prev, memoryPhotos: arr };
+    });
+  };
+
+  const syncMemoryPhotosAndContinue = () => {
+    setProject((prev) => {
+      if (!isVacationOccasion(prev.occasion)) {
+        return { ...prev, currentStep: 4 };
+      }
+      const photos = prev.memoryPhotos || [];
+      if (photos.length === 0) {
+        return { ...prev, currentStep: 4 };
+      }
+
+      // Distribute uploaded photos in exact user order across the 5 acts (up to 2 per act)
+      const buckets: MemoryPhotoItem[][] = [[], [], [], [], []];
+      if (photos.length <= 5) {
+        photos.forEach((p, idx) => {
+          buckets[idx].push(p);
+        });
+      } else {
+        // Sequential balanced split across 5 acts preserving chronological order
+        let cursor = 0;
+        for (let a = 0; a < 5; a++) {
+          const remainingPhotos = photos.length - cursor;
+          const remainingActs = 5 - a;
+          const take = Math.ceil(remainingPhotos / remainingActs);
+          buckets[a] = photos.slice(cursor, cursor + take);
+          cursor += take;
+        }
+      }
+
+      const nextActs = prev.acts.map((act, idx) => {
+        const group = buckets[idx] || [];
+        if (group.length === 0) return act;
+        const first = group[0];
+        const second = group[1];
+        const combinedCaption = group
+          .map((g) => g.caption.trim())
+          .filter(Boolean)
+          .join(" ");
+        return {
+          ...act,
+          status: "complete" as const,
+          inputMode: "voice" as const,
+          photoIds: group.map((g) => g.assetId),
+          rawTranscript: combinedCaption || act.rawTranscript,
+          polishedBeat1: first?.caption.trim() || "",
+          polishedBeat2: second?.caption.trim() || "",
+          generatedHeroAssetId: null,
+          generatedCompanionAssetId: null,
+        };
+      }) as KeepsakeProject["acts"];
+
+      return {
+        ...prev,
+        coverAssetId: prev.coverAssetId || photos[0]?.assetId || null,
+        acts: nextActs,
+        currentStep: 4,
+      };
     });
   };
 
@@ -562,62 +704,123 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     }));
   };
 
+  const isHome = project.currentStep === 1;
+  const activeBuilderIndex =
+    project.currentStep === 2
+      ? 1
+      : project.currentStep === 3
+        ? 2
+        : project.currentStep === 4
+          ? 3
+          : 4;
+
+  const scrollToHomeSection = (id: string) => {
+    if (typeof document === "undefined") return;
+    if (project.currentStep !== 1) {
+      setProject((p) => ({ ...p, currentStep: 1 }));
+      window.setTimeout(() => {
+        document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+      }, 60);
+    } else {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
   return (
     <div className="ks-shell">
-      <header className="ks-header">
-        <div className="ks-brand" onClick={() => setProject((p) => ({ ...p, currentStep: 1 }))}>
+      <header className={`ks-header ${isHome ? "is-storefront" : ""}`}>
+        <button
+          id="brand-home-btn"
+          type="button"
+          className="ks-brand"
+          onClick={() => {
+            setReturnToPreviewAfterAct(false);
+            setProject((p) => ({ ...p, currentStep: 1 }));
+          }}
+        >
           <span className="ks-brand-mark">
             <BookOpen size={18} />
           </span>
           <div>
-            <strong>BookMagic Keepsake</strong>
-            <small>28-Page Illustrated Storybook Studio</small>
+            <strong>BookMagic</strong>
+            <small>Personalized Illustrated Hardcovers</small>
           </div>
-        </div>
+        </button>
 
-        <nav className="ks-step-nav" aria-label="Storybook workflow">
-          {STEP_LABELS.map(({ step, label }) => {
-            const isCurrent = project.currentStep === step;
-            const canJump =
-              step <= project.currentStep ||
-              (step >= 5 && project.pages.length === 28);
-            return (
-              <button
-                key={step}
-                type="button"
-                disabled={!canJump || step === 4}
-                className={`ks-nav-pill ${isCurrent ? "is-current" : ""} ${
-                  step < project.currentStep ? "is-visited" : ""
-                }`}
-                onClick={() => {
-                  if (canJump && step !== 4) {
-                    setReturnToPreviewAfterAct(false);
-                    setProject((p) => ({ ...p, currentStep: step }));
-                  }
-                }}
-              >
-                <span className="ks-nav-num">{step}</span>
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="ks-header-tools">
-          {onOpenLegacyBookshelf && (
+        {isHome ? (
+          <nav className="bm-home-nav" aria-label="Main navigation">
             <button
               type="button"
-              className="ks-btn ks-btn-ghost ks-btn-xs"
-              onClick={onOpenLegacyBookshelf}
+              className="bm-nav-link"
+              onClick={() => scrollToHomeSection("mvp-editions")}
             >
-              Library
+              Our Books
+            </button>
+            <button
+              type="button"
+              className="bm-nav-link"
+              onClick={() => scrollToHomeSection("how-it-works")}
+            >
+              How It Works
+            </button>
+            {onOpenLegacyBookshelf && (
+              <button
+                type="button"
+                className="bm-nav-link"
+                onClick={onOpenLegacyBookshelf}
+              >
+                My Books
+              </button>
+            )}
+          </nav>
+        ) : (
+          <nav className="ks-step-nav" aria-label="Book creation steps">
+            {BUILDER_STEPS.map(({ id, label, targetStep }) => {
+              const isCurrent = activeBuilderIndex === id;
+              const isDone = activeBuilderIndex > id;
+              const canJump =
+                targetStep !== 4 &&
+                (targetStep <= project.currentStep ||
+                  (targetStep === 5 && project.pages.length === 28));
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={!canJump}
+                  className={`ks-nav-pill ${isCurrent ? "is-current" : ""} ${
+                    isDone ? "is-visited" : ""
+                  }`}
+                  onClick={() => {
+                    if (canJump) {
+                      setReturnToPreviewAfterAct(false);
+                      setProject((p) => ({ ...p, currentStep: targetStep }));
+                    }
+                  }}
+                >
+                  <span className="ks-nav-num">{id}</span>
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        <div className="ks-header-tools">
+          {isHome && (
+            <button
+              type="button"
+              className="ks-btn ks-btn-primary ks-btn-xs"
+              onClick={() => scrollToHomeSection("mvp-editions")}
+            >
+              Create a Book
             </button>
           )}
           {onOpenThemes && (
             <button
               type="button"
               className="ks-btn ks-btn-ghost ks-btn-icon"
-              title="Website Theme Studio"
+              title="Color Theme Studio"
+              aria-label="Color Theme Studio"
               onClick={onOpenThemes}
             >
               <Palette size={15} />
@@ -627,15 +830,17 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             type="button"
             className="ks-btn ks-btn-ghost ks-btn-icon"
             title="AI & API Settings"
+            aria-label="AI & API Settings"
             onClick={onOpenSettings}
           >
             <Settings size={15} />
           </button>
-          {project.currentStep > 1 && (
+          {!isHome && (
             <button
               type="button"
               className="ks-btn ks-btn-ghost ks-btn-icon"
-              title="Start a new book"
+              title="Start over"
+              aria-label="Start over"
               onClick={() => {
                 setReturnToPreviewAfterAct(false);
                 setProject(createDefaultKeepsakeProject(project.occasion));
@@ -684,8 +889,12 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             onAddPhotos={handleAddPhotos}
             onRemovePhoto={handleRemovePhoto}
             onMovePhoto={handleMovePhoto}
+            onAddMemoryPhotos={handleAddMemoryPhotos}
+            onUpdateMemoryCaption={handleUpdateMemoryCaption}
+            onRemoveMemoryPhoto={handleRemoveMemoryPhoto}
+            onMoveMemoryPhoto={handleMoveMemoryPhoto}
             onBackToCast={() => setProject((p) => ({ ...p, currentStep: 2 }))}
-            onFinishActs={() => setProject((p) => ({ ...p, currentStep: 4 }))}
+            onFinishActs={syncMemoryPhotosAndContinue}
             onReturnToPreview={handleReturnToPreviewFromAct}
           />
         )}

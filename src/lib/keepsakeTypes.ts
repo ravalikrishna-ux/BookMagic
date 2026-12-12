@@ -872,6 +872,14 @@ export interface CastMetadata {
   voiceStyle: VoiceStyle;
   imprintName: string;
   dedicationNote: string;
+  occasionLabel?: string;
+}
+
+export interface MemoryPhotoItem {
+  id: string;
+  assetId: string;
+  caption: string;
+  generatedAssetId?: string | null;
 }
 
 export interface LocalMediaAsset {
@@ -952,6 +960,7 @@ export interface KeepsakeProject {
   occasion: OccasionId;
   cast: CastMetadata;
   acts: [ActInput, ActInput, ActInput, ActInput, ActInput];
+  memoryPhotos?: MemoryPhotoItem[];
   pages: BookPageSpec[];
   coverAssetId: string | null;
   coverScenePrompt?: string;
@@ -1053,8 +1062,10 @@ export function createDefaultKeepsakeProject(
       voiceStyle: occasion === "family_vacation" ? "gentle_rhyme" : "warm_literary",
       imprintName: "Our Family Press",
       dedicationNote: "",
+      occasionLabel: occasion === "family_vacation" ? "Memory Imprint" : "Mother's Day",
     },
     acts,
+    memoryPhotos: [],
     pages: [],
     coverAssetId: null,
     coverScenePrompt: "",
