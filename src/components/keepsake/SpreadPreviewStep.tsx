@@ -21,6 +21,11 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
+import {
+  AsyncSlotKey,
+  getSpreadIndexForSlotKey,
+  isValidAsyncSlotKey,
+} from "@/lib/jobTypes";
 import { runPreflightChecks } from "@/lib/keepsakePaginator";
 import {
   BookPageSpec,
@@ -32,12 +37,15 @@ import {
   getIllustrationTheme,
   getKeepsakeTheme,
 } from "@/lib/keepsakeTypes";
+import { AsyncJobUiState } from "@/lib/useAsyncBookGenerator";
+import { AsyncStudioDock } from "./AsyncStudioDock";
 
 interface SpreadPreviewStepProps {
   project: KeepsakeProject;
   mediaMeta: Record<string, LocalMediaAsset>;
   previewUrls: Record<string, string>;
   aiConnected: boolean;
+  asyncJobState?: AsyncJobUiState;
   onUpdatePage: (pageNumber: number, patch: Partial<BookPageSpec>) => void;
   onQuickFillSlot: (
     pageNumber: number,
@@ -54,6 +62,10 @@ interface SpreadPreviewStepProps {
   onToggleSlotOriginal: (pageNumber: number, slotId: string) => void;
   onReillustrateWithTheme: (themeId: IllustrationThemeId) => void;
   onResumeMissingIllustrations?: () => void;
+  onOpenIllustrationStudio?: () => void;
+  onRetryFailedSlots?: () => void;
+  onOpenSaveModal?: () => void;
+  onDismissAsyncBanner?: () => void;
   onJumpToActForPhotos: (actNumber: 1 | 2 | 3 | 4 | 5) => void;
   onUpdateFocalPoint: (
     assetId: string,
@@ -78,6 +90,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   mediaMeta,
   previewUrls,
   aiConnected,
+  asyncJobState,
   onUpdatePage,
   onQuickFillSlot,
   onRegenerateSlot,
@@ -85,6 +98,10 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   onToggleSlotOriginal,
   onReillustrateWithTheme,
   onResumeMissingIllustrations,
+  onOpenIllustrationStudio,
+  onRetryFailedSlots,
+  onOpenSaveModal,
+  onDismissAsyncBanner,
   onJumpToActForPhotos,
   onUpdateFocalPoint,
   onOpenSettings,
@@ -226,6 +243,29 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     }
   };
 
+  const isAsyncRunning = Boolean(
+    asyncJobState &&
+      (asyncJobState.status === "queued" ||
+        asyncJobState.status === "polishing" ||
+        asyncJobState.status === "illustrating" ||
+        asyncJobState.status === "recovering")
+  );
+
+  const resolveAsyncSlot = (slot: PhotoSlotSpec) => {
+    if (!asyncJobState) return undefined;
+    let key: AsyncSlotKey | null = null;
+    if (isValidAsyncSlotKey(slot.slotId)) {
+      key = slot.slotId;
+    } else if (
+      slot.actNumber &&
+      (slot.slotId.includes("photo-") ||
+        slot.slotId.includes("secondary-placeholder"))
+    ) {
+      key = `act-${slot.actNumber}-companion` as AsyncSlotKey;
+    }
+    return key ? asyncJobState.slots.find((s) => s.key === key) : undefined;
+  };
+
   const renderPhotoSlot = (
     page: BookPageSpec,
     slot: PhotoSlotSpec,
@@ -243,6 +283,23 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     const slotTheme = meta?.illustrationThemeId
       ? getIllustrationTheme(meta.illustrationThemeId)
       : artTheme;
+
+    const asyncSlot = resolveAsyncSlot(slot);
+    const isAsyncPainting = Boolean(
+      page.pageNumber !== 27 &&
+        isAsyncRunning &&
+        !isGeneratedArt &&
+        asyncSlot &&
+        (asyncSlot.status === "pending" ||
+          asyncSlot.status === "generating" ||
+          asyncSlot.status === "retrying")
+    );
+    const isAsyncFallback = Boolean(
+      page.pageNumber !== 27 &&
+        !isAsyncRunning &&
+        !isGeneratedArt &&
+        asyncSlot?.status === "failed"
+    );
 
     if (url && slot.assetId) {
       const fx = Math.round((meta?.focalPoint.x ?? 0.5) * 100);
@@ -264,10 +321,25 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
             )}
           </span>
 
-          {isBusy ? (
-            <div className="ks-slot-busy">
+          {isAsyncFallback && !isBusy && (
+            <button
+              type="button"
+              className="ks-slot-fallback-badge"
+              onClick={() => runRegenerateSlot(page.pageNumber, slot.slotId)}
+              title="Custom illustration failed — tap to retry painting this page"
+            >
+              <Wand2 size={11} /> Photo fallback &middot; Tap to Re-illustrate
+            </button>
+          )}
+
+          {isBusy || isAsyncPainting ? (
+            <div className="ks-slot-painting-overlay">
               <Loader2 size={22} className="ks-spin" />
-              <span>Painting {artTheme.name}...</span>
+              <span>
+                {asyncSlot?.status === "retrying"
+                  ? `Retrying ${artTheme.name}...`
+                  : `Painting ${artTheme.name}...`}
+              </span>
             </div>
           ) : (
             <div className="ks-slot-hover-tools">
@@ -328,11 +400,18 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           borderColor: theme.accentHex,
         }}
       >
-        {isBusy ? (
-          <>
+        {isBusy || isAsyncPainting ? (
+          <div className="ks-slot-shimmer">
             <Loader2 size={22} className="ks-spin" style={{ color: theme.accentHex }} />
-            <strong>Painting {artTheme.name} illustration...</strong>
-          </>
+            <strong>
+              {asyncSlot?.status === "retrying"
+                ? `Retrying ${artTheme.name} art...`
+                : `Painting ${artTheme.name} illustration...`}
+            </strong>
+            <span className="ks-muted" style={{ fontSize: "0.76rem" }}>
+              Updates automatically as soon as finished
+            </span>
+          </div>
         ) : (
           <>
             <Camera size={22} style={{ color: theme.accentHex }} />
@@ -344,7 +423,10 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                   className="ks-btn ks-btn-primary ks-btn-xs"
                   onClick={() => runRegenerateSlot(page.pageNumber, slot.slotId)}
                 >
-                  <Wand2 size={12} /> Illustrate ({artTheme.name})
+                  <Wand2 size={12} />{" "}
+                  {isAsyncFallback
+                    ? `Retry ${artTheme.name}`
+                    : `Illustrate (${artTheme.name})`}
                 </button>
               )}
               <button
@@ -374,7 +456,23 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     const coverUrl = project.coverAssetId
       ? previewUrls[project.coverAssetId]
       : null;
+    const isCoverGenerated = Boolean(
+      project.coverAssetId?.startsWith("gen-") ||
+        (project.coverAssetId && mediaMeta[project.coverAssetId]?.kind === "generated")
+    );
+    const coverAsyncSlot = asyncJobState?.slots.find((s) => s.key === "cover");
     const isCoverBusy = busySlotKey === "cover";
+    const isCoverPainting = Boolean(
+      isAsyncRunning &&
+        !isCoverGenerated &&
+        coverAsyncSlot &&
+        (coverAsyncSlot.status === "pending" ||
+          coverAsyncSlot.status === "generating" ||
+          coverAsyncSlot.status === "retrying")
+    );
+    const isCoverFallback = Boolean(
+      !isAsyncRunning && !isCoverGenerated && coverAsyncSlot?.status === "failed"
+    );
 
     return (
       <div className="ks-spread-book">
@@ -420,9 +518,24 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
               {coverUrl ? (
                 <>
                   <img src={coverUrl} alt={project.cast.bookTitle} />
-                  <span className="ks-slot-badge is-art">
-                    <Sparkles size={10} /> {artTheme.name} Cover
+                  <span className={`ks-slot-badge ${isCoverGenerated ? "is-art" : ""}`}>
+                    {isCoverGenerated ? (
+                      <>
+                        <Sparkles size={10} /> {artTheme.name} Cover
+                      </>
+                    ) : (
+                      "Original Photo"
+                    )}
                   </span>
+                  {isCoverFallback && !isCoverBusy && (
+                    <button
+                      type="button"
+                      className="ks-slot-fallback-badge"
+                      onClick={() => runRegenerateCover()}
+                    >
+                      <Wand2 size={11} /> Photo fallback &middot; Tap to Re-illustrate
+                    </button>
+                  )}
                 </>
               ) : (
                 <div
@@ -434,10 +547,14 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                 </div>
               )}
 
-              {isCoverBusy ? (
-                <div className="ks-slot-busy">
+              {isCoverBusy || isCoverPainting ? (
+                <div className="ks-slot-painting-overlay">
                   <Loader2 size={22} className="ks-spin" />
-                  <span>Painting Cover...</span>
+                  <span>
+                    {coverAsyncSlot?.status === "retrying"
+                      ? `Retrying ${artTheme.name} Cover...`
+                      : `Painting ${artTheme.name} Cover...`}
+                  </span>
                 </div>
               ) : (
                 <div className="ks-slot-hover-tools">
@@ -451,7 +568,8 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                       })
                     }
                   >
-                    <Wand2 size={12} /> Re-illustrate Cover
+                    <Wand2 size={12} />{" "}
+                    {isCoverGenerated ? "Re-illustrate Cover" : "Illustrate Cover"}
                   </button>
                 </div>
               )}
@@ -592,6 +710,21 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         onChange={handleQuickFileChange}
       />
 
+      {asyncJobState && (
+        <AsyncStudioDock
+          jobState={asyncJobState}
+          project={project}
+          previewUrls={previewUrls}
+          onJumpToSlot={(slotKey) => {
+            setSpreadIdx(getSpreadIndexForSlotKey(slotKey));
+          }}
+          onOpenStudio={() => onOpenIllustrationStudio?.()}
+          onRetryFailed={() => onRetryFailedSlots?.()}
+          onOpenSaveModal={() => onOpenSaveModal?.()}
+          onDismiss={() => onDismissAsyncBanner?.()}
+        />
+      )}
+
       {/* Readiness Bar */}
       <div className="ks-readiness-bar">
         <div className="ks-readiness-stats">
@@ -618,6 +751,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
 
         <div className="ks-readiness-actions">
           {aiConnected &&
+            !isAsyncRunning &&
             preflight.generatedIllustrationCount < 12 &&
             onResumeMissingIllustrations && (
               <button

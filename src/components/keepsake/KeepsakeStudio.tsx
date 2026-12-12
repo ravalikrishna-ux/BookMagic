@@ -12,6 +12,12 @@ import {
 } from "lucide-react";
 import { generateKeepsakeIllustration } from "@/lib/keepsakeIllustrator";
 import {
+  AsyncBookJobPublicSnapshot,
+  AsyncBookJobStatus,
+  AsyncSlotKey,
+  PolishedStoryResult,
+} from "@/lib/jobTypes";
+import {
   assemble28Pages,
   polishProjectLocally,
   reflowSingleActInPages,
@@ -30,10 +36,12 @@ import {
 } from "@/lib/keepsakeStorage";
 import {
   ActInput,
+  AsyncJobReference,
   BookPageSpec,
   CastMetadata,
   IllustrationThemeId,
   KeepsakeProject,
+  KeepsakeSessionInfo,
   LocalMediaAsset,
   MemoryPhotoItem,
   OccasionId,
@@ -49,6 +57,7 @@ import {
   partitionPhotosIntoFiveActs,
   sortMemoryPhotosChronologically,
 } from "@/lib/photoMetadata";
+import { useAsyncBookGenerator } from "@/lib/useAsyncBookGenerator";
 import { useLocalWhisper } from "@/lib/useLocalWhisper";
 import { CastSetupStep } from "./CastSetupStep";
 import { ExportCheckoutStep } from "./ExportCheckoutStep";
@@ -78,6 +87,95 @@ const BUILDER_STEPS: {
   { id: 4, label: "Preview & Print", targetStep: 5 },
 ];
 
+function reconstructProjectFromServerSnapshot(
+  snapshot: AsyncBookJobPublicSnapshot,
+  accessToken: string
+): KeepsakeProject {
+  const base = createDefaultKeepsakeProject(snapshot.occasion);
+  const rebuiltActs = base.acts.map((baseAct, idx) => {
+    const snapAct = snapshot.actsSnapshot?.[idx];
+    const pAct = snapshot.polishedStory?.acts?.find(
+      (x) => x.actNumber === baseAct.actNumber
+    );
+    return {
+      ...baseAct,
+      status: "complete" as const,
+      photoIds: [],
+      rawTranscript: snapAct?.rawTranscript || "",
+      selectedChips: snapAct?.selectedChips || [],
+      locationSummary: snapAct?.locationSummary || "",
+      dateSummary: snapAct?.dateSummary || "",
+      chapterTitle:
+        pAct?.chapterTitle || snapAct?.chapterTitle || baseAct.chapterTitle,
+      polishedBeat1: pAct?.polishedBeat1 || snapAct?.polishedBeat1 || "",
+      polishedBeat2: pAct?.polishedBeat2 || snapAct?.polishedBeat2 || "",
+      pullQuote: pAct?.pullQuote || snapAct?.pullQuote || "",
+      heroScenePrompt:
+        pAct?.heroScenePrompt || snapAct?.heroScenePrompt || "",
+      companionScenePrompt:
+        pAct?.companionScenePrompt || snapAct?.companionScenePrompt || "",
+    };
+  }) as unknown as KeepsakeProject["acts"];
+
+  const drafted: KeepsakeProject = {
+    ...base,
+    id: snapshot.projectId || base.id,
+    occasion: snapshot.occasion,
+    cast: {
+      ...base.cast,
+      ...snapshot.cast,
+      dedicationNote:
+        snapshot.cast?.dedicationNote ||
+        snapshot.polishedStory?.dedicationNote ||
+        "",
+    },
+    acts: rebuiltActs,
+    coverScenePrompt:
+      snapshot.polishedStory?.coverScenePrompt || base.coverScenePrompt,
+    closingScenePrompt:
+      snapshot.polishedStory?.closingScenePrompt || base.closingScenePrompt,
+    currentStep: 5,
+    session: {
+      sessionCode: snapshot.sessionCode,
+      email: snapshot.notifyEmail,
+      lastSavedAt: snapshot.updatedAt,
+      generationStatus: snapshot.status,
+      generationProgress: {
+        done: snapshot.doneCount,
+        total: 12,
+        failed: snapshot.failedCount,
+        storyPolished: snapshot.storyPolished,
+      },
+      asyncJob: {
+        jobId: snapshot.jobId,
+        accessToken,
+        runId: snapshot.runId,
+        mode: "server_workflow",
+        startedAt: snapshot.createdAt,
+        status: snapshot.status,
+        ingestedSlots: [],
+      },
+    },
+  };
+
+  const assembled = assemble28Pages(polishProjectLocally(drafted));
+  return { ...assembled, currentStep: 5 };
+}
+
+function shouldReconnectJob(jobRef?: AsyncJobReference | null): boolean {
+  if (!jobRef?.jobId || !jobRef?.accessToken) return false;
+  if (jobRef.mode !== "server_workflow") return false;
+  if (
+    jobRef.status === "queued" ||
+    jobRef.status === "polishing" ||
+    jobRef.status === "illustrating" ||
+    jobRef.status === "recovering"
+  ) {
+    return true;
+  }
+  return (jobRef.ingestedSlots?.length || 0) < 12;
+}
+
 export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   aiConnected,
   customApiKey,
@@ -105,6 +203,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   const previewUrlsRef = useRef<Record<string, string>>({});
   const mediaMetaRef = useRef<Record<string, LocalMediaAsset>>({});
   const cancelUploadRef = useRef(false);
+  const reconnectJobFnRef = useRef<
+    ((jobRef: AsyncJobReference, proj: KeepsakeProject) => void) | null
+  >(null);
 
   useEffect(() => {
     previewUrlsRef.current = previewUrls;
@@ -126,26 +227,19 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   const normalizeResumedProject = useCallback(
     (draft: KeepsakeProject): KeepsakeProject => {
       const normalized = ensureProjectSession(draft);
-      const genCount = countGeneratedIllustrations(normalized);
-
-      if (normalized.currentStep === 4) {
-        if (genCount >= 12 && normalized.pages.length === 28) {
-          return { ...normalized, currentStep: 5 };
-        }
-        return { ...normalized, currentStep: 4 };
-      }
-
-      if (normalized.currentStep === 5 && normalized.pages.length !== 28) {
+      if (normalized.pages.length !== 28 && (normalized.currentStep === 4 || normalized.currentStep === 5)) {
         const assembled = assemble28Pages(polishProjectLocally(normalized));
         return { ...assembled, currentStep: 5 };
       }
-
+      if (normalized.currentStep === 4 && countGeneratedIllustrations(normalized) >= 12) {
+        return { ...normalized, currentStep: 5 };
+      }
       return normalized;
     },
     []
   );
 
-  // Hydrate saved projects & media metadata from IndexedDB on mount, restoring ?session= if present
+  // Hydrate saved projects & media metadata from IndexedDB on mount, restoring ?session= / ?job=&t=
   useEffect(() => {
     let active = true;
     const init = async () => {
@@ -160,19 +254,81 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       if (typeof window !== "undefined") {
         const params = new URLSearchParams(window.location.search);
         const requestedCode = params.get("session")?.trim().toUpperCase();
-        if (requestedCode) {
-          const match = projects.find(
-            (p) =>
-              p.session?.sessionCode?.trim().toUpperCase() === requestedCode
-          );
-          if (match) {
-            setProject(normalizeResumedProject(match));
-            setSessionNotice(null);
-          } else {
+        const requestedJobId = params.get("job")?.trim();
+        const requestedToken = params.get("t")?.trim();
+
+        const localMatch = requestedCode
+          ? projects.find(
+              (p) =>
+                p.session?.sessionCode?.trim().toUpperCase() === requestedCode
+            )
+          : undefined;
+
+        if (localMatch) {
+          const resumed = normalizeResumedProject(localMatch);
+          setProject(resumed);
+          setSessionNotice(null);
+
+          const jobRef =
+            resumed.session?.asyncJob ||
+            (requestedJobId && requestedToken
+              ? ({
+                  jobId: requestedJobId,
+                  accessToken: requestedToken,
+                  mode: "server_workflow",
+                  startedAt: resumed.updatedAt || new Date().toISOString(),
+                  status: "illustrating",
+                  ingestedSlots: [],
+                } satisfies AsyncJobReference)
+              : null);
+
+          if (jobRef && shouldReconnectJob(jobRef)) {
+            window.setTimeout(() => {
+              if (active) reconnectJobFnRef.current?.(jobRef, resumed);
+            }, 0);
+          }
+        } else if (requestedJobId && requestedToken) {
+          // Cross-device resume via cloud workflow job
+          try {
+            const res = await fetch(
+              `/api/jobs/${encodeURIComponent(requestedJobId)}?token=${encodeURIComponent(
+                requestedToken
+              )}`,
+              { cache: "no-store" }
+            );
+            if (res.ok) {
+              const snapshot = (await res.json()) as AsyncBookJobPublicSnapshot;
+              if (!active) return;
+              const rebuilt = reconstructProjectFromServerSnapshot(
+                snapshot,
+                requestedToken
+              );
+              setProject(rebuilt);
+              setSessionNotice(null);
+              if (rebuilt.session?.asyncJob) {
+                window.setTimeout(() => {
+                  if (active) {
+                    reconnectJobFnRef.current?.(
+                      rebuilt.session!.asyncJob!,
+                      rebuilt
+                    );
+                  }
+                }, 0);
+              }
+            } else {
+              setSessionNotice(
+                `Session ${requestedCode || requestedJobId} was not found or has expired. Start a new keepsake book below.`
+              );
+            }
+          } catch {
             setSessionNotice(
-              `Session ${requestedCode} wasn't found in this browser. Uploaded photos are stored locally on the device where you started — open the link on that browser, or start a new book below.`
+              `Could not load cloud session ${requestedCode || requestedJobId}. Check your connection or start a new book below.`
             );
           }
+        } else if (requestedCode) {
+          setSessionNotice(
+            `Session ${requestedCode} wasn't found in this browser. Uploaded photos are stored locally on the device where you started — open the link on that browser, or start a new book below.`
+          );
         }
       }
 
@@ -196,8 +352,23 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     const code = project.session?.sessionCode;
 
     if (project.currentStep >= 2 && code) {
+      let changed = false;
       if (url.searchParams.get("session") !== code) {
         url.searchParams.set("session", code);
+        changed = true;
+      }
+      const aj = project.session?.asyncJob;
+      if (aj?.jobId && aj?.accessToken) {
+        if (url.searchParams.get("job") !== aj.jobId) {
+          url.searchParams.set("job", aj.jobId);
+          changed = true;
+        }
+        if (url.searchParams.get("t") !== aj.accessToken) {
+          url.searchParams.set("t", aj.accessToken);
+          changed = true;
+        }
+      }
+      if (changed) {
         window.history.replaceState(null, "", url.toString());
       }
       saveActiveSessionPointer({
@@ -208,6 +379,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       });
     } else if (project.currentStep === 1 && url.searchParams.has("session")) {
       url.searchParams.delete("session");
+      url.searchParams.delete("job");
+      url.searchParams.delete("t");
       const nextUrl = `${url.pathname}${url.search}${url.hash}`;
       window.history.replaceState(null, "", nextUrl);
     }
@@ -217,6 +390,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     project.id,
     project.session?.email,
     project.session?.sessionCode,
+    project.session?.asyncJob?.jobId,
+    project.session?.asyncJob?.accessToken,
   ]);
 
   // Hydrate preview object URLs for any referenced asset IDs not yet loaded
@@ -322,10 +497,185 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     }
   };
 
+  const rebuildPagesPreservingEdits = (
+    prevProject: KeepsakeProject,
+    nextProject: KeepsakeProject
+  ): KeepsakeProject => {
+    const assembled = assemble28Pages(polishProjectLocally(nextProject));
+    const edited = new Set(prevProject.session?.editedPageNumbers ?? []);
+    if (edited.size === 0 || prevProject.pages.length !== 28) return assembled;
+    return {
+      ...assembled,
+      pages: assembled.pages.map((pg) => {
+        if (!edited.has(pg.pageNumber)) return pg;
+        const old = prevProject.pages.find((x) => x.pageNumber === pg.pageNumber);
+        if (!old) return pg;
+        return {
+          ...pg,
+          kicker: old.kicker,
+          headline: old.headline,
+          bodyText: old.bodyText,
+          pullQuote: old.pullQuote,
+        };
+      }),
+    };
+  };
+
+  const handleAttachJobReference = useCallback(
+    (
+      jobRef: AsyncJobReference | null,
+      progress: NonNullable<KeepsakeSessionInfo["generationProgress"]>,
+      genStatus: NonNullable<KeepsakeSessionInfo["generationStatus"]>
+    ) => {
+      setProject((prev) => {
+        const normalized = ensureProjectSession(prev);
+        return {
+          ...normalized,
+          session: {
+            ...normalized.session!,
+            asyncJob: jobRef,
+            generationProgress: progress,
+            generationStatus: genStatus,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const handleApplyPolishedStory = useCallback(
+    (polished: PolishedStoryResult) => {
+      setProject((prev) => {
+        if (!Array.isArray(polished.acts) || polished.acts.length === 0) return prev;
+        const nextActs = prev.acts.map((act, idx) => {
+          const match =
+            polished.acts.find((x) => x.actNumber === act.actNumber) ||
+            polished.acts[idx];
+          return {
+            ...act,
+            chapterTitle: match?.chapterTitle || act.chapterTitle,
+            polishedBeat1: match?.polishedBeat1 || act.polishedBeat1,
+            polishedBeat2: match?.polishedBeat2 || act.polishedBeat2,
+            pullQuote: match?.pullQuote || act.pullQuote,
+            heroScenePrompt: match?.heroScenePrompt || act.heroScenePrompt,
+            companionScenePrompt:
+              match?.companionScenePrompt || act.companionScenePrompt,
+          };
+        }) as KeepsakeProject["acts"];
+        const next: KeepsakeProject = {
+          ...prev,
+          coverScenePrompt: polished.coverScenePrompt || prev.coverScenePrompt,
+          closingScenePrompt:
+            polished.closingScenePrompt || prev.closingScenePrompt,
+          cast: {
+            ...prev.cast,
+            dedicationNote:
+              prev.cast.dedicationNote.trim() || polished.dedicationNote || "",
+          },
+          acts: nextActs,
+        };
+        return rebuildPagesPreservingEdits(prev, next);
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const handleApplyGeneratedSlot = useCallback(
+    (slotKey: AsyncSlotKey, asset: LocalMediaAsset) => {
+      setProject((prev) => {
+        let next: KeepsakeProject;
+        if (slotKey === "cover") {
+          next = { ...prev, coverAssetId: asset.id };
+        } else if (slotKey === "closing-portrait") {
+          next = { ...prev, closingAssetId: asset.id };
+        } else {
+          const m = /^act-(\d)-(hero|companion)$/.exec(slotKey);
+          if (!m) return prev;
+          const idx = Number(m[1]) - 1;
+          const field =
+            m[2] === "hero" ? "generatedHeroAssetId" : "generatedCompanionAssetId";
+          next = {
+            ...prev,
+            acts: prev.acts.map((a, i) =>
+              i === idx ? { ...a, [field]: asset.id } : a
+            ) as KeepsakeProject["acts"],
+          };
+        }
+        if (prev.pages.length !== 28) return next;
+        return rebuildPagesPreservingEdits(prev, next);
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const handleMarkJobIngestedSlot = useCallback((slotKey: AsyncSlotKey) => {
+    setProject((prev) => {
+      const aj = prev.session?.asyncJob;
+      if (!aj || aj.ingestedSlots.includes(slotKey)) return prev;
+      return {
+        ...prev,
+        session: {
+          ...prev.session!,
+          asyncJob: { ...aj, ingestedSlots: [...aj.ingestedSlots, slotKey] },
+        },
+      };
+    });
+  }, []);
+
+  const handleFinalizeSessionStatus = useCallback(
+    (status: AsyncBookJobStatus, done: number, failed: number) => {
+      setProject((prev) => {
+        const normalized = ensureProjectSession(prev);
+        const aj = normalized.session!.asyncJob;
+        const updated: KeepsakeProject = {
+          ...normalized,
+          session: {
+            ...normalized.session!,
+            generationStatus: status,
+            generationProgress: {
+              done,
+              failed,
+              total: 12,
+              storyPolished: true,
+            },
+            asyncJob: aj ? { ...aj, status } : aj,
+          },
+        };
+        saveKeepsakeProject(updated).catch(() => {});
+        return updated;
+      });
+    },
+    []
+  );
+
+  const asyncGen = useAsyncBookGenerator({
+    project,
+    mediaMeta,
+    previewUrls,
+    aiConnected,
+    customApiKey,
+    onRegisterAsset: handleRegisterAsset,
+    onAttachJobReference: handleAttachJobReference,
+    onApplyPolishedStory: handleApplyPolishedStory,
+    onApplyGeneratedSlot: handleApplyGeneratedSlot,
+    onMarkJobIngestedSlot: handleMarkJobIngestedSlot,
+    onFinalizeSessionStatus: handleFinalizeSessionStatus,
+  });
+
+  useEffect(() => {
+    reconnectJobFnRef.current = asyncGen.reconnectJob;
+  }, [asyncGen.reconnectJob]);
+
   const handleResumeProject = (draft: KeepsakeProject) => {
     setReturnToPreviewAfterAct(false);
     setSessionNotice(null);
-    setProject(normalizeResumedProject(draft));
+    const resumed = normalizeResumedProject(draft);
+    setProject(resumed);
+    if (shouldReconnectJob(resumed.session?.asyncJob)) {
+      reconnectJobFnRef.current?.(resumed.session!.asyncJob!, resumed);
+    }
   };
 
   const handleDeleteDraft = async (projectId: string) => {
@@ -376,8 +726,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           .catch(() => {});
         return updated;
       });
+      void asyncGen.syncNotifyEmail(email);
     },
-    []
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [asyncGen.syncNotifyEmail]
   );
 
   const handleDismissEmailPrompt = useCallback(() => {
@@ -403,18 +755,14 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
   const handleResumeMissingIllustrations = useCallback(() => {
     setReturnToPreviewAfterAct(false);
-    setProject((prev) => {
-      const normalized = ensureProjectSession(prev);
-      return {
-        ...normalized,
-        currentStep: 4,
-        session: {
-          ...normalized.session!,
-          generationStatus: "illustrating",
-        },
-      };
-    });
-  }, []);
+    if (project.session?.asyncJob || asyncGen.jobState.failedCount > 0) {
+      void asyncGen.retryFailed();
+    } else {
+      void asyncGen.startGeneration(project, mediaMetaRef.current);
+    }
+    setProject((prev) => ({ ...prev, currentStep: 5 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, asyncGen.retryFailed, asyncGen.startGeneration, asyncGen.jobState.failedCount]);
 
   const handleUpdateCast = (patch: Partial<CastMetadata>) => {
     setProject((prev) => ({
@@ -786,8 +1134,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     });
   };
 
-  const syncMemoryPhotosAndContinue = () => {
-    setProject((prev) => {
+  const computePreparedProject = (prev: KeepsakeProject): KeepsakeProject => {
       const normalized = ensureProjectSession(prev);
       const resetSession = {
         ...normalized.session!,
@@ -864,26 +1211,51 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         session: resetSession,
         currentStep: 4,
       };
-    });
   };
 
-  const handleAssemblyComplete = useCallback(
-    (assembled: KeepsakeProject) => {
-      setProject({ ...assembled, currentStep: 5 });
-    },
-    []
-  );
+  const syncMemoryPhotosAndContinue = () => {
+    const prepared = computePreparedProject(project);
+    const base: KeepsakeProject = {
+      ...prepared,
+      coverAssetId: null,
+      closingAssetId: null,
+      acts: prepared.acts.map((a) => ({
+        ...a,
+        generatedHeroAssetId: null,
+        generatedCompanionAssetId: null,
+      })) as KeepsakeProject["acts"],
+      session: {
+        ...ensureProjectSession(prepared).session!,
+        asyncJob: null,
+        editedPageNumbers: [],
+      },
+    };
+    const assembled = assemble28Pages(polishProjectLocally(base));
+    const ready: KeepsakeProject = { ...assembled, currentStep: 5 };
+    setReturnToPreviewAfterAct(false);
+    setProject(ready);
+    void asyncGen.startGeneration(ready, mediaMetaRef.current);
+  };
 
   const handleUpdatePage = (
     pageNumber: number,
     patch: Partial<BookPageSpec>
   ) => {
-    setProject((prev) => ({
-      ...prev,
-      pages: prev.pages.map((p) =>
-        p.pageNumber === pageNumber ? { ...p, ...patch } : p
-      ),
-    }));
+    setProject((prev) => {
+      const normalized = ensureProjectSession(prev);
+      const edited = new Set(normalized.session!.editedPageNumbers ?? []);
+      edited.add(pageNumber);
+      return {
+        ...normalized,
+        pages: normalized.pages.map((p) =>
+          p.pageNumber === pageNumber ? { ...p, ...patch } : p
+        ),
+        session: {
+          ...normalized.session!,
+          editedPageNumbers: Array.from(edited),
+        },
+      };
+    });
   };
 
   const handleQuickFillSlot = async (
@@ -1107,21 +1479,28 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   };
 
   const handleReillustrateWithTheme = (newThemeId: IllustrationThemeId) => {
-    setProject((prev) => ({
-      ...prev,
-      cast: {
-        ...prev.cast,
-        illustrationThemeId: newThemeId,
-      },
+    const normalized = ensureProjectSession(project);
+    const updated: KeepsakeProject = {
+      ...normalized,
+      cast: { ...normalized.cast, illustrationThemeId: newThemeId },
       coverAssetId: null,
       closingAssetId: null,
-      acts: prev.acts.map((a) => ({
+      acts: normalized.acts.map((a) => ({
         ...a,
         generatedHeroAssetId: null,
         generatedCompanionAssetId: null,
       })) as KeepsakeProject["acts"],
-      currentStep: 4,
-    }));
+      session: { ...normalized.session!, asyncJob: null },
+      currentStep: 5,
+    };
+    const rebuilt =
+      updated.pages.length === 28
+        ? assemble28Pages(updated)
+        : updated;
+    setProject({ ...rebuilt, currentStep: 5 });
+    void asyncGen.startGeneration(rebuilt, mediaMetaRef.current, {
+      reillustrateAll: true,
+    });
   };
 
   const isHome = project.currentStep === 1;
@@ -1199,9 +1578,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               const isCurrent = activeBuilderIndex === id;
               const isDone = activeBuilderIndex > id;
               const canJump =
-                targetStep !== 4 &&
-                (targetStep <= project.currentStep ||
-                  (targetStep === 5 && project.pages.length === 28));
+                targetStep === 4
+                  ? project.pages.length === 28 || asyncGen.jobState.active
+                  : targetStep <= project.currentStep ||
+                    (targetStep === 5 && project.pages.length === 28);
               return (
                 <button
                   key={id}
@@ -1353,16 +1733,16 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         {project.currentStep === 4 && (
           <StoryAssemblyStep
             project={project}
-            mediaMeta={mediaMeta}
             previewUrls={previewUrls}
-            aiConnected={aiConnected}
-            customApiKey={customApiKey}
-            onRegisterAsset={handleRegisterAsset}
-            onCheckpoint={handleCheckpointProject}
+            jobState={asyncGen.jobState}
+            onBrowsePreview={() => setProject((p) => ({ ...p, currentStep: 5 }))}
+            onRetryFailed={() => void asyncGen.retryFailed()}
+            onStartMissing={() =>
+              void asyncGen.startGeneration(project, mediaMetaRef.current)
+            }
             onSaveSessionEmail={handleSaveSessionEmail}
             onDismissEmailPrompt={handleDismissEmailPrompt}
             onPauseAndExit={handlePauseAndExit}
-            onComplete={handleAssemblyComplete}
           />
         )}
 
@@ -1379,6 +1759,13 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             onToggleSlotOriginal={handleToggleSlotOriginal}
             onReillustrateWithTheme={handleReillustrateWithTheme}
             onResumeMissingIllustrations={handleResumeMissingIllustrations}
+            asyncJobState={asyncGen.jobState}
+            onOpenIllustrationStudio={() =>
+              setProject((p) => ({ ...p, currentStep: 4 }))
+            }
+            onRetryFailedSlots={() => void asyncGen.retryFailed()}
+            onOpenSaveModal={() => setSessionModalOpen(true)}
+            onDismissAsyncBanner={asyncGen.dismissBanner}
             onJumpToActForPhotos={handleJumpToActForPhotos}
             onUpdateFocalPoint={handleUpdateFocalPoint}
             onOpenSettings={onOpenSettings}

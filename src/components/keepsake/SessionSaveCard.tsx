@@ -58,6 +58,10 @@ export const SessionSaveCard: React.FC<SessionSaveCardProps> = ({
     if (typeof window === "undefined") return "";
     const url = new URL(window.location.href);
     url.searchParams.set("session", sessionCode);
+    if (session.asyncJob?.jobId && session.asyncJob?.accessToken) {
+      url.searchParams.set("job", session.asyncJob.jobId);
+      url.searchParams.set("t", session.asyncJob.accessToken);
+    }
     url.hash = "";
     return url.toString();
   };
@@ -146,14 +150,22 @@ export const SessionSaveCard: React.FC<SessionSaveCardProps> = ({
       })
     : null;
 
+  const hasCloudJob = Boolean(
+    session.asyncJob?.mode === "server_workflow" && session.asyncJob?.jobId
+  );
+
   const defaultHeadline = session.email
     ? "Your session is saved"
     : "Save your work & resume anytime";
   const defaultDescription = session.email
     ? emailedFlag
       ? `Saved & emailed your resume link to ${session.email}.`
-      : `Saved to ${session.email} on this browser (Session ${sessionCode}). Copy your resume link below to jump right back in.`
-    : "Enter your email to keep track of this session so you never lose your photos, captions, or illustrations.";
+      : hasCloudJob
+        ? `Saved to ${session.email} (Session ${sessionCode}). Your illustrations continue painting in the cloud — copy your link to resume on any device.`
+        : `Saved to ${session.email} on this browser (Session ${sessionCode}). Copy your resume link below to jump right back in.`
+    : hasCloudJob
+      ? "Enter your email so you can pick up your cloud-generated illustrations anytime — even if you close this tab or switch devices."
+      : "Enter your email to keep track of this session so you never lose your photos, captions, or illustrations.";
 
   return (
     <div

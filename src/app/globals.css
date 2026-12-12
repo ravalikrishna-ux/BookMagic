@@ -8872,3 +8872,306 @@ a {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ---------- Live Background Async Studio Dock & Spread Fail-Safes ---------- */
+
+.ks-async-dock {
+  background: linear-gradient(
+    135deg,
+    var(--bg-card) 0%,
+    color-mix(in srgb, var(--accent-soft) 28%, var(--bg-paper)) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ks-async-dock.is-complete {
+  border-color: color-mix(in srgb, var(--sage) 42%, var(--border));
+  background: linear-gradient(
+    135deg,
+    var(--bg-card) 0%,
+    color-mix(in srgb, var(--sage-soft) 45%, var(--bg-paper)) 100%
+  );
+}
+
+.ks-async-dock-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ks-async-dock-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 240px;
+  flex: 1;
+}
+
+.ks-async-engine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.ks-async-dock-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.ks-text-sage {
+  color: var(--sage);
+}
+
+.ks-async-dock-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.ks-async-dock-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ks-async-dock-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ks-async-dock-progress .ks-progress-track {
+  flex: 1;
+}
+
+.ks-async-dock-pct {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ks-async-dock-strip {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ks-async-mini-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.ks-async-mini-tile:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--bg-card) 80%, var(--accent-soft));
+}
+
+.ks-async-mini-thumb {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-paper);
+  color: var(--ink-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ks-async-mini-tile.is-generating .ks-async-mini-thumb,
+.ks-async-mini-tile.is-retrying .ks-async-mini-thumb {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--bg-card));
+}
+
+.ks-async-mini-tile.is-done .ks-async-mini-thumb {
+  border-color: color-mix(in srgb, var(--sage) 55%, var(--border));
+}
+
+.ks-async-mini-tile.is-failed .ks-async-mini-thumb {
+  border-color: rgba(184, 138, 62, 0.55);
+  color: #8c6320;
+  background: color-mix(in srgb, var(--gold-soft) 45%, var(--bg-paper));
+}
+
+.ks-async-mini-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ks-async-mini-label {
+  width: 100%;
+  font-size: 0.6rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.ks-async-dock-warn {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #7e5210;
+  background: color-mix(in srgb, var(--gold-soft) 55%, var(--bg-paper));
+  border: 1px solid rgba(184, 138, 62, 0.35);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.ks-slot-tile-media {
+  position: relative;
+}
+
+.ks-slot-tile.is-retrying .ks-slot-tile-media {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--bg-card));
+  color: var(--accent);
+}
+
+.ks-slot-tile-model {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(24, 29, 36, 0.72);
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.ks-slot-tile-fail-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.ks-slot-tile-retry {
+  border: 1px solid #c8553d;
+  background: var(--bg-card);
+  color: #c8553d;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ks-slot-tile-retry:hover {
+  background: #c8553d;
+  color: #fff;
+}
+
+.ks-slot-painting-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(24, 29, 36, 0.36);
+  backdrop-filter: blur(2px);
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 8px;
+  pointer-events: none;
+}
+
+.ks-slot-shimmer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  text-align: center;
+  animation: ks-pulse-soft 1.8s ease-in-out infinite;
+}
+
+@keyframes ks-pulse-soft {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ks-slot-fallback-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(184, 138, 62, 0.5);
+  background: rgba(250, 246, 238, 0.92);
+  color: #6b4914;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ks-slot-fallback-badge:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .ks-async-dock {
+    padding: 12px;
+  }
+  .ks-async-dock-strip {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .ks-async-dock-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+

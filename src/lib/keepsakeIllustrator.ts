@@ -29,12 +29,14 @@ export interface GenerateKeepsakeSlotParams {
   base64Cache?: Map<string, { base64: string; mimeType: string } | null>;
   signal?: AbortSignal;
   timeoutMs?: number;
+  recoveryPass?: boolean;
 }
 
 export interface GenerateKeepsakeSlotResult {
   asset: LocalMediaAsset;
   previewUrl: string;
   model?: string;
+  usedSafeFallback?: boolean;
 }
 
 async function loadCachedBase64(
@@ -44,13 +46,13 @@ async function loadCachedBase64(
   if (cache?.has(assetId)) {
     return cache.get(assetId) || null;
   }
-  const result = await getAssetBase64ForAi(assetId, 720);
+  const result = await getAssetBase64ForAi(assetId, 512);
   cache?.set(assetId, result);
   return result;
 }
 
 function isRetryableStatus(status: number): boolean {
-  return status === 429 || status === 502 || status === 503 || status === 504;
+  return status === 429 || status === 502 || status === 503;
 }
 
 function isAbortError(err: unknown): boolean {
@@ -78,7 +80,7 @@ function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * Generates a single themed illustration via /api/generate-keepsake-image
- * using the user's uploaded photos + detected location & lighting as inspiration,
+ * using compact 512px reference photos + detected location & lighting as inspiration,
  * then persists the new artwork in IndexedDB so preview & Lulu PDF export use it directly.
  */
 export async function generateKeepsakeIllustration(
@@ -90,7 +92,7 @@ export async function generateKeepsakeIllustration(
 
   const uniqueSources = Array.from(
     new Set((params.sourceAssetIds || []).filter(Boolean))
-  ).slice(0, 3);
+  ).slice(0, 2);
 
   const inspirationPhotos = (
     await Promise.all(
@@ -129,11 +131,17 @@ export async function generateKeepsakeIllustration(
     cast: params.cast,
     inspirationPhotos,
     styleAnchor,
+    recoveryPass: params.recoveryPass,
     apiKey: params.customApiKey?.trim() || undefined,
   });
 
-  const baseTimeoutMs = params.timeoutMs ?? 65_000;
-  let data: { imageUrl?: string; model?: string; error?: string } = {};
+  const attemptTimeoutMs = params.timeoutMs ?? 95_000;
+  let data: {
+    imageUrl?: string;
+    model?: string;
+    usedSafeFallback?: boolean;
+    error?: string;
+  } = {};
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -141,8 +149,6 @@ export async function generateKeepsakeIllustration(
       throw new DOMException("Aborted", "AbortError");
     }
 
-    const attemptTimeoutMs =
-      attempt === 0 ? baseTimeoutMs : Math.min(baseTimeoutMs, 55_000);
     const attemptController = new AbortController();
     let timedOut = false;
 
@@ -180,12 +186,8 @@ export async function generateKeepsakeIllustration(
       }
       if (timedOut) {
         lastError = new Error(
-          "Image generation timed out — you can retry this page in Preview."
+          "Image generation timed out — tap Retry to try again."
         );
-        if (attempt === 0) {
-          await abortableDelay(1500, params.signal);
-          continue;
-        }
         break;
       }
       lastError =
@@ -221,5 +223,6 @@ export async function generateKeepsakeIllustration(
     asset,
     previewUrl,
     model: data.model,
+    usedSafeFallback: Boolean(data.usedSafeFallback),
   };
 }

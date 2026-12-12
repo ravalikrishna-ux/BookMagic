@@ -30,6 +30,7 @@ export type ActStatus = "empty" | "skipped_placeholder" | "complete";
 export interface IllustrationThemeSpec {
   id: IllustrationThemeId;
   name: string;
+  promptLabel: string;
   badge: string;
   tagline: string;
   swatchColors: [string, string, string];
@@ -99,33 +100,37 @@ export const ILLUSTRATION_THEMES: IllustrationThemeSpec[] = [
   {
     id: "pixar_realistic",
     name: "Pixar Realistic",
+    promptLabel: "3D Animated Cinema",
     badge: "3D Cinema",
     tagline: "Luminous 3D animated film realism & warm studio light",
     swatchColors: ["#F6A95C", "#4E7AB5", "#243454"],
     promptStyle:
-      "cinematic Pixar-inspired 3D realistic animated feature-film still, soft subsurface skin lighting, richly textured knitted fabrics and natural hair strands, expressive warm eyes, shallow cinematic depth of field, golden-hour film glow, heartfelt family movie aesthetic",
+      "cinematic 3D animated feature-film still, soft subsurface skin lighting, richly textured knitted fabrics and natural hair strands, expressive warm eyes, shallow depth of field, golden-hour film glow, heartfelt family storybook aesthetic",
   },
   {
     id: "studio_ghibli",
     name: "Studio Ghibli",
+    promptLabel: "Hand-Painted Anime Storybook",
     badge: "Hand-Painted",
     tagline: "Lush hand-painted anime storybook & sunlit skies",
     swatchColors: ["#6AA67A", "#E9B76B", "#527C99"],
     promptStyle:
-      "lush hand-painted Studio Ghibli inspired anime storybook illustration, soft gouache and watercolor clouds, dappled golden sunlight through leaves, cozy lived-in domestic details, gentle expressive faces, nostalgic Miyazaki picture-book atmosphere",
+      "lush hand-painted Japanese animated feature-film storybook illustration, soft gouache and watercolor clouds, dappled golden sunlight through leaves, cozy lived-in domestic details, gentle expressive faces, nostalgic painted picture-book atmosphere",
   },
   {
     id: "bob_ross",
     name: "Bob Ross Painting",
+    promptLabel: "Wet-on-Wet Oil Painting",
     badge: "Oil on Canvas",
     tagline: "Wet-on-wet oil brushstrokes, happy clouds & golden glow",
     swatchColors: ["#5D8266", "#D9A45B", "#3B526B"],
     promptStyle:
-      "warm traditional wet-on-wet oil painting on stretched linen canvas in the beloved joyful style of Bob Ross, lush palette-knife foliage, glowing sunlit clouds, soft misty mountains and cozy woodland warmth, rich impasto oil brush textures, painterly portrait warmth",
+      "warm traditional wet-on-wet oil painting on stretched linen canvas, lush palette-knife foliage, glowing sunlit clouds, soft misty mountains and cozy woodland warmth, rich impasto oil brush textures, painterly portrait warmth",
   },
   {
     id: "crayon",
     name: "Wax Crayon",
+    promptLabel: "Wax Crayon & Colored Pencil",
     badge: "Playful",
     tagline: "Charming hand-drawn wax crayon on warm cream paper",
     swatchColors: ["#E46552", "#F1C44F", "#4B8CC9"],
@@ -135,6 +140,7 @@ export const ILLUSTRATION_THEMES: IllustrationThemeSpec[] = [
   {
     id: "mono_color",
     name: "Mono Color",
+    promptLabel: "Monochrome Ink & Tonal Wash",
     badge: "Editorial",
     tagline: "Timeless single-hue fine-art ink & tonal wash",
     swatchColors: ["#232A34", "#6B7482", "#D9D4CA"],
@@ -144,6 +150,7 @@ export const ILLUSTRATION_THEMES: IllustrationThemeSpec[] = [
   {
     id: "warm_watercolor",
     name: "Warm Watercolor",
+    promptLabel: "Warm Hand-Painted Watercolor",
     badge: "Heirloom",
     tagline: "Delicate hand-painted watercolor washes & soft ink",
     swatchColors: ["#D9886A", "#E8C58E", "#7C9B8A"],
@@ -153,6 +160,7 @@ export const ILLUSTRATION_THEMES: IllustrationThemeSpec[] = [
   {
     id: "storybook_gouache",
     name: "Storybook Gouache",
+    promptLabel: "Velvety Matte Gouache",
     badge: "Modern Print",
     tagline: "Velvety matte gouache & rich modern picture-book color",
     swatchColors: ["#C8553D", "#4F7464", "#E5B96F"],
@@ -162,6 +170,7 @@ export const ILLUSTRATION_THEMES: IllustrationThemeSpec[] = [
   {
     id: "paper_cutout",
     name: "Paper Cutout",
+    promptLabel: "Layered Paper-Cutout Diorama",
     badge: "Tactile 3D",
     tagline: "Layered handcrafted paper diorama with soft shadows",
     swatchColors: ["#D96B52", "#598C7B", "#F2D59B"],
@@ -969,19 +978,47 @@ export interface BookPageSpec {
   photoSlots: PhotoSlotSpec[];
 }
 
+export interface AsyncJobReference {
+  jobId: string;
+  accessToken: string;
+  runId?: string;
+  mode: "server_workflow" | "client_parallel";
+  startedAt: string;
+  status:
+    | "queued"
+    | "polishing"
+    | "illustrating"
+    | "recovering"
+    | "completed"
+    | "partial"
+    | "failed";
+  ingestedSlots: string[];
+}
+
 export interface KeepsakeSessionInfo {
   sessionCode: string;
   email?: string;
   emailSavedAt?: string | null;
   emailPromptDismissed?: boolean;
   lastSavedAt?: string | null;
-  generationStatus?: "idle" | "polishing" | "illustrating" | "paused" | "completed";
+  generationStatus?:
+    | "idle"
+    | "queued"
+    | "polishing"
+    | "illustrating"
+    | "recovering"
+    | "paused"
+    | "partial"
+    | "completed"
+    | "failed";
   generationProgress?: {
     done: number;
     total: number;
     failed: number;
     storyPolished: boolean;
   };
+  asyncJob?: AsyncJobReference | null;
+  editedPageNumbers?: number[];
 }
 
 export interface KeepsakeProject {

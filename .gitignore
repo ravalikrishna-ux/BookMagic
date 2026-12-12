@@ -36,7 +36,9 @@ yarn-error.log*
 
 # vercel
 .vercel
+.workflow-data/
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+/.swc

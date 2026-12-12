@@ -6,6 +6,7 @@ import {
   FALLBACK_IMAGE_MODELS_LABEL,
   FALLBACK_STORY_MODELS_LABEL,
   PRIMARY_IMAGE_MODEL,
+  PRIMARY_IMAGE_MODEL_LABEL,
   PRIMARY_STORY_MODEL,
   PRIMARY_STORY_MODEL_LABEL,
 } from "@/lib/models";
@@ -61,7 +62,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           BookMagic uses <strong>{PRIMARY_STORY_MODEL_LABEL}</strong> (
           <code>{PRIMARY_STORY_MODEL}</code>, fallback:{" "}
           <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for frontier literary story
-          writing and <strong>{PRIMARY_IMAGE_MODEL}</strong> (fallback:{" "}
+          writing and <strong>{PRIMARY_IMAGE_MODEL_LABEL}</strong> (
+          <code>{PRIMARY_IMAGE_MODEL}</code>, fallback:{" "}
           <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for face-personalized
           illustrations.
         </p>
