@@ -22,6 +22,8 @@ interface KeepsakeImageRequest {
   paletteThemeId?: KeepsakeThemeId;
   mode: "cover" | "page";
   chapterTitle?: string;
+  locationContext?: string;
+  timeOfDay?: string;
   cast?: {
     recipientName?: string;
     recipientRole?: string;
@@ -59,6 +61,7 @@ function shouldTryNextModel(error: unknown): boolean {
     msg.includes("IMAGE_OTHER") ||
     msg.includes("400") ||
     msg.includes("429") ||
+    msg.includes("503") ||
     msg.includes("RESOURCE_EXHAUSTED") ||
     msg.includes("Quota exceeded")
   );
@@ -107,7 +110,7 @@ export async function POST(req: NextRequest) {
     requestedTheme = artTheme.id;
     const palette = getKeepsakeTheme(body.paletteThemeId || "warm_linen");
 
-    const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
+    const ai = new GoogleGenAI({ apiKey });
     const inputBlocks: InputBlock[] = [];
 
     const validPhotos = (body.inspirationPhotos || [])
@@ -117,7 +120,7 @@ export async function POST(req: NextRequest) {
     validPhotos.forEach((photo, idx) => {
       inputBlocks.push({
         type: "text",
-        text: `INSPIRATION PHOTO #${idx + 1} — Use this real family photo as creative inspiration: preserve the real people's recognizable facial likeness, hair, skin tones, ages, and emotional warmth, while COMPLETELY REIMAGINING the scene as a brand-new original illustration in "${artTheme.name}" style (NOT a simple filter or cutout of the original photo):`,
+        text: `INSPIRATION PHOTO #${idx + 1} — Use this real family photo as creative inspiration: preserve the real people's recognizable facial likeness, hair, skin tones, ages, and emotional warmth, while COMPLETELY REIMAGINING the scene as a brand-new original illustration in "${artTheme.name}" style (NEVER a photographic filter, paste, or cutout of the original photo):`,
       });
       inputBlocks.push({
         type: "image",
@@ -160,8 +163,17 @@ export async function POST(req: NextRequest) {
         ? "Create a breathtaking full-bleed horizontal (4:3) keepsake storybook front-cover artwork."
         : "Create a breathtaking full-bleed square (1:1) keepsake storybook page illustration.";
 
+    const settingLine = [
+      body.locationContext ? `Real Location: ${body.locationContext}` : null,
+      body.timeOfDay ? `Time of Day & Light: ${body.timeOfDay}` : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
     const finalPrompt = `${compositionHint}
 ${body.chapterTitle ? `Chapter: ${body.chapterTitle}\n` : ""}${
+      settingLine ? `${settingLine}\n` : ""
+    }${
       castParts.length > 0 ? `Family Cast: ${castParts.join(", ")}\n` : ""
     }Scene Direction: ${body.scenePrompt}
 
@@ -169,7 +181,7 @@ ART THEME: ${artTheme.name}
 Art Direction: ${artTheme.promptStyle}.${monoColorNote}
 
 CRITICAL QUALITY RULES:
-- Create a BRAND-NEW, richly composed illustration inspired by the uploaded family photo(s) — reimagine the environment, lighting, atmosphere, and storybook storytelling in "${artTheme.name}" style.
+- Create a BRAND-NEW, richly composed custom storybook illustration inspired by the uploaded family photo(s) — reimagine the environment, architecture, foliage, lighting, atmosphere, and storybook composition in "${artTheme.name}" style.
 ${
   validPhotos.length > 0
     ? "- Keep the family members' faces, smiles, hair, skin tones, and ages warmly recognizable from the Inspiration Photo(s) above, gracefully translated into the chosen art style."

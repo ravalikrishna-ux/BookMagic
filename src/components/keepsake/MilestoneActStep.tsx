@@ -1,19 +1,25 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Calendar,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   ImagePlus,
   Loader2,
+  MapPin,
   Mic,
   Sparkles,
   Square,
   Trash2,
   Upload,
   Wand2,
+  X,
 } from "lucide-react";
 import {
   ActInput,
@@ -23,7 +29,24 @@ import {
   getOccasionSpec,
   isVacationOccasion,
 } from "@/lib/keepsakeTypes";
+import {
+  formatPhotoDateBadge,
+  formatTripDateRange,
+  summarizeTripStops,
+} from "@/lib/photoMetadata";
 import { UseLocalWhisperResult } from "@/lib/useLocalWhisper";
+
+export interface PhotoUploadProgress {
+  active: boolean;
+  phase: "reading" | "geocoding" | "done";
+  processed: number;
+  total: number;
+  currentFileName: string;
+  succeeded: number;
+  skipped: { fileName: string; reason: string }[];
+}
+
+const MAX_MEMORY_PHOTOS = 24;
 
 interface MilestoneActStepProps {
   project: KeepsakeProject;
@@ -31,6 +54,10 @@ interface MilestoneActStepProps {
   previewUrls: Record<string, string>;
   whisper: UseLocalWhisperResult;
   returnToPreviewAfterAct?: boolean;
+  uploadProgress?: PhotoUploadProgress | null;
+  onCancelUpload?: () => void;
+  onDismissUploadSummary?: () => void;
+  onSortMemoryPhotosByTimeline?: () => void;
   onSelectAct: (actNum: 1 | 2 | 3 | 4 | 5) => void;
   onUpdateAct: (
     actNum: 1 | 2 | 3 | 4 | 5,
@@ -131,9 +158,14 @@ const MOM_MOMENTS: {
 
 export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
   project,
+  mediaMeta,
   previewUrls,
   whisper,
   returnToPreviewAfterAct,
+  uploadProgress,
+  onCancelUpload,
+  onDismissUploadSummary,
+  onSortMemoryPhotosByTimeline,
   onUpdateAct,
   onAddPhotos,
   onRemovePhoto,
@@ -155,10 +187,30 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
   const memoryInputRef = useRef<HTMLInputElement | null>(null);
   const momInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
-  const memoryPhotos = project.memoryPhotos || [];
-  const childName = project.cast.childName.trim() || "your child";
+  const memoryPhotos = useMemo(
+    () => project.memoryPhotos || [],
+    [project.memoryPhotos]
+  );
   const destination = project.cast.tripDestination?.trim() || "your trip";
   const momName = project.cast.recipientName.trim() || "Mom";
+
+  const isBusyUploading = uploading || Boolean(uploadProgress?.active);
+
+  const tripTimelineInfo = useMemo(() => {
+    const timestamps = memoryPhotos
+      .map((p) => mediaMeta[p.assetId]?.capturedAt)
+      .filter((t): t is string => Boolean(t))
+      .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+
+    const earliestIso = timestamps[0] || null;
+    const dateRange = formatTripDateRange(timestamps);
+    const stops = summarizeTripStops(memoryPhotos, mediaMeta);
+    const gpsCount = memoryPhotos.filter((p) =>
+      Boolean(mediaMeta[p.assetId]?.gps)
+    ).length;
+
+    return { earliestIso, dateRange, stops, gpsCount, hasTimestamps: timestamps.length > 0 };
+  }, [memoryPhotos, mediaMeta]);
 
   const handleMemoryFiles = async (files: FileList | null) => {
     if (!files || files.length === 0 || !onAddMemoryPhotos) return;
@@ -206,9 +258,14 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
   };
 
   // =========================================================================
-  // PATH 2: MEMORY IMPRINT BOOK (Photo-First: Pick Photos -> Add Captions)
+  // PATH 2: MEMORY IMPRINT BOOK (Photo-First: Timeline + GPS -> Custom Art)
   // =========================================================================
   if (isMemoryBook) {
+    const uploadPct =
+      uploadProgress && uploadProgress.total > 0
+        ? Math.round((uploadProgress.processed / uploadProgress.total) * 100)
+        : 0;
+
     return (
       <div className="bm-photos-step">
         <div className="bm-step-back-row">
@@ -225,19 +282,21 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
             {returnToPreviewAfterAct ? "Back to Preview" : "Back to Details"}
           </button>
           <span className="bm-pill-count">
-            {memoryPhotos.length} / 10 photos selected
+            {memoryPhotos.length} / {MAX_MEMORY_PHOTOS} photos selected
           </span>
         </div>
 
         <div className="bm-form-header">
           <span className="bm-step-eyebrow">
-            Step 2 of 4 &middot; Photos &amp; Captions
+            Step 2 of 4 &middot; Photos, Timeline &amp; Places
           </span>
-          <h1>Pick your photos from {destination}</h1>
+          <h1>Drop your photos from {destination}</h1>
           <p>
-            Select 4–10 favorite photos at once. Next, AI will transform each
-            photo into a <strong>{artTheme.name}</strong> storybook illustration
-            paired with your caption so {childName} never forgets it.
+            Select up to {MAX_MEMORY_PHOTOS} photos at once. We automatically
+            read each photo&apos;s <strong>timeline &amp; GPS location</strong>{" "}
+            to map your trip, weave a cohesive story, and paint custom{" "}
+            <strong>{artTheme.name}</strong> illustrations inspired by your
+            photos.
           </p>
         </div>
 
@@ -251,33 +310,35 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
           onChange={(e) => handleMemoryFiles(e.target.files)}
         />
 
-        {memoryPhotos.length < 10 && (
+        {memoryPhotos.length < MAX_MEMORY_PHOTOS && (
           <div
             className={`bm-dropzone ${dragOver ? "is-dragover" : ""} ${
               memoryPhotos.length > 0 ? "is-compact" : ""
-            }`}
+            } ${isBusyUploading ? "is-busy" : ""}`}
             role="button"
             tabIndex={0}
-            onClick={() => memoryInputRef.current?.click()}
+            onClick={() => {
+              if (!isBusyUploading) memoryInputRef.current?.click();
+            }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
+              if ((e.key === "Enter" || e.key === " ") && !isBusyUploading) {
                 e.preventDefault();
                 memoryInputRef.current?.click();
               }
             }}
             onDragOver={(e) => {
               e.preventDefault();
-              setDragOver(true);
+              if (!isBusyUploading) setDragOver(true);
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={(e) => {
               e.preventDefault();
               setDragOver(false);
-              handleMemoryFiles(e.dataTransfer.files);
+              if (!isBusyUploading) handleMemoryFiles(e.dataTransfer.files);
             }}
           >
             <div className="bm-dropzone-icon">
-              {uploading ? (
+              {isBusyUploading ? (
                 <Loader2 size={24} className="ks-spin" />
               ) : (
                 <Upload size={24} />
@@ -285,28 +346,198 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
             </div>
             <div className="bm-dropzone-copy">
               <strong>
-                {uploading
-                  ? "Preparing your photos..."
+                {isBusyUploading
+                  ? uploadProgress?.phase === "geocoding"
+                    ? "Pinpointing GPS locations from your photos..."
+                    : `Processing photo ${Math.min(
+                        (uploadProgress?.processed ?? 0) + 1,
+                        uploadProgress?.total ?? 1
+                      )} of ${uploadProgress?.total ?? 1}...`
                   : memoryPhotos.length === 0
                     ? "Select or drop photos from your trip"
                     : "Add more photos to your book"}
               </strong>
               <span>
-                Pick up to {10 - memoryPhotos.length} more &middot; JPG, PNG, or
-                HEIC &middot; Select multiple at once
+                {isBusyUploading
+                  ? uploadProgress?.currentFileName || "Reading timeline & GPS signals..."
+                  : `Pick up to ${
+                      MAX_MEMORY_PHOTOS - memoryPhotos.length
+                    } more · JPG, PNG, WEBP · Auto-reads timeline & GPS`}
               </span>
             </div>
-            <span className="ks-btn ks-btn-secondary">
-              <ImagePlus size={15} /> Choose Photos
-            </span>
+            {!isBusyUploading && (
+              <span className="ks-btn ks-btn-secondary">
+                <ImagePlus size={15} /> Choose Photos
+              </span>
+            )}
           </div>
         )}
+
+        {/* Live Upload Progress Bar & Skipped-File Notice */}
+        {uploadProgress && (uploadProgress.active || uploadProgress.skipped.length > 0) && (
+          <div
+            className={`bm-upload-progress-card ${
+              uploadProgress.active ? "is-active" : "is-complete"
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <div className="bm-upload-progress-head">
+              <div className="bm-upload-progress-title">
+                {uploadProgress.active ? (
+                  <Loader2 size={16} className="ks-spin" />
+                ) : uploadProgress.skipped.length > 0 ? (
+                  <AlertTriangle size={16} />
+                ) : (
+                  <CheckCircle2 size={16} />
+                )}
+                <strong>
+                  {uploadProgress.active
+                    ? uploadProgress.phase === "geocoding"
+                      ? "Mapping your trip locations from GPS signals..."
+                      : `Uploading & reading EXIF metadata (${uploadProgress.processed} / ${uploadProgress.total} · ${uploadPct}%)`
+                    : `Added ${uploadProgress.succeeded} ${
+                        uploadProgress.succeeded === 1 ? "photo" : "photos"
+                      }${
+                        uploadProgress.skipped.length > 0
+                          ? ` · ${uploadProgress.skipped.length} skipped`
+                          : ""
+                      }`}
+                </strong>
+              </div>
+              {uploadProgress.active ? (
+                <button
+                  type="button"
+                  className="ks-btn ks-btn-ghost ks-btn-xs"
+                  onClick={onCancelUpload}
+                >
+                  Cancel
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="bm-icon-btn"
+                  aria-label="Dismiss notice"
+                  onClick={onDismissUploadSummary}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            {uploadProgress.active && (
+              <>
+                <div className="ks-progress-track">
+                  <div
+                    className="ks-progress-fill"
+                    style={{
+                      width: `${
+                        uploadProgress.phase === "geocoding"
+                          ? 95
+                          : Math.max(6, uploadPct)
+                      }%`,
+                    }}
+                  />
+                </div>
+                <div className="bm-upload-progress-sub">
+                  <span>{uploadProgress.currentFileName}</span>
+                  <span>
+                    {uploadProgress.succeeded} ready
+                    {uploadProgress.skipped.length > 0
+                      ? ` · ${uploadProgress.skipped.length} skipped`
+                      : ""}
+                  </span>
+                </div>
+              </>
+            )}
+
+            {uploadProgress.skipped.length > 0 && (
+              <div className="bm-upload-skipped-list">
+                {uploadProgress.skipped.slice(0, 4).map((s, idx) => (
+                  <div key={`${s.fileName}-${idx}`} className="bm-upload-skipped-item">
+                    <strong>{s.fileName}</strong>: {s.reason}
+                  </div>
+                ))}
+                {uploadProgress.skipped.length > 4 && (
+                  <div className="bm-upload-skipped-item">
+                    + {uploadProgress.skipped.length - 4} more skipped
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Detected Trip Timeline & GPS Locations Summary Bar */}
+        {memoryPhotos.length > 0 &&
+          (tripTimelineInfo.dateRange || tripTimelineInfo.stops.length > 0) && (
+            <div className="bm-timeline-summary">
+              <div className="bm-timeline-summary-head">
+                <div className="bm-timeline-meta-chips">
+                  {tripTimelineInfo.dateRange && (
+                    <span className="bm-signal-pill">
+                      <Calendar size={13} /> {tripTimelineInfo.dateRange}
+                    </span>
+                  )}
+                  {tripTimelineInfo.stops.length > 0 ? (
+                    <span className="bm-signal-pill is-location">
+                      <MapPin size={13} /> {tripTimelineInfo.stops.length}{" "}
+                      {tripTimelineInfo.stops.length === 1
+                        ? "location detected"
+                        : "locations detected"}
+                    </span>
+                  ) : tripTimelineInfo.gpsCount > 0 ? (
+                    <span className="bm-signal-pill is-location">
+                      <MapPin size={13} /> {tripTimelineInfo.gpsCount} GPS-tagged{" "}
+                      {tripTimelineInfo.gpsCount === 1 ? "photo" : "photos"}
+                    </span>
+                  ) : null}
+                </div>
+                {tripTimelineInfo.hasTimestamps && onSortMemoryPhotosByTimeline && (
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-ghost ks-btn-xs"
+                    onClick={onSortMemoryPhotosByTimeline}
+                  >
+                    <Clock size={13} /> Sort by Timeline
+                  </button>
+                )}
+              </div>
+
+              {tripTimelineInfo.stops.length > 0 && (
+                <div className="bm-stops-trail" aria-label="Detected trip route">
+                  {tripTimelineInfo.stops.map((stop, sIdx) => (
+                    <React.Fragment key={`${stop}-${sIdx}`}>
+                      <span className="bm-stop-chip">
+                        <MapPin size={11} /> {stop}
+                      </span>
+                      {sIdx < tripTimelineInfo.stops.length - 1 && (
+                        <span className="bm-stop-arrow" aria-hidden="true">
+                          &rarr;
+                        </span>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
         {/* Photo + Caption Cards */}
         {memoryPhotos.length > 0 && (
           <div className="bm-photo-cards-grid">
             {memoryPhotos.map((item, idx) => {
               const url = previewUrls[item.assetId];
+              const meta = mediaMeta[item.assetId];
+              const dateBadge = formatPhotoDateBadge(
+                meta?.capturedAt,
+                tripTimelineInfo.earliestIso
+              );
+              const locationBadge =
+                meta?.locationName ||
+                (meta?.gps
+                  ? `${meta.gps.lat.toFixed(2)}, ${meta.gps.lng.toFixed(2)}`
+                  : "");
               const idea =
                 MEMORY_CAPTION_IDEAS[idx % MEMORY_CAPTION_IDEAS.length];
 
@@ -356,9 +587,27 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
                       <div className="bm-photo-placeholder">Loading…</div>
                     )}
                     <span className="bm-ai-transform-tag">
-                      <Wand2 size={11} /> AI &rarr; {artTheme.name}
+                      <Wand2 size={11} /> Custom {artTheme.name} Art
                     </span>
                   </div>
+
+                  {(dateBadge || locationBadge) && (
+                    <div className="bm-photo-signals-row">
+                      {dateBadge && (
+                        <span className="bm-photo-signal" title="Captured time">
+                          <Clock size={11} /> {dateBadge}
+                        </span>
+                      )}
+                      {locationBadge && (
+                        <span
+                          className="bm-photo-signal is-loc"
+                          title={locationBadge}
+                        >
+                          <MapPin size={11} /> {locationBadge}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <div className="bm-photo-card-caption">
                     <label htmlFor={`caption-${item.id}`} className="sr-only">
@@ -368,7 +617,7 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
                       id={`caption-${item.id}`}
                       rows={2}
                       value={item.caption}
-                      placeholder={`Add a caption… e.g. "${idea}"`}
+                      placeholder={`Optional note… e.g. "${idea}"`}
                       onChange={(e) =>
                         onUpdateMemoryCaption?.(item.id, e.target.value)
                       }
@@ -401,6 +650,7 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
           <button
             id="generate-memory-book-btn"
             type="button"
+            disabled={isBusyUploading}
             className="ks-btn ks-btn-primary ks-btn-lg"
             onClick={
               returnToPreviewAfterAct && onReturnToPreview
@@ -409,11 +659,11 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
             }
           >
             <Wand2 size={16} />
-            {memoryPhotos.length > 0
-              ? `Illustrate ${memoryPhotos.length} ${
-                  memoryPhotos.length === 1 ? "Photo" : "Photos"
-                } & Build Book`
-              : "Build Preview Book"}{" "}
+            {isBusyUploading
+              ? "Finishing Photo Upload..."
+              : memoryPhotos.length > 0
+                ? `Weave Story & Paint Custom ${artTheme.name} Book`
+                : "Build Preview Book"}{" "}
             <ArrowRight size={16} />
           </button>
         </div>

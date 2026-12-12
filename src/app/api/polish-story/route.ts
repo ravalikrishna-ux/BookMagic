@@ -12,19 +12,41 @@ import {
 
 export const maxDuration = 60;
 
+interface PhotoSignalSummary {
+  capturedAt?: string | null;
+  timeOfDay?: string;
+  locationName?: string | null;
+  gps?: { lat: number; lng: number } | null;
+  caption?: string;
+}
+
 interface PolishActPayload {
   actNumber: 1 | 2 | 3 | 4 | 5;
   title: string;
   seedText: string;
   selectedChips: string[];
+  locationSummary?: string;
+  dateSummary?: string;
+  photoSignals?: PhotoSignalSummary[];
+  samplePhoto?: { base64: string; mimeType: string } | null;
 }
 
 interface PolishRequestBody {
   occasion: OccasionId;
   cast: CastMetadata;
   acts: PolishActPayload[];
+  tripStops?: string[];
+  tripDateRange?: string;
   apiKey?: string;
 }
+
+type InputBlock =
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      data: string;
+      mime_type: "image/png" | "image/jpeg" | "image/webp" | (string & {});
+    };
 
 const POLISH_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -69,7 +91,7 @@ const POLISH_SCHEMA: Record<string, unknown> = {
           heroScenePrompt: {
             type: "string",
             description:
-              "A vivid, concrete 1-2 sentence visual scene description for this act's main illustration based on polishedBeat1 (describe setting, lighting, poses, and mood; never mention art style or text).",
+              "A vivid, concrete 1-2 sentence visual scene description for this act's main illustration based on polishedBeat1 and the detected location/photos (describe setting, lighting, poses, and mood; never mention art style or text).",
           },
           companionScenePrompt: {
             type: "string",
@@ -135,16 +157,47 @@ export async function POST(req: NextRequest) {
           : "Write in understated, literary, heirloom picture-book prose — warm, specific, and timeless, never greeting-card clichés.";
 
     const actsSummary = body.acts
-      .map(
-        (a) =>
-          `Act ${a.actNumber} (${a.title}):\n- Parent's raw memory/notes: ${a.seedText}\n- Quick chips: ${a.selectedChips.join(", ") || "none"}`
-      )
+      .map((a) => {
+        const photoLines = (a.photoSignals || [])
+          .slice(0, 6)
+          .map((ps, pIdx) => {
+            const bits = [
+              ps.capturedAt ? `time=${ps.capturedAt}` : null,
+              ps.timeOfDay ? `light=${ps.timeOfDay}` : null,
+              ps.locationName
+                ? `place=${ps.locationName}`
+                : ps.gps
+                  ? `gps=${ps.gps.lat.toFixed(4)},${ps.gps.lng.toFixed(4)}`
+                  : null,
+              ps.caption ? `caption="${ps.caption}"` : null,
+            ].filter(Boolean);
+            return `  • Photo ${pIdx + 1}: ${bits.join(" | ") || "family photo"}`;
+          })
+          .join("\n");
+
+        return `Act ${a.actNumber} (${a.title}):
+- Detected location(s): ${a.locationSummary || "not specified"}
+- Detected date/timeline: ${a.dateSummary || "not specified"}
+- Parent's notes/captions: ${a.seedText || "none"}
+- Quick chips: ${a.selectedChips.join(", ") || "none"}${
+          photoLines ? `\n- Photo timeline & GPS signals:\n${photoLines}` : ""
+        }`;
+      })
       .join("\n\n");
+
+    const tripRouteLine =
+      body.tripStops && body.tripStops.length > 0
+        ? `\n- Detected Chronological Route: ${body.tripStops.join(" → ")}`
+        : "";
+    const tripDatesLine =
+      body.tripDateRange || body.cast.tripDates
+        ? ` (${body.tripDateRange || body.cast.tripDates})`
+        : "";
 
     const castBlock = isVacation
       ? `CAST & TRIP:
 - Child (Book Hero & Recipient): ${body.cast.childName || body.cast.recipientName || "our little explorer"}${body.cast.childAgeOnTrip ? ` (${body.cast.childAgeOnTrip} on this trip)` : ""}
-- Destination: ${body.cast.tripDestination || "our family vacation"}${body.cast.tripDates ? ` (${body.cast.tripDates})` : ""}
+- Destination: ${body.cast.tripDestination || (body.tripStops?.[0] ?? "our family vacation")}${tripDatesLine}${tripRouteLine}
 - Travel Crew / Authors: ${body.cast.creatorName || "Mom & Dad"}${body.cast.travelBuddy ? ` + ${body.cast.travelBuddy}` : ""}
 - Book Title: ${body.cast.bookTitle}
 - Book Illustration Theme: ${artTheme.name} (${artTheme.tagline})`
@@ -156,11 +209,13 @@ export async function POST(req: NextRequest) {
 - Book Illustration Theme: ${artTheme.name} (${artTheme.tagline})`;
 
     const vacationGuidance = isVacation
-      ? `\nVACATION TIME-CAPSULE GOAL:
-- This book exists because young kids forget early vacations unless parents turn them into a beloved bedtime storybook—and a time capsule for when the child eventually goes back there themselves someday.
+      ? `\nVACATION TIME-CAPSULE & TIMELINE GOAL:
+- This book turns a real family trip into a beloved bedtime storybook so a young child never forgets where they went.
+- Use the chronological timeline, GPS-detected places, time-of-day light, and visual details from the attached reference photos to weave a cohesive beginning-to-end travel narrative across all 5 chapters.
+- Give each act a memorable, location-aware chapterTitle (e.g. "First Morning in Shibuya" or "Golden Hour at Waikiki") when real places are detected.
 - Address the child warmly in second person ("you").
 - Make the dedication note explain why we made this book ("You were too little to keep this trip in your head, so we kept it in these pages until you go back someday").
-- Ground every scene prompt in the real destination's scenery, light, and travel atmosphere.`
+- Ground every heroScenePrompt and companionScenePrompt in the real detected location, scenery, time-of-day lighting, and what you observe in the photos — describe custom illustrated storybook scenes, never raw photo snapshots.`
       : "";
 
     const prompt = `
@@ -172,16 +227,35 @@ VOICE & STYLE:
 ${voiceGuide}${vacationGuidance}
 
 STRICT RULES:
-1. NEVER invent specific events, places, or dates that are not in the parent's raw memory/notes.
+1. Ground the story in the real detected GPS locations, timestamps, attached photos, and parent captions — NEVER invent fake cities or events that contradict the signals.
 2. Preserve all exact names, funny quotes, and sentimental phrases from the notes.
 3. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly inside an 8.5" x 8.5" print safe zone.
 4. Keep pullQuote under 16 words.
-5. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, write vivid, visual, storybook scene descriptions grounded in the family's real memories (no text/words in scenes; do not name an art medium — the image generator applies "${artTheme.name}").
+5. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, write vivid, visual, storybook scene descriptions grounded in the family's real memories, detected locations, and attached reference photos (no text/words in scenes; do not name an art medium — the image generator applies "${artTheme.name}").
 6. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
 
-RAW MEMORIES:
+RAW MEMORIES & PHOTO SIGNALS:
 ${actsSummary}
 `;
+
+    // Build multimodal input when representative act thumbnails are provided
+    const inputBlocks: InputBlock[] = [];
+    for (const act of body.acts) {
+      if (act.samplePhoto?.base64 && act.samplePhoto?.mimeType) {
+        inputBlocks.push({
+          type: "text",
+          text: `Reference photo for Act ${act.actNumber}${
+            act.locationSummary ? ` (${act.locationSummary})` : ""
+          }${act.dateSummary ? ` [${act.dateSummary}]` : ""}:`,
+        });
+        inputBlocks.push({
+          type: "image",
+          data: act.samplePhoto.base64,
+          mime_type: act.samplePhoto.mimeType,
+        });
+      }
+    }
+    inputBlocks.push({ type: "text", text: prompt });
 
     const ai = new GoogleGenAI({ apiKey });
     let lastErr: unknown = null;
@@ -191,10 +265,10 @@ ${actsSummary}
         const isGemini4 = model.startsWith("gemini-4");
         const interaction = await ai.interactions.create({
           model,
-          input: prompt,
+          input: inputBlocks.length > 1 ? inputBlocks : prompt,
           system_instruction: isVacation
-            ? "You are an heirloom children's travel-book editor turning a parent's real vacation voice memories into a bedtime storybook so a young child never forgets the trip. Never fabricate facts. Output strictly valid JSON."
-            : "You are an heirloom family-book editor polishing a parent's real voice transcripts into print-ready keepsake spreads. Never fabricate facts. Output strictly valid JSON.",
+            ? "You are an heirloom children's travel-book author turning a family's real trip photos, GPS locations, timeline, and captions into a cohesive bedtime storybook. Use the visual details and real places faithfully. Output strictly valid JSON."
+            : "You are an heirloom family-book editor polishing a parent's real memories and photos into print-ready keepsake spreads. Never fabricate facts. Output strictly valid JSON.",
           response_format: {
             type: "text",
             mime_type: "application/json",

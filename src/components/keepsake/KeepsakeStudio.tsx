@@ -13,6 +13,7 @@ import {
   loadAllMediaMeta,
   saveKeepsakeProject,
   saveMediaMeta,
+  saveMediaMetaBatch,
 } from "@/lib/keepsakeStorage";
 import {
   ActInput,
@@ -26,10 +27,18 @@ import {
   createDefaultKeepsakeProject,
   isVacationOccasion,
 } from "@/lib/keepsakeTypes";
+import {
+  clusterPhotoGps,
+  deriveTripDestination,
+  formatTripDateRange,
+  partitionPhotosIntoFiveActs,
+  sortMemoryPhotosChronologically,
+} from "@/lib/photoMetadata";
 import { useLocalWhisper } from "@/lib/useLocalWhisper";
 import { CastSetupStep } from "./CastSetupStep";
 import { ExportCheckoutStep } from "./ExportCheckoutStep";
-import { MilestoneActStep } from "./MilestoneActStep";
+import { KeepsakeErrorBoundary } from "./KeepsakeErrorBoundary";
+import { MilestoneActStep, PhotoUploadProgress } from "./MilestoneActStep";
 import { OccasionStep } from "./OccasionStep";
 import { SpreadPreviewStep } from "./SpreadPreviewStep";
 import { StoryAssemblyStep } from "./StoryAssemblyStep";
@@ -70,9 +79,22 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [returnToPreviewAfterAct, setReturnToPreviewAfterAct] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [uploadProgress, setUploadProgress] =
+    useState<PhotoUploadProgress | null>(null);
 
   const whisper = useLocalWhisper();
   const createdUrlsRef = useRef<string[]>([]);
+  const previewUrlsRef = useRef<Record<string, string>>({});
+  const mediaMetaRef = useRef<Record<string, LocalMediaAsset>>({});
+  const cancelUploadRef = useRef(false);
+
+  useEffect(() => {
+    previewUrlsRef.current = previewUrls;
+  }, [previewUrls]);
+
+  useEffect(() => {
+    mediaMetaRef.current = mediaMeta;
+  }, [mediaMeta]);
 
   const handleRegisterAsset = useCallback(
     (asset: LocalMediaAsset, previewUrl: string) => {
@@ -108,29 +130,26 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   }, []);
 
   // Hydrate preview object URLs for any referenced asset IDs not yet loaded
-  const hydrateAssetUrls = useCallback(
-    async (assetIds: string[]) => {
-      const missing = assetIds.filter((id) => id && !previewUrls[id]);
-      if (missing.length === 0) return;
+  const hydrateAssetUrls = useCallback(async (assetIds: string[]) => {
+    const missing = assetIds.filter((id) => id && !previewUrlsRef.current[id]);
+    if (missing.length === 0) return;
 
-      const nextEntries: Record<string, string> = {};
-      await Promise.all(
-        missing.map(async (id) => {
-          const blobs = await getMediaBlobs(id);
-          if (blobs?.previewBlob) {
-            const url = URL.createObjectURL(blobs.previewBlob);
-            createdUrlsRef.current.push(url);
-            nextEntries[id] = url;
-          }
-        })
-      );
+    const nextEntries: Record<string, string> = {};
+    await Promise.all(
+      missing.map(async (id) => {
+        const blobs = await getMediaBlobs(id);
+        if (blobs?.previewBlob) {
+          const url = URL.createObjectURL(blobs.previewBlob);
+          createdUrlsRef.current.push(url);
+          nextEntries[id] = url;
+        }
+      })
+    );
 
-      if (Object.keys(nextEntries).length > 0) {
-        setPreviewUrls((prev) => ({ ...prev, ...nextEntries }));
-      }
-    },
-    [previewUrls]
-  );
+    if (Object.keys(nextEntries).length > 0) {
+      setPreviewUrls((prev) => ({ ...prev, ...nextEntries }));
+    }
+  }, []);
 
   useEffect(() => {
     const referenced = new Set<string>();
@@ -177,12 +196,17 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     return () => window.clearTimeout(handle);
   }, [hydrated, project]);
 
-  // Preload local Whisper silently when user reaches Step 2
+  // Preload local Whisper ONLY on non-memory-book flows when entering Step 3 (where Voice button exists).
+  // Never preload Whisper for Memory Book — downloading the ONNX/WASM model during bulk photo upload causes RAM spikes & crashes.
   useEffect(() => {
-    if (project.currentStep === 2 && whisper.status === "idle") {
+    if (
+      project.currentStep === 3 &&
+      !isVacationOccasion(project.occasion) &&
+      whisper.status === "idle"
+    ) {
       whisper.preload();
     }
-  }, [project.currentStep, whisper]);
+  }, [project.currentStep, project.occasion, whisper]);
 
   // Keep viewport cleanly positioned at top when switching steps or acts
   useEffect(() => {
@@ -253,12 +277,19 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     const newUrls: Record<string, string> = {};
 
     for (const file of chosen) {
-      const { asset, previewUrl } = await ingestLocalPhoto(file, actNum);
-      createdUrlsRef.current.push(previewUrl);
-      newIds.push(asset.id);
-      newMeta[asset.id] = asset;
-      newUrls[asset.id] = previewUrl;
+      try {
+        const { asset, previewUrl } = await ingestLocalPhoto(file, actNum);
+        createdUrlsRef.current.push(previewUrl);
+        newIds.push(asset.id);
+        newMeta[asset.id] = asset;
+        newUrls[asset.id] = previewUrl;
+      } catch (err) {
+        console.warn("[BookMagic] Skipped photo:", file.name, err);
+      }
+      await new Promise((r) => window.setTimeout(r, 0));
     }
+
+    if (newIds.length === 0) return;
 
     setMediaMeta((prev) => ({ ...prev, ...newMeta }));
     setPreviewUrls((prev) => ({ ...prev, ...newUrls }));
@@ -317,42 +348,237 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     });
   };
 
+  const MAX_MEMORY_PHOTOS = 24;
+
+  const handleCancelUpload = useCallback(() => {
+    cancelUploadRef.current = true;
+  }, []);
+
+  const handleDismissUploadSummary = useCallback(() => {
+    setUploadProgress(null);
+  }, []);
+
   const handleAddMemoryPhotos = async (files: FileList) => {
     const existing = project.memoryPhotos || [];
-    const remaining = Math.max(0, 10 - existing.length);
-    const chosen = Array.from(files).slice(0, remaining);
+    const remaining = Math.max(0, MAX_MEMORY_PHOTOS - existing.length);
+    const allIncoming = Array.from(files);
+    const chosen = allIncoming.slice(0, remaining);
     if (chosen.length === 0) return;
 
-    const newItems: MemoryPhotoItem[] = [];
-    const newMeta: Record<string, LocalMediaAsset> = {};
-    const newUrls: Record<string, string> = {};
-
-    for (let i = 0; i < chosen.length; i++) {
-      const actSlot = (Math.min(5, Math.floor((existing.length + i) / 2) + 1)) as
-        | 1
-        | 2
-        | 3
-        | 4
-        | 5;
-      const { asset, previewUrl } = await ingestLocalPhoto(chosen[i], actSlot);
-      createdUrlsRef.current.push(previewUrl);
-      newMeta[asset.id] = asset;
-      newUrls[asset.id] = previewUrl;
-      newItems.push({
-        id: `mem-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-        assetId: asset.id,
-        caption: "",
-        generatedAssetId: null,
+    cancelUploadRef.current = false;
+    const skipped: { fileName: string; reason: string }[] = [];
+    if (allIncoming.length > remaining) {
+      skipped.push({
+        fileName: `${allIncoming.length - remaining} extra file(s)`,
+        reason: `Maximum ${MAX_MEMORY_PHOTOS} photos per memory book`,
       });
     }
 
-    setMediaMeta((prev) => ({ ...prev, ...newMeta }));
-    setPreviewUrls((prev) => ({ ...prev, ...newUrls }));
+    setUploadProgress({
+      active: true,
+      phase: "reading",
+      processed: 0,
+      total: chosen.length,
+      currentFileName: chosen[0]?.name || "",
+      succeeded: 0,
+      skipped: [...skipped],
+    });
 
+    const newlyIngestedAssets: LocalMediaAsset[] = [];
+    const newlyCreatedItems: MemoryPhotoItem[] = [];
+
+    for (let i = 0; i < chosen.length; i++) {
+      if (cancelUploadRef.current) break;
+      const file = chosen[i];
+
+      setUploadProgress({
+        active: true,
+        phase: "reading",
+        processed: i,
+        total: chosen.length,
+        currentFileName: file.name,
+        succeeded: newlyCreatedItems.length,
+        skipped: [...skipped],
+      });
+
+      // Yield to browser paint loop so progress bar & thumbnails update smoothly without lag
+      await new Promise((r) => window.setTimeout(r, 0));
+
+      try {
+        const actSlot = Math.min(
+          5,
+          Math.floor((existing.length + newlyCreatedItems.length) / 5) + 1
+        ) as 1 | 2 | 3 | 4 | 5;
+        const { asset, previewUrl } = await ingestLocalPhoto(file, actSlot);
+        createdUrlsRef.current.push(previewUrl);
+        newlyIngestedAssets.push(asset);
+
+        const newItem: MemoryPhotoItem = {
+          id: `mem-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          assetId: asset.id,
+          caption: "",
+          generatedAssetId: null,
+        };
+        newlyCreatedItems.push(newItem);
+
+        // Stream each photo into UI immediately so users see live cards appear
+        mediaMetaRef.current = { ...mediaMetaRef.current, [asset.id]: asset };
+        setMediaMeta((prev) => ({ ...prev, [asset.id]: asset }));
+        setPreviewUrls((prev) => ({ ...prev, [asset.id]: previewUrl }));
+        setProject((prev) => ({
+          ...prev,
+          coverAssetId: prev.coverAssetId || asset.id,
+          memoryPhotos: [...(prev.memoryPhotos || []), newItem].slice(
+            0,
+            MAX_MEMORY_PHOTOS
+          ),
+        }));
+      } catch (err) {
+        skipped.push({
+          fileName: file.name,
+          reason:
+            err instanceof Error ? err.message : "Could not decode image file",
+        });
+      }
+
+      setUploadProgress({
+        active: true,
+        phase: "reading",
+        processed: i + 1,
+        total: chosen.length,
+        currentFileName: file.name,
+        succeeded: newlyCreatedItems.length,
+        skipped: [...skipped],
+      });
+    }
+
+    // Phase 2: Resolve GPS clusters to human-readable place names
+    const assetsWithGps = newlyIngestedAssets.filter((a) => Boolean(a.gps));
+    if (assetsWithGps.length > 0 && !cancelUploadRef.current) {
+      setUploadProgress({
+        active: true,
+        phase: "geocoding",
+        processed: chosen.length,
+        total: chosen.length,
+        currentFileName: `Identifying ${assetsWithGps.length} GPS-tagged photo locations...`,
+        succeeded: newlyCreatedItems.length,
+        skipped: [...skipped],
+      });
+
+      try {
+        const clusters = clusterPhotoGps(assetsWithGps);
+        const res = await fetch("/api/reverse-geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clusters: clusters.map((c) => ({
+              clusterId: c.clusterId,
+              lat: c.lat,
+              lng: c.lng,
+            })),
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            locations?: Record<
+              string,
+              {
+                placeName: string;
+                city?: string;
+                region?: string;
+                country?: string;
+              }
+            >;
+          };
+          const locMap = data.locations || {};
+          const updatedAssets: LocalMediaAsset[] = [];
+
+          for (const cluster of clusters) {
+            const loc = locMap[cluster.clusterId];
+            if (!loc) continue;
+            for (const assetId of cluster.assetIds) {
+              const current = mediaMetaRef.current[assetId];
+              if (!current) continue;
+              const enriched: LocalMediaAsset = {
+                ...current,
+                locationName: loc.placeName,
+                locationCity: loc.city || null,
+                locationRegion: loc.region || null,
+                locationCountry: loc.country || null,
+              };
+              mediaMetaRef.current[assetId] = enriched;
+              updatedAssets.push(enriched);
+            }
+          }
+
+          if (updatedAssets.length > 0) {
+            setMediaMeta((prev) => {
+              const next = { ...prev };
+              for (const a of updatedAssets) next[a.id] = a;
+              return next;
+            });
+            saveMediaMetaBatch(updatedAssets).catch(() => {});
+          }
+        }
+      } catch {
+        // Non-fatal: GPS coordinates remain stored even if reverse geocoding is offline
+      }
+    }
+
+    // Phase 3: Auto-sort chronologically & enrich empty tripDestination / tripDates
+    if (newlyCreatedItems.length > 0) {
+      setProject((prev) => {
+        const mergedPhotos = prev.memoryPhotos || [];
+        const sorted = sortMemoryPhotosChronologically(
+          mergedPhotos,
+          mediaMetaRef.current
+        );
+        const detectedDest = deriveTripDestination(sorted, mediaMetaRef.current);
+        const detectedDates = formatTripDateRange(
+          sorted.map((p) => mediaMetaRef.current[p.assetId]?.capturedAt)
+        );
+        const nextCast = { ...prev.cast };
+        if (!nextCast.tripDestination?.trim() && detectedDest) {
+          nextCast.tripDestination = detectedDest;
+          const child = nextCast.childName.trim();
+          if (
+            !nextCast.bookTitle.trim() ||
+            nextCast.bookTitle === "The Trip You'll Always Remember"
+          ) {
+            nextCast.bookTitle = child
+              ? `${child}'s Big Adventure in ${detectedDest}`
+              : `Our Big Adventure in ${detectedDest}`;
+          }
+        }
+        if (!nextCast.tripDates?.trim() && detectedDates) {
+          nextCast.tripDates = detectedDates;
+        }
+        return {
+          ...prev,
+          cast: nextCast,
+          memoryPhotos: sorted,
+        };
+      });
+    }
+
+    setUploadProgress({
+      active: false,
+      phase: "done",
+      processed: chosen.length,
+      total: chosen.length,
+      currentFileName: "",
+      succeeded: newlyCreatedItems.length,
+      skipped,
+    });
+  };
+
+  const handleSortMemoryPhotosByTimeline = () => {
     setProject((prev) => ({
       ...prev,
-      coverAssetId: prev.coverAssetId || newItems[0]?.assetId || null,
-      memoryPhotos: [...(prev.memoryPhotos || []), ...newItems].slice(0, 10),
+      memoryPhotos: sortMemoryPhotosChronologically(
+        prev.memoryPhotos || [],
+        mediaMetaRef.current
+      ),
     }));
   };
 
@@ -398,41 +624,49 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         return { ...prev, currentStep: 4 };
       }
 
-      // Distribute uploaded photos in exact user order across the 5 acts (up to 2 per act)
-      const buckets: MemoryPhotoItem[][] = [[], [], [], [], []];
-      if (photos.length <= 5) {
-        photos.forEach((p, idx) => {
-          buckets[idx].push(p);
-        });
-      } else {
-        // Sequential balanced split across 5 acts preserving chronological order
-        let cursor = 0;
-        for (let a = 0; a < 5; a++) {
-          const remainingPhotos = photos.length - cursor;
-          const remainingActs = 5 - a;
-          const take = Math.ceil(remainingPhotos / remainingActs);
-          buckets[a] = photos.slice(cursor, cursor + take);
-          cursor += take;
-        }
-      }
+      const metaMap = mediaMetaRef.current;
+      // Partition chronologically ordered photos across the 5 acts using timeline gaps & GPS location shifts
+      const buckets = partitionPhotosIntoFiveActs(photos, metaMap);
 
       const nextActs = prev.acts.map((act, idx) => {
         const group = buckets[idx] || [];
         if (group.length === 0) return act;
-        const first = group[0];
-        const second = group[1];
-        const combinedCaption = group
+
+        const captions = group
           .map((g) => g.caption.trim())
+          .filter(Boolean);
+        const locations = Array.from(
+          new Set(
+            group
+              .map((g) => metaMap[g.assetId]?.locationName?.trim())
+              .filter((v): v is string => Boolean(v))
+          )
+        );
+        const dateRange = formatTripDateRange(
+          group.map((g) => metaMap[g.assetId]?.capturedAt)
+        );
+
+        const locationNote =
+          locations.length > 0 ? `Places visited: ${locations.join(" → ")}.` : "";
+        const dateNote = dateRange ? `Date: ${dateRange}.` : "";
+        const captionNote =
+          captions.length > 0 ? captions.join(" ") : "";
+
+        const rawTranscript = [locationNote, dateNote, captionNote]
           .filter(Boolean)
           .join(" ");
+
         return {
           ...act,
           status: "complete" as const,
           inputMode: "voice" as const,
           photoIds: group.map((g) => g.assetId),
-          rawTranscript: combinedCaption || act.rawTranscript,
-          polishedBeat1: first?.caption.trim() || "",
-          polishedBeat2: second?.caption.trim() || "",
+          rawTranscript: rawTranscript || act.rawTranscript,
+          // Leave polishedBeat1/2 empty so StoryAssemblyStep builds a real cohesive narrative from timeline + GPS + captions
+          polishedBeat1: "",
+          polishedBeat2: "",
+          locationSummary: locations.join(" → "),
+          dateSummary: dateRange,
           generatedHeroAssetId: null,
           generatedCompanionAssetId: null,
         };
@@ -440,7 +674,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
       return {
         ...prev,
-        coverAssetId: prev.coverAssetId || photos[0]?.assetId || null,
+        coverAssetId: null,
+        closingAssetId: null,
         acts: nextActs,
         currentStep: 4,
       };
@@ -853,6 +1088,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       </header>
 
       <main className="ks-main">
+        <KeepsakeErrorBoundary
+          onReset={() => setProject((p) => ({ ...p, currentStep: 1 }))}
+        >
         {project.currentStep === 1 && (
           <OccasionStep
             savedProjects={savedProjects}
@@ -882,6 +1120,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             previewUrls={previewUrls}
             whisper={whisper}
             returnToPreviewAfterAct={returnToPreviewAfterAct}
+            uploadProgress={uploadProgress}
+            onCancelUpload={handleCancelUpload}
+            onDismissUploadSummary={handleDismissUploadSummary}
+            onSortMemoryPhotosByTimeline={handleSortMemoryPhotosByTimeline}
             onSelectAct={(actNum) =>
               setProject((p) => ({ ...p, activeAct: actNum }))
             }
@@ -902,6 +1144,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         {project.currentStep === 4 && (
           <StoryAssemblyStep
             project={project}
+            mediaMeta={mediaMeta}
             aiConnected={aiConnected}
             customApiKey={customApiKey}
             onRegisterAsset={handleRegisterAsset}
@@ -942,6 +1185,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             onJumpToAct={handleJumpToActForPhotos}
           />
         )}
+        </KeepsakeErrorBoundary>
       </main>
     </div>
   );

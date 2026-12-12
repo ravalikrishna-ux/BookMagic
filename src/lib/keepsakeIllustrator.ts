@@ -17,6 +17,8 @@ export interface GenerateKeepsakeSlotParams {
   actNumber: 0 | 1 | 2 | 3 | 4 | 5;
   label: string;
   chapterTitle?: string;
+  locationContext?: string;
+  timeOfDay?: string;
   cast: Pick<
     CastMetadata,
     "recipientName" | "recipientRole" | "creatorName" | "childName"
@@ -40,15 +42,19 @@ async function loadCachedBase64(
   if (cache?.has(assetId)) {
     return cache.get(assetId) || null;
   }
-  const result = await getAssetBase64ForAi(assetId);
+  const result = await getAssetBase64ForAi(assetId, 720);
   cache?.set(assetId, result);
   return result;
 }
 
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status === 502 || status === 503 || status === 504;
+}
+
 /**
  * Generates a single themed illustration via /api/generate-keepsake-image
- * using the user's uploaded photos as inspiration, then persists the new
- * artwork in IndexedDB so preview & Lulu PDF export use it directly.
+ * using the user's uploaded photos + detected location & lighting as inspiration,
+ * then persists the new artwork in IndexedDB so preview & Lulu PDF export use it directly.
  */
 export async function generateKeepsakeIllustration(
   params: GenerateKeepsakeSlotParams
@@ -75,27 +81,55 @@ export async function generateKeepsakeIllustration(
     headers["x-gemini-api-key"] = params.customApiKey.trim();
   }
 
-  const res = await fetch("/api/generate-keepsake-image", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      scenePrompt: params.scenePrompt,
-      illustrationThemeId: params.illustrationThemeId,
-      paletteThemeId: params.paletteThemeId,
-      mode: params.mode,
-      chapterTitle: params.chapterTitle,
-      cast: params.cast,
-      inspirationPhotos,
-      styleAnchor,
-      apiKey: params.customApiKey?.trim() || undefined,
-    }),
+  const payload = JSON.stringify({
+    scenePrompt: params.scenePrompt,
+    illustrationThemeId: params.illustrationThemeId,
+    paletteThemeId: params.paletteThemeId,
+    mode: params.mode,
+    chapterTitle: params.chapterTitle,
+    locationContext: params.locationContext,
+    timeOfDay: params.timeOfDay,
+    cast: params.cast,
+    inspirationPhotos,
+    styleAnchor,
+    apiKey: params.customApiKey?.trim() || undefined,
   });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.imageUrl) {
-    throw new Error(
-      data?.error || `Illustration failed (HTTP ${res.status}).`
-    );
+  let data: { imageUrl?: string; model?: string; error?: string } = {};
+  let lastError: Error | null = null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch("/api/generate-keepsake-image", {
+        method: "POST",
+        headers,
+        body: payload,
+      });
+      data = await res.json().catch(() => ({}));
+      if (res.ok && data?.imageUrl) {
+        lastError = null;
+        break;
+      }
+      lastError = new Error(
+        data?.error || `Illustration failed (HTTP ${res.status}).`
+      );
+      if (attempt === 0 && isRetryableStatus(res.status)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      break;
+    } catch (err) {
+      lastError =
+        err instanceof Error ? err : new Error("Network error generating illustration.");
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+    }
+  }
+
+  if (lastError || !data?.imageUrl) {
+    throw lastError || new Error("Illustration generation failed.");
   }
 
   const { asset, previewUrl } = await ingestGeneratedIllustration(

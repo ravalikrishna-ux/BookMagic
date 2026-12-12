@@ -1,4 +1,5 @@
 import { KeepsakeProject, LocalMediaAsset } from "./keepsakeTypes";
+import { extractPhotoSignals } from "./photoMetadata";
 
 const DB_NAME = "BookMagicKeepsakeDB";
 const DB_VERSION = 1;
@@ -138,51 +139,148 @@ export async function deleteMediaAsset(id: string): Promise<void> {
   });
 }
 
+export async function saveMediaMetaBatch(
+  assets: LocalMediaAsset[]
+): Promise<void> {
+  if (assets.length === 0) return;
+  const db = await openKeepsakeDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(MEDIA_META_STORE, "readwrite");
+    const store = tx.objectStore(MEDIA_META_STORE);
+    for (const asset of assets) {
+      store.put(asset);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+type DecodedDrawable = {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+};
+
+async function decodeImageSafely(blob: Blob): Promise<DecodedDrawable> {
+  // 1. Prefer createImageBitmap with EXIF orientation
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(blob, {
+        imageOrientation: "from-image",
+      });
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fallback without options (some browsers reject imageOrientation)
+      try {
+        const bitmap = await createImageBitmap(blob);
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          cleanup: () => bitmap.close(),
+        };
+      } catch {
+        // Fall through to HTMLImageElement decoder
+      }
+    }
+  }
+
+  // 2. Fallback to HTMLImageElement via temporary object URL
+  const tempUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () =>
+        reject(
+          new Error(
+            "Unsupported image format (if this is an iPhone HEIC file, convert to JPG/PNG or use Safari)."
+          )
+        );
+      el.src = tempUrl;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => {
+        URL.revokeObjectURL(tempUrl);
+      },
+    };
+  } catch (err) {
+    URL.revokeObjectURL(tempUrl);
+    throw err;
+  }
+}
+
 async function renderScaledJpeg(
-  bitmap: ImageBitmap,
+  drawable: DecodedDrawable,
   maxEdge: number,
   quality: number
 ): Promise<{ blob: Blob; width: number; height: number }> {
-  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const scale = Math.min(1, maxEdge / Math.max(drawable.width, drawable.height));
+  const width = Math.max(1, Math.round(drawable.width * scale));
+  const height = Math.max(1, Math.round(drawable.height * scale));
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas 2D context unavailable.");
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(bitmap, 0, 0, width, height);
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D context unavailable.");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(drawable.source, 0, 0, width, height);
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Failed to encode image"))),
-      "image/jpeg",
-      quality
-    );
-  });
-  return { blob, width, height };
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("Failed to encode image"))),
+        "image/jpeg",
+        quality
+      );
+    });
+    return { blob, width, height };
+  } finally {
+    // Release backing store immediately to prevent GPU/RAM OOM on bulk uploads
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 /**
  * Ingests a user photo strictly on-device:
- * - EXIF-normalizes via createImageBitmap
- * - Stores print-master JPEG (up to 3000px) + lightweight preview JPEG (900px) in IndexedDB
- * - Computes effective DPI at 8.75" full-bleed square print size
+ * - Extracts EXIF capture timestamp & GPS coordinates BEFORE canvas re-encoding
+ * - Safely decodes and normalizes orientation with fallback decoders
+ * - Stores print-master JPEG (up to 2200px) + lightweight preview JPEG (720px) in IndexedDB
+ * - Releases canvas memory immediately to avoid browser crashes on bulk uploads
  */
 export async function ingestLocalPhoto(
   file: File,
   actNumber: 0 | 1 | 2 | 3 | 4 | 5
 ): Promise<{ asset: LocalMediaAsset; previewUrl: string }> {
-  const bitmap = await createImageBitmap(file, {
-    imageOrientation: "from-image",
-  });
+  const lowerName = (file.name || "").toLowerCase();
+  const looksLikeImage =
+    file.type.startsWith("image/") ||
+    /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(lowerName);
+
+  if (!looksLikeImage) {
+    throw new Error("Not an image file");
+  }
+
+  // Extract EXIF timestamp & GPS before canvas strips metadata
+  const signals = await extractPhotoSignals(file);
+
+  const decoded = await decodeImageSafely(file);
 
   try {
-    const printResult = await renderScaledJpeg(bitmap, 3000, 0.92);
-    const previewResult = await renderScaledJpeg(bitmap, 900, 0.82);
+    const printResult = await renderScaledJpeg(decoded, 2200, 0.9);
+    const previewResult = await renderScaledJpeg(decoded, 720, 0.8);
 
     const id = `asset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const minEdge = Math.min(printResult.width, printResult.height);
@@ -200,6 +298,13 @@ export async function ingestLocalPhoto(
       caption: "",
       createdAt: new Date().toISOString(),
       kind: "uploaded",
+      capturedAt: signals.capturedAt,
+      capturedAtSource: signals.capturedAtSource,
+      gps: signals.gps,
+      locationName: null,
+      locationCity: null,
+      locationRegion: null,
+      locationCountry: null,
     };
 
     const db = await openKeepsakeDb();
@@ -221,7 +326,7 @@ export async function ingestLocalPhoto(
     const previewUrl = URL.createObjectURL(previewResult.blob);
     return { asset, previewUrl };
   } finally {
-    bitmap.close();
+    decoded.cleanup();
   }
 }
 
@@ -242,11 +347,11 @@ export async function ingestGeneratedIllustration(
 ): Promise<{ asset: LocalMediaAsset; previewUrl: string }> {
   const res = await fetch(dataUrl);
   const rawBlob = await res.blob();
-  const bitmap = await createImageBitmap(rawBlob);
+  const decoded = await decodeImageSafely(rawBlob);
 
   try {
-    const printResult = await renderScaledJpeg(bitmap, 2600, 0.94);
-    const previewResult = await renderScaledJpeg(bitmap, 900, 0.86);
+    const printResult = await renderScaledJpeg(decoded, 2200, 0.92);
+    const previewResult = await renderScaledJpeg(decoded, 760, 0.85);
 
     const id = `gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const minEdge = Math.min(printResult.width, printResult.height);
@@ -289,7 +394,7 @@ export async function ingestGeneratedIllustration(
     const previewUrl = URL.createObjectURL(previewResult.blob);
     return { asset, previewUrl };
   } finally {
-    bitmap.close();
+    decoded.cleanup();
   }
 }
 
@@ -307,15 +412,32 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /**
- * Reads a stored asset's lightweight previewBlob (<= 900px JPEG) as base64
- * so it can be sent to Gemini as an inspiration photo or style anchor.
+ * Reads a stored asset's previewBlob as a compact base64 JPEG (optionally
+ * downscaled further, e.g., 384px for story vision or 720px for illustration)
+ * so Gemini API payloads stay small, fast, and reliable.
  */
 export async function getAssetBase64ForAi(
-  assetId: string
+  assetId: string,
+  maxEdge = 720
 ): Promise<{ base64: string; mimeType: string } | null> {
   const blobs = await getMediaBlobs(assetId);
-  const blob = blobs?.previewBlob || blobs?.printBlob;
+  let blob = blobs?.previewBlob || blobs?.printBlob;
   if (!blob) return null;
+
+  if (maxEdge < 700) {
+    try {
+      const decoded = await decodeImageSafely(blob);
+      try {
+        const resized = await renderScaledJpeg(decoded, maxEdge, 0.72);
+        blob = resized.blob;
+      } finally {
+        decoded.cleanup();
+      }
+    } catch {
+      // Use existing previewBlob if resize fails
+    }
+  }
+
   const base64 = await blobToBase64(blob);
   if (!base64) return null;
   return {

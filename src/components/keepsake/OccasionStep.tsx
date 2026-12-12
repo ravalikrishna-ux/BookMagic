@@ -261,14 +261,13 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
 
               <ul className="bm-edition-list">
                 <li>
-                  <Check size={15} /> Select 4–10 favorite photos at once
+                  <Check size={15} /> Upload up to 24 trip photos with live progress
                 </li>
                 <li>
-                  <Check size={15} /> AI converts every photo into storybook art
+                  <Check size={15} /> Auto-reads timeline &amp; GPS to map your story
                 </li>
                 <li>
-                  <Check size={15} /> Add quick captions &amp; preview your
-                  hardcover
+                  <Check size={15} /> Paints custom storybook art inspired by your photos
                 </li>
               </ul>
 

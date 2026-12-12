@@ -9,8 +9,9 @@ export const STORY_MODELS = [
 
 export const IMAGE_MODELS = [
   "gemini-nano-banana-2.1",
-  "gemini-3.1-flash-image",
   "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image",
+  "gemini-nano-banana-3",
 ] as const;
 
 export const PRIMARY_STORY_MODEL = STORY_MODELS[0];

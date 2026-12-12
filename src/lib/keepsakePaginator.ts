@@ -119,6 +119,8 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
     const actSpec = spec.acts[idx];
     const seed = getActSeedText(act, actSpec);
     const [b1, b2] = splitIntoTwoBeats(seed);
+    const actPlace = act.locationSummary?.trim() || destination;
+    const actDate = act.dateSummary?.trim();
 
     const beat1 = b1;
     let beat2 = b2;
@@ -126,11 +128,13 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
     if (!beat2) {
       if (isVacation) {
         if (project.cast.voiceStyle === "gentle_rhyme") {
-          beat2 = `You were only ${ageOnTrip} when we wandered ${destination},\nso we tucked this bright story in your bedtime rotation.`;
+          beat2 = `You were only ${ageOnTrip} when we wandered ${actPlace},\nso we tucked this bright story in your bedtime space.`;
         } else if (project.cast.voiceStyle === "conversational") {
-          beat2 = `You might not remember every detail of ${destination} on your own, ${child}—so ${creator} wrote it all down right here for every bedtime read-aloud.`;
+          beat2 = `You might not remember every detail of ${actPlace}${
+            actDate ? ` (${actDate})` : ""
+          } on your own, ${child}—so ${creator} wrote it all down right here for every bedtime read-aloud.`;
         } else {
-          beat2 = `Early memories fade like footprints in sand, yet every time we read this page together, ${destination} comes rushing back to life for you, ${child}.`;
+          beat2 = `Early memories fade like footprints in sand, yet every time we read this page together, ${actPlace} comes rushing back to life for you, ${child}.`;
         }
       } else if (project.cast.voiceStyle === "gentle_rhyme") {
         beat2 = `Through every quiet morning and every starry night,\nwith ${recipient} and ${child}, our whole world feels just right.`;
@@ -143,23 +147,32 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
 
     const pullQuote =
       act.pullQuote.trim() ||
-      makePullQuote(act, actSpec, recipient, child, isVacation, destination);
+      makePullQuote(act, actSpec, recipient, child, isVacation, actPlace);
+
+    const chapterTitle =
+      act.chapterTitle.trim() && act.chapterTitle.trim() !== actSpec.title
+        ? act.chapterTitle.trim()
+        : isVacation && act.locationSummary?.trim()
+          ? `${actSpec.title}: ${act.locationSummary.split("→")[0].trim()}`
+          : actSpec.title;
 
     const heroScenePrompt =
       act.heroScenePrompt?.trim() ||
       (isVacation
-        ? `Heartwarming travel storybook scene in ${destination} for "${act.chapterTitle.trim() || actSpec.title}": ${beat1}. Featuring ${child} (${ageOnTrip}) with ${creator} in joyful, sunlit adventure composition.`
-        : `Heartwarming storybook scene for "${act.chapterTitle.trim() || actSpec.title}": ${beat1}. Featuring ${recipient}, ${creator}, and ${child} in a warm, emotional composition.`);
+        ? `Heartwarming travel storybook scene in ${actPlace}${
+            actDate ? ` (${actDate})` : ""
+          } for "${chapterTitle}": ${beat1}. Featuring ${child} (${ageOnTrip}) with ${creator} in joyful, sunlit adventure composition.`
+        : `Heartwarming storybook scene for "${chapterTitle}": ${beat1}. Featuring ${recipient}, ${creator}, and ${child} in a warm, emotional composition.`);
 
     const companionScenePrompt =
       act.companionScenePrompt?.trim() ||
       (isVacation
-        ? `Complementary storybook travel moment in ${destination} for "${act.chapterTitle.trim() || actSpec.title}": ${beat2}. Golden-hour lighting, expressive wonder on ${child}'s face, rich local travel detail.`
-        : `Complementary emotional storybook moment for "${act.chapterTitle.trim() || actSpec.title}": ${beat2}. Warm natural lighting, expressive faces, cozy storytelling detail.`);
+        ? `Complementary storybook travel moment in ${actPlace} for "${chapterTitle}": ${beat2}. Golden-hour lighting, expressive wonder on ${child}'s face, rich local travel detail.`
+        : `Complementary emotional storybook moment for "${chapterTitle}": ${beat2}. Warm natural lighting, expressive faces, cozy storytelling detail.`);
 
     return {
       ...act,
-      chapterTitle: act.chapterTitle.trim() || actSpec.title,
+      chapterTitle,
       polishedBeat1: act.polishedBeat1.trim() || beat1,
       polishedBeat2: act.polishedBeat2.trim() || beat2,
       pullQuote,

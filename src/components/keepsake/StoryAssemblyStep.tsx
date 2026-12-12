@@ -16,15 +16,22 @@ import {
   getActSeedText,
   polishProjectLocally,
 } from "@/lib/keepsakePaginator";
+import { getAssetBase64ForAi } from "@/lib/keepsakeStorage";
 import {
   KeepsakeProject,
   LocalMediaAsset,
   getIllustrationTheme,
   getOccasionSpec,
 } from "@/lib/keepsakeTypes";
+import {
+  formatTripDateRange,
+  getTimeOfDayLabel,
+  summarizeTripStops,
+} from "@/lib/photoMetadata";
 
 interface StoryAssemblyStepProps {
   project: KeepsakeProject;
+  mediaMeta: Record<string, LocalMediaAsset>;
   aiConnected: boolean;
   customApiKey?: string;
   onRegisterAsset: (asset: LocalMediaAsset, previewUrl: string) => void;
@@ -39,6 +46,7 @@ interface LiveThumb {
 
 export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
   project,
+  mediaMeta,
   aiConnected,
   customApiKey,
   onRegisterAsset,
@@ -50,7 +58,7 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
   >("polishing");
   const [statusMessage, setStatusMessage] = useState(
     aiConnected
-      ? `Polishing your 5 memories & directing ${artTheme.name} scenes...`
+      ? `Analyzing your photo timeline & GPS places, then weaving your ${artTheme.name} story...`
       : "Weaving your 5 acts into print-ready keepsake prose on-device..."
   );
   const [illusDone, setIllusDone] = useState(0);
@@ -76,22 +84,64 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
       };
       let usedAi = false;
 
-      // 1. Story polish + vivid scene prompt generation
+      // Map captions by assetId for rich per-photo context
+      const captionByAssetId = new Map<string, string>();
+      for (const mem of project.memoryPhotos || []) {
+        if (mem.assetId && mem.caption.trim()) {
+          captionByAssetId.set(mem.assetId, mem.caption.trim());
+        }
+      }
+
+      const tripStops = summarizeTripStops(project.memoryPhotos || [], mediaMeta);
+      const tripDateRange = formatTripDateRange(
+        (project.memoryPhotos || []).map((m) => mediaMeta[m.assetId]?.capturedAt)
+      );
+
+      // 1. Story polish + vivid scene prompt generation (with timeline, GPS, & visual photo thumbnails)
       if (aiConnected || customApiKey?.trim()) {
         try {
+          const actsPayload = await Promise.all(
+            project.acts.map(async (a, idx) => {
+              const photoSignals = a.photoIds.slice(0, 6).map((pid) => {
+                const m = mediaMeta[pid];
+                return {
+                  capturedAt: m?.capturedAt || null,
+                  timeOfDay: getTimeOfDayLabel(m?.capturedAt),
+                  locationName: m?.locationName || null,
+                  gps: m?.gps || null,
+                  caption: captionByAssetId.get(pid) || "",
+                };
+              });
+
+              // Attach 1 compact 384px thumbnail per act so Gemini sees the real scene
+              const repPhotoId = a.photoIds[0];
+              const samplePhoto = repPhotoId
+                ? await getAssetBase64ForAi(repPhotoId, 384).catch(() => null)
+                : null;
+
+              return {
+                actNumber: a.actNumber,
+                title: a.chapterTitle || spec.acts[idx].title,
+                seedText: getActSeedText(a, spec.acts[idx]),
+                selectedChips: a.selectedChips,
+                locationSummary: a.locationSummary || "",
+                dateSummary: a.dateSummary || "",
+                photoSignals,
+                samplePhoto,
+              };
+            })
+          );
+
           const res = await fetch("/api/polish-story", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               occasion: project.occasion,
               cast: project.cast,
+              tripStops,
+              tripDateRange,
               apiKey: customApiKey || undefined,
-              acts: project.acts.map((a, idx) => ({
-                actNumber: a.actNumber,
-                title: a.chapterTitle || spec.acts[idx].title,
-                seedText: getActSeedText(a, spec.acts[idx]),
-                selectedChips: a.selectedChips,
-              })),
+              acts: actsPayload,
             }),
           });
 
@@ -104,18 +154,11 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
                   data.acts.find(
                     (x: { actNumber: number }) => x.actNumber === act.actNumber
                   ) || data.acts[idx];
-                const hasMemoryPhotos = Boolean(
-                  project.memoryPhotos && project.memoryPhotos.length > 0
-                );
                 return {
                   ...act,
                   chapterTitle: match?.chapterTitle || act.chapterTitle,
-                  polishedBeat1: hasMemoryPhotos && act.polishedBeat1.trim()
-                    ? act.polishedBeat1
-                    : match?.polishedBeat1 || act.polishedBeat1,
-                  polishedBeat2: hasMemoryPhotos && act.polishedBeat2.trim()
-                    ? act.polishedBeat2
-                    : match?.polishedBeat2 || act.polishedBeat2,
+                  polishedBeat1: match?.polishedBeat1 || act.polishedBeat1,
+                  polishedBeat2: match?.polishedBeat2 || act.polishedBeat2,
                   pullQuote: match?.pullQuote || act.pullQuote,
                   heroScenePrompt: match?.heroScenePrompt || act.heroScenePrompt,
                   companionScenePrompt:
@@ -150,12 +193,12 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
 
       if (cancelled) return;
 
-      // 2. Generate brand-new themed illustrations inspired by uploaded photos
+      // 2. Generate brand-new custom themed illustrations inspired by uploaded photos + GPS/timeline
       const canIllustrate = aiConnected || Boolean(customApiKey?.trim());
       if (canIllustrate) {
         setStage("illustrating");
         setStatusMessage(
-          `Painting your ${selectedTheme.name} cover illustration from your photos...`
+          `Painting your custom ${selectedTheme.name} cover illustration inspired by your photos...`
         );
 
         const base64Cache = new Map<
@@ -184,6 +227,10 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
             mode: "cover",
             actNumber: 0,
             label: `${working.cast.bookTitle} Cover`,
+            locationContext:
+              tripStops.length > 0
+                ? tripStops.join(" / ")
+                : working.cast.tripDestination,
             cast: working.cast,
             sourceAssetIds: coverInspirationIds,
             customApiKey,
@@ -221,7 +268,7 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
             setWarningNote(fatalAuthOrBillingError);
           }
         } else if (!cancelled) {
-          // Build the 11 interior jobs (5 acts × 2 illustrations + closing portrait)
+          // Build the 11 interior jobs (5 acts × 2 custom illustrations + closing portrait)
           interface InteriorJob {
             key: string;
             label: string;
@@ -229,6 +276,8 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
             slot: "hero" | "companion" | "closing";
             chapterTitle: string;
             scenePrompt: string;
+            locationContext?: string;
+            timeOfDay?: string;
             sourceAssetIds: string[];
           }
 
@@ -243,10 +292,15 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
                 : allUploadedIds.slice(0, 2);
             const companionSources =
               actPhotos.length >= 2
-                ? actPhotos.slice(1, 3)
+                ? actPhotos.slice(Math.max(1, Math.floor(actPhotos.length / 2)), Math.max(1, Math.floor(actPhotos.length / 2)) + 2)
                 : actPhotos.length === 1
                   ? actPhotos
                   : allUploadedIds.slice(-2);
+
+            const heroMeta = heroSources[0] ? mediaMeta[heroSources[0]] : null;
+            const compMeta = companionSources[0]
+              ? mediaMeta[companionSources[0]]
+              : heroMeta;
 
             jobs.push({
               key: `act-${act.actNumber}-hero`,
@@ -255,6 +309,11 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
               slot: "hero",
               chapterTitle: act.chapterTitle || actSpec.title,
               scenePrompt: act.heroScenePrompt || act.polishedBeat1,
+              locationContext:
+                heroMeta?.locationName ||
+                act.locationSummary ||
+                working.cast.tripDestination,
+              timeOfDay: getTimeOfDayLabel(heroMeta?.capturedAt),
               sourceAssetIds: heroSources,
             });
 
@@ -265,9 +324,19 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
               slot: "companion",
               chapterTitle: act.chapterTitle || actSpec.title,
               scenePrompt: act.companionScenePrompt || act.polishedBeat2,
+              locationContext:
+                compMeta?.locationName ||
+                act.locationSummary ||
+                working.cast.tripDestination,
+              timeOfDay: getTimeOfDayLabel(compMeta?.capturedAt),
               sourceAssetIds: companionSources,
             });
           });
+
+          const lastPhotoMeta =
+            allUploadedIds.length > 0
+              ? mediaMeta[allUploadedIds[allUploadedIds.length - 1]]
+              : null;
 
           jobs.push({
             key: "closing-portrait",
@@ -278,18 +347,23 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
             scenePrompt:
               working.closingScenePrompt ||
               "Tender closing family portrait at golden hour",
+            locationContext:
+              lastPhotoMeta?.locationName ||
+              tripStops[tripStops.length - 1] ||
+              working.cast.tripDestination,
+            timeOfDay: "golden hour",
             sourceAssetIds: allUploadedIds.slice(-2),
           });
 
-          // Run in controlled batches of 3 for speed without tripping rate limits
-          const BATCH_SIZE = 3;
+          // Controlled concurrency of 2 prevents browser memory spikes and Gemini rate-limit drops
+          const BATCH_SIZE = 2;
           let failedCount = 0;
 
           for (let i = 0; i < jobs.length; i += BATCH_SIZE) {
             if (cancelled) break;
             const batch = jobs.slice(i, i + BATCH_SIZE);
             setStatusMessage(
-              `Illustrating ${selectedTheme.name} art (${Math.min(
+              `Painting custom ${selectedTheme.name} illustrations (${Math.min(
                 completed + 1,
                 illusTotal
               )}–${Math.min(completed + batch.length, illusTotal)} of ${illusTotal}): ${batch
@@ -308,6 +382,8 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
                     actNumber: job.actNumber,
                     label: job.label,
                     chapterTitle: job.chapterTitle,
+                    locationContext: job.locationContext,
+                    timeOfDay: job.timeOfDay,
                     cast: working.cast,
                     sourceAssetIds: job.sourceAssetIds,
                     styleAnchorAssetId: coverAnchorId,
@@ -351,13 +427,13 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
 
           if (failedCount > 0 && !cancelled) {
             setWarningNote(
-              `${failedCount} illustration${failedCount === 1 ? "" : "s"} could not finish right now — you can tap "Re-illustrate" on any page in Preview.`
+              `${failedCount} custom illustration${failedCount === 1 ? "" : "s"} could not finish right now — you can tap "Re-illustrate" on any page in Preview.`
             );
           }
         }
       } else {
         setWarningNote(
-          "No Gemini API key detected — using your uploaded photos for now. Add a key in Settings to generate themed illustrations."
+          "No Gemini API key detected — custom AI illustrations require a Gemini API key. Open Settings (gear icon) to add your key, then tap Re-illustrate on any spread."
         );
       }
 
@@ -386,7 +462,7 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [aiConnected, customApiKey, illusTotal, onComplete, onRegisterAsset, project]);
+  }, [aiConnected, customApiKey, illusTotal, mediaMeta, onComplete, onRegisterAsset, project]);
 
   const progressPct = Math.round((illusDone / illusTotal) * 100);
 

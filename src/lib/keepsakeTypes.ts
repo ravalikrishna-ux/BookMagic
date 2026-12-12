@@ -882,6 +882,11 @@ export interface MemoryPhotoItem {
   generatedAssetId?: string | null;
 }
 
+export interface PhotoGpsCoords {
+  lat: number;
+  lng: number;
+}
+
 export interface LocalMediaAsset {
   id: string;
   actNumber: 0 | 1 | 2 | 3 | 4 | 5;
@@ -897,6 +902,13 @@ export interface LocalMediaAsset {
   illustrationThemeId?: IllustrationThemeId;
   sourceAssetIds?: string[];
   scenePrompt?: string;
+  capturedAt?: string | null;
+  capturedAtSource?: "exif" | "file" | null;
+  gps?: PhotoGpsCoords | null;
+  locationName?: string | null;
+  locationCity?: string | null;
+  locationRegion?: string | null;
+  locationCountry?: string | null;
 }
 
 export interface ActInput {
@@ -915,6 +927,8 @@ export interface ActInput {
   companionScenePrompt?: string;
   generatedHeroAssetId?: string | null;
   generatedCompanionAssetId?: string | null;
+  locationSummary?: string;
+  dateSummary?: string;
 }
 
 export type PageTemplateId =
