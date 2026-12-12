@@ -415,51 +415,75 @@ export async function ingestLocalPhoto(
   }
 }
 
+export interface IngestGeneratedOptions {
+  label: string;
+  illustrationThemeId: LocalMediaAsset["illustrationThemeId"];
+  sourceAssetIds?: string[];
+  scenePrompt?: string;
+  remoteAssetUrl?: string;
+}
+
 /**
- * Stores a newly AI-generated themed illustration (from a data URL) in IndexedDB
- * with both print-master and preview blobs, so spread preview and Lulu PDF export
- * treat it seamlessly alongside uploaded photos.
+ * Stores a newly AI-generated themed illustration (from a raw Blob) in IndexedDB
+ * with both print-master and preview blobs, falling back gracefully to remoteAssetUrl
+ * or an in-memory object URL if canvas decoding or IndexedDB fails.
  */
-export async function ingestGeneratedIllustration(
-  dataUrl: string,
+export async function ingestGeneratedIllustrationBlob(
+  rawBlob: Blob,
   actNumber: 0 | 1 | 2 | 3 | 4 | 5,
-  options: {
-    label: string;
-    illustrationThemeId: LocalMediaAsset["illustrationThemeId"];
-    sourceAssetIds?: string[];
-    scenePrompt?: string;
-  }
+  options: IngestGeneratedOptions
 ): Promise<{ asset: LocalMediaAsset; previewUrl: string }> {
-  const res = await fetch(dataUrl);
-  const rawBlob = await res.blob();
-  const decoded = await decodeImageSafely(rawBlob);
+  const id = `gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const safeFileBase =
+    options.label.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "illustration";
+
+  let width = 1024;
+  let height = 1024;
+  let printBlob: Blob = rawBlob;
+  let previewBlob: Blob = rawBlob;
 
   try {
-    const printResult = await renderScaledJpeg(decoded, 2200, 0.92);
-    const previewResult = await renderScaledJpeg(decoded, 760, 0.85);
+    const decoded = await decodeImageSafely(rawBlob);
+    try {
+      const printResult = await renderScaledJpeg(decoded, 2200, 0.92);
+      const previewResult = await renderScaledJpeg(decoded, 760, 0.85);
+      width = printResult.width;
+      height = printResult.height;
+      printBlob = printResult.blob;
+      previewBlob = previewResult.blob;
+    } finally {
+      decoded.cleanup();
+    }
+  } catch (decodeErr) {
+    console.warn(
+      "[BookMagic] Canvas re-encode skipped for generated illustration, keeping original blob:",
+      decodeErr
+    );
+  }
 
-    const id = `gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const minEdge = Math.min(printResult.width, printResult.height);
-    // AI-generated illustrations are crisp vector/painterly art; floor effective DPI display reasonably
-    const dpiAtFullBleed = Math.max(180, Math.round(minEdge / 8.75));
+  const minEdge = Math.min(width, height);
+  // AI-generated illustrations are crisp vector/painterly art; floor effective DPI display reasonably
+  const dpiAtFullBleed = Math.max(180, Math.round(minEdge / 8.75));
 
-    const asset: LocalMediaAsset = {
-      id,
-      actNumber,
-      fileName: `${options.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`,
-      width: printResult.width,
-      height: printResult.height,
-      aspectRatio: Number((printResult.width / printResult.height).toFixed(3)),
-      dpiAtFullBleed,
-      focalPoint: { x: 0.5, y: 0.5 },
-      caption: options.label,
-      createdAt: new Date().toISOString(),
-      kind: "generated",
-      illustrationThemeId: options.illustrationThemeId,
-      sourceAssetIds: options.sourceAssetIds || [],
-      scenePrompt: options.scenePrompt || "",
-    };
+  const asset: LocalMediaAsset = {
+    id,
+    actNumber,
+    fileName: `${safeFileBase}.jpg`,
+    width,
+    height,
+    aspectRatio: Number((width / Math.max(1, height)).toFixed(3)),
+    dpiAtFullBleed,
+    focalPoint: { x: 0.5, y: 0.5 },
+    caption: options.label,
+    createdAt: new Date().toISOString(),
+    kind: "generated",
+    illustrationThemeId: options.illustrationThemeId,
+    sourceAssetIds: options.sourceAssetIds || [],
+    scenePrompt: options.scenePrompt || "",
+    remoteAssetUrl: options.remoteAssetUrl,
+  };
 
+  try {
     const db = await openKeepsakeDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(
@@ -469,18 +493,44 @@ export async function ingestGeneratedIllustration(
       tx.objectStore(MEDIA_META_STORE).put(asset);
       tx.objectStore(MEDIA_BLOBS_STORE).put({
         id,
-        printBlob: printResult.blob,
-        previewBlob: previewResult.blob,
+        printBlob,
+        previewBlob,
       } satisfies StoredMediaBlobs);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-
-    const previewUrl = URL.createObjectURL(previewResult.blob);
-    return { asset, previewUrl };
-  } finally {
-    decoded.cleanup();
+  } catch (dbErr) {
+    console.warn(
+      "[BookMagic] IndexedDB persist failed for generated illustration; keeping in-memory/cloud URL:",
+      dbErr
+    );
   }
+
+  let previewUrl = options.remoteAssetUrl || "";
+  try {
+    if (previewBlob && previewBlob.size > 0) {
+      previewUrl = URL.createObjectURL(previewBlob);
+    }
+  } catch {
+    // Keep remoteAssetUrl fallback if createObjectURL fails
+  }
+
+  return { asset, previewUrl };
+}
+
+/**
+ * Stores a newly AI-generated themed illustration (from a data URL) in IndexedDB
+ * with both print-master and preview blobs, so spread preview and Lulu PDF export
+ * treat it seamlessly alongside uploaded photos.
+ */
+export async function ingestGeneratedIllustration(
+  dataUrl: string,
+  actNumber: 0 | 1 | 2 | 3 | 4 | 5,
+  options: IngestGeneratedOptions
+): Promise<{ asset: LocalMediaAsset; previewUrl: string }> {
+  const res = await fetch(dataUrl);
+  const rawBlob = await res.blob();
+  return ingestGeneratedIllustrationBlob(rawBlob, actNumber, options);
 }
 
 function blobToBase64(blob: Blob): Promise<string> {

@@ -188,7 +188,7 @@ export async function loadSlotImage(
   jobId: string,
   slotKey: AsyncSlotKey,
   mimeTypeHint?: string
-): Promise<{ buffer: Buffer; mimeType: string } | null> {
+): Promise<{ buffer: Buffer; mimeType: string; etag?: string } | null> {
   if (!isValidJobId(jobId) || !isValidAsyncSlotKey(slotKey)) {
     return null;
   }
@@ -197,7 +197,7 @@ export async function loadSlotImage(
     try {
       const result = await get(blobPath(jobId, `slots/${slotKey}`), {
         access: "private",
-        useCache: true,
+        useCache: false,
       });
       if (!result || result.statusCode !== 200 || !result.stream) {
         return null;
@@ -205,7 +205,8 @@ export async function loadSlotImage(
       const arr = await new Response(result.stream).arrayBuffer();
       return {
         buffer: Buffer.from(arr),
-        mimeType: result.blob?.contentType || mimeTypeHint || "image/png",
+        mimeType: result.blob?.contentType || mimeTypeHint || "image/jpeg",
+        etag: result.blob?.etag,
       };
     } catch {
       return null;
@@ -215,7 +216,7 @@ export async function loadSlotImage(
   try {
     const target = localFilePath(jobId, `slots/${slotKey}.bin`);
     const buffer = await fs.readFile(target);
-    let mimeType = mimeTypeHint || "image/png";
+    let mimeType = mimeTypeHint || "image/jpeg";
     try {
       mimeType = (await fs.readFile(`${target}.mime`, "utf8")).trim() || mimeType;
     } catch {

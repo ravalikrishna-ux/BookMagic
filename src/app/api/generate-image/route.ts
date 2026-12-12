@@ -6,8 +6,8 @@ import { IMAGE_MODELS } from "@/lib/models";
 import { ArtStyle } from "@/lib/types";
 
 export const maxDuration = 120;
-const TOTAL_BUDGET_MS = 85_000;
-const TIER_TIMEOUTS_MS = [32_000, 26_000, 22_000];
+const TOTAL_BUDGET_MS = 52_000;
+const TIER_TIMEOUTS_MS = [24_000, 16_000, 12_000];
 
 interface FaceReference {
   name: string;
@@ -40,9 +40,19 @@ function isSafetyOrNoImageError(error: unknown): boolean {
   );
 }
 
+function isMimeType400Error(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    (msg.includes("400") || msg.includes("invalid_argument")) &&
+    (msg.includes("mime_type") || msg.includes("mime type") || msg.includes("image/jpeg"))
+  );
+}
+
 function shouldTryNextModel(error: unknown): boolean {
   const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
   return (
+    msg.includes("403") ||
+    msg.includes("permission_denied") ||
     msg.includes("404") ||
     msg.includes("not_found") ||
     msg.includes("no longer available") ||
@@ -156,11 +166,11 @@ export async function POST(req: NextRequest) {
       maxFaces: number;
       includeStyleAnchor: boolean;
       textOnlyFallback: boolean;
+      stylizedOnly?: boolean;
     }): InputBlock[] => {
       const blocks: InputBlock[] = [];
-      const activeFaces = options.textOnlyFallback
-        ? []
-        : faces.slice(0, options.maxFaces);
+      const omitFaces = options.textOnlyFallback || Boolean(options.stylizedOnly);
+      const activeFaces = omitFaces ? [] : faces.slice(0, options.maxFaces);
 
       activeFaces.forEach((face, idx) => {
         blocks.push({
@@ -258,36 +268,62 @@ Important: Warm heirloom storybook art on subtle cream paper texture, expressive
       }
 
       const maxFaces = i === 0 ? 2 : 1;
-      const includeStyleAnchor = i === 0;
+      const includeStyleAnchor = i < 2;
       const useTextOnly = i === IMAGE_MODELS.length - 1 && sawSafetyOrNoImage;
-      const tierCapMs = TIER_TIMEOUTS_MS[i] ?? 22_000;
+      const useStylizedOnly = sawSafetyOrNoImage && i > 0 && !useTextOnly;
+      const tierCapMs = TIER_TIMEOUTS_MS[i] ?? 12_000;
       const attemptTimeoutMs = Math.min(
         tierCapMs,
         Math.max(8_000, Math.floor(remainingMs - 1_500))
       );
 
       usedModel = model;
-      const executeAttempt = async (textOnlyFallback: boolean) => {
+      const executeAttempt = async (
+        textOnlyFallback: boolean,
+        stylizedOnly = false,
+        customTimeoutMs = attemptTimeoutMs
+      ) => {
         const blocks = buildAttemptBlocks({
           maxFaces,
           includeStyleAnchor,
           textOnlyFallback,
+          stylizedOnly,
         });
-        const interaction = await ai.interactions.create(
-          {
-            model,
-            input: blocks,
-            generation_config: {
-              thinking_level: "minimal",
+
+        const invoke = async (includeMime: boolean) =>
+          await ai.interactions.create(
+            {
+              model,
+              input: blocks,
+              generation_config: {
+                thinking_level: "minimal",
+              },
+              response_format: includeMime
+                ? {
+                    type: "image",
+                    aspect_ratio: aspectRatio,
+                    image_size: "1K",
+                    mime_type: "image/jpeg",
+                  }
+                : {
+                    type: "image",
+                    aspect_ratio: aspectRatio,
+                    image_size: "1K",
+                  },
             },
-            response_format: {
-              type: "image",
-              aspect_ratio: aspectRatio,
-              image_size: "1K",
-            },
-          },
-          { timeout: attemptTimeoutMs, maxRetries: 0 }
-        );
+            { timeout: customTimeoutMs, maxRetries: 0 }
+          );
+
+        let interaction;
+        try {
+          interaction = await invoke(true);
+        } catch (err) {
+          if (isMimeType400Error(err)) {
+            interaction = await invoke(false);
+          } else {
+            throw err;
+          }
+        }
 
         const generated = interaction.output_image;
         if (!generated?.data) {
@@ -296,7 +332,7 @@ Important: Warm heirloom storybook art on subtle cream paper texture, expressive
           );
         }
 
-        const mime = generated.mime_type || "image/png";
+        const mime = generated.mime_type || "image/jpeg";
         metric("image.generated", 1, {
           outcome: "success",
           mode: requestedMode,
@@ -314,7 +350,7 @@ Important: Warm heirloom storybook art on subtle cream paper texture, expressive
       };
 
       try {
-        return await executeAttempt(useTextOnly);
+        return await executeAttempt(useTextOnly, useStylizedOnly);
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         errors.push(`${model}: ${errMsg}`);
@@ -322,12 +358,33 @@ Important: Warm heirloom storybook art on subtle cream paper texture, expressive
           sawSafetyOrNoImage = true;
         }
 
+        const postSafetyRemainingMs = TOTAL_BUDGET_MS - (performance.now() - startedAt);
+        if (
+          i === 0 &&
+          !useStylizedOnly &&
+          !useTextOnly &&
+          faces.length > 0 &&
+          isSafetyOrNoImageError(err) &&
+          postSafetyRemainingMs >= 10_000
+        ) {
+          try {
+            return await executeAttempt(
+              false,
+              true,
+              Math.min(16_000, Math.max(8_000, Math.floor(postSafetyRemainingMs - 1_500)))
+            );
+          } catch (stErr) {
+            const stMsg = stErr instanceof Error ? stErr.message : String(stErr);
+            errors.push(`${model}-stylized: ${stMsg}`);
+          }
+        }
+
         const postRemainingMs = TOTAL_BUDGET_MS - (performance.now() - startedAt);
         if (
           i === IMAGE_MODELS.length - 1 &&
           !useTextOnly &&
           isSafetyOrNoImageError(err) &&
-          postRemainingMs >= 12_000
+          postRemainingMs >= 10_000
         ) {
           try {
             return await executeAttempt(true);

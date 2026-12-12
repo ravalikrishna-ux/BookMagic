@@ -275,8 +275,9 @@ ${actsSummary}
       lastErr = new Error("Story polish timed out within time budget.");
       break;
     }
+    const maxPerModelMs = model === STORY_MODELS[0] ? 35_000 : 28_000;
     const attemptTimeoutMs = Math.min(
-      28_000,
+      maxPerModelMs,
       Math.max(8_000, Math.floor(remainingMs - 1_500))
     );
 
@@ -308,9 +309,21 @@ ${actsSummary}
         throw new Error("Invalid story polish structure returned from Gemini.");
       }
 
+      console.log(
+        `[BookMagic StoryPolisher] Polished 5 acts model=${model} durationMs=${Math.round(
+          performance.now() - startedAt
+        )}`
+      );
+
       return { ...parsed, model };
     } catch (err) {
       lastErr = err;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `[BookMagic StoryPolisher] Model ${model} failed (${errMsg}), ${
+          shouldTryNextModel(err) ? "trying next fallback..." : "stopping."
+        }`
+      );
       if (!shouldTryNextModel(err)) break;
     }
   }

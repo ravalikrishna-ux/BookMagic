@@ -5,7 +5,7 @@ import { generateKeepsakeIllustration } from "@/lib/keepsakeIllustrator";
 import { polishProjectLocally } from "@/lib/keepsakePaginator";
 import {
   getAssetBase64ForAi,
-  ingestGeneratedIllustration,
+  ingestGeneratedIllustrationBlob,
 } from "@/lib/keepsakeStorage";
 import {
   AsyncJobReference,
@@ -165,17 +165,23 @@ function getSlotExistingAssetId(
   return candidate?.startsWith("gen-") ? candidate : undefined;
 }
 
-async function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Failed to encode image."));
-    };
-    reader.onerror = () =>
-      reject(reader.error || new Error("Failed to read image."));
-    reader.readAsDataURL(blob);
-  });
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  let index = 0;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (index < items.length) {
+        const current = items[index++];
+        await worker(current);
+      }
+    }
+  );
+  await Promise.all(runners);
 }
 
 function buildUiSlotsFromRecords(
@@ -273,7 +279,9 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
   const pollTimerRef = useRef<number | null>(null);
   const visibilityCleanupRef = useRef<(() => void) | null>(null);
   const startedAtMsRef = useRef<number | null>(null);
-  const ingestedSlotsRef = useRef<Set<string>>(new Set());
+  const ingestedSlotVersionsRef = useRef<Map<string, string>>(new Map());
+  const preExistingSlotsRef = useRef<Set<string>>(new Set());
+  const terminalGracePollsRef = useRef(0);
   const inFlightIngestRef = useRef<Set<string>>(new Set());
   const polishedAppliedJobRef = useRef<string | null>(null);
   const finalizedJobRef = useRef<string | null>(null);
@@ -314,11 +322,14 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
       jobId: string,
       slot: AsyncSlotRecord,
       illustrationThemeId: KeepsakeProject["cast"]["illustrationThemeId"],
-      runId: number
+      runId: number,
+      allowCloudFallbackOnFetchError: boolean
     ) => {
       if (!slot.assetUrl) return;
+      const slotVersion = slot.updatedAt || slot.assetUrl || "done";
       if (
-        ingestedSlotsRef.current.has(slot.key) ||
+        preExistingSlotsRef.current.has(slot.key) ||
+        ingestedSlotVersionsRef.current.get(slot.key) === slotVersion ||
         inFlightIngestRef.current.has(slot.key)
       ) {
         return;
@@ -326,24 +337,77 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
 
       inFlightIngestRef.current.add(slot.key);
       try {
-        const res = await fetch(slot.assetUrl);
-        if (!res.ok) return;
-        const blob = await res.blob();
-        const dataUrl = await blobToDataUrl(blob);
+        let fetchedBlob: Blob | null = null;
+        const retryDelays = [800, 1800];
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (runId !== activeRunIdRef.current) return;
+          try {
+            const res = await fetch(slot.assetUrl, { cache: "no-store" });
+            if (res.ok) {
+              const candidate = await res.blob();
+              if (candidate && candidate.size > 0) {
+                fetchedBlob = candidate;
+                break;
+              }
+            }
+          } catch {
+            // Retry transiently
+          }
+          if (attempt < retryDelays.length) {
+            await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
+          }
+        }
+
         if (runId !== activeRunIdRef.current) return;
 
-        const { asset, previewUrl } = await ingestGeneratedIllustration(
-          dataUrl,
-          slot.actNumber,
-          {
-            label: slot.label,
-            illustrationThemeId,
-            sourceAssetIds: slot.sourceAssetIds,
-            scenePrompt: slot.scenePrompt,
-          }
-        );
+        let asset: LocalMediaAsset;
+        let previewUrl: string;
 
-        ingestedSlotsRef.current.add(slot.key);
+        if (fetchedBlob) {
+          const ingested = await ingestGeneratedIllustrationBlob(
+            fetchedBlob,
+            slot.actNumber,
+            {
+              label: slot.label,
+              illustrationThemeId,
+              sourceAssetIds: slot.sourceAssetIds,
+              scenePrompt: slot.scenePrompt,
+              remoteAssetUrl: slot.assetUrl,
+            }
+          );
+          asset = ingested.asset;
+          previewUrl = ingested.previewUrl;
+        } else if (allowCloudFallbackOnFetchError) {
+          const safeBase =
+            slot.label.toLowerCase().replace(/[^a-z0-9]+/g, "-") || slot.key;
+          asset = {
+            id: `gen-${jobId}-${slot.key}`,
+            actNumber: slot.actNumber,
+            fileName: `${safeBase}.jpg`,
+            width: 1024,
+            height: 1024,
+            aspectRatio: 1,
+            dpiAtFullBleed: 180,
+            focalPoint: { x: 0.5, y: 0.5 },
+            caption: slot.label,
+            createdAt: new Date().toISOString(),
+            kind: "generated",
+            illustrationThemeId,
+            sourceAssetIds: slot.sourceAssetIds || [],
+            scenePrompt: slot.scenePrompt || "",
+            remoteAssetUrl: slot.assetUrl,
+          };
+          previewUrl = slot.assetUrl;
+        } else {
+          // Leave un-ingested so the next poll cycle retries downloading
+          return;
+        }
+
+        if (runId !== activeRunIdRef.current) return;
+
+        ingestedSlotVersionsRef.current.set(slot.key, slotVersion);
+        preExistingSlotsRef.current.delete(slot.key);
         onRegisterAssetRef.current(asset, previewUrl);
         onApplyGeneratedSlotRef.current(
           slot.key,
@@ -391,10 +455,9 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
         }
 
         try {
-          const knownParam = Array.from(ingestedSlotsRef.current).join(",");
-          const url = `/api/jobs/${encodeURIComponent(jobId)}?token=${encodeURIComponent(
-            accessToken
-          )}${knownParam ? `&known=${encodeURIComponent(knownParam)}` : ""}`;
+          const url = `/api/jobs/${encodeURIComponent(
+            jobId
+          )}?token=${encodeURIComponent(accessToken)}`;
           const res = await fetch(url, { cache: "no-store" });
           if (!res.ok) {
             if (res.status === 404 || res.status === 403) {
@@ -432,15 +495,18 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
               const prevSlot = prev.slots.find((ps) => ps.key === r.key);
               const existingAssetId =
                 prevSlot?.assetId || getSlotExistingAssetId(currentProj, r.key);
+              const isDone = r.status === "done";
               return {
                 key: r.key,
                 label: r.label,
                 actNumber: r.actNumber,
                 status: r.status,
-                assetId: existingAssetId,
-                previewUrl:
-                  prevSlot?.previewUrl ||
-                  (existingAssetId ? currentUrls[existingAssetId] : undefined),
+                assetId: isDone ? existingAssetId : undefined,
+                previewUrl: isDone
+                  ? prevSlot?.previewUrl ||
+                    (existingAssetId ? currentUrls[existingAssetId] : undefined) ||
+                    r.assetUrl
+                  : undefined,
                 model: r.model,
                 usedSafeFallback: r.usedSafeFallback,
                 error: r.error,
@@ -478,34 +544,46 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
             };
           });
 
-          // Download any newly finished slot images in parallel
-          const toIngest = snapshot.slots.filter(
-            (s) =>
-              s.status === "done" &&
-              s.assetUrl &&
-              !ingestedSlotsRef.current.has(s.key)
-          );
-          if (toIngest.length > 0) {
-            await Promise.all(
-              toIngest.map((slot) =>
-                ingestServerSlotAsset(
-                  jobId,
-                  slot,
-                  snapshot.cast.illustrationThemeId,
-                  runId
-                )
-              )
-            );
-          }
-
-          if (runId !== activeRunIdRef.current) return;
-
           const isTerminal =
             snapshot.status === "completed" ||
             snapshot.status === "partial" ||
             snapshot.status === "failed";
 
           if (isTerminal) {
+            terminalGracePollsRef.current += 1;
+          } else {
+            terminalGracePollsRef.current = 0;
+          }
+
+          const needsIngest = (s: AsyncSlotRecord) => {
+            if (s.status !== "done" || !s.assetUrl) return false;
+            if (preExistingSlotsRef.current.has(s.key)) return false;
+            const ver = s.updatedAt || s.assetUrl || "done";
+            return ingestedSlotVersionsRef.current.get(s.key) !== ver;
+          };
+
+          const toIngest = snapshot.slots.filter(needsIngest);
+          if (toIngest.length > 0) {
+            const allowFallback =
+              isTerminal && terminalGracePollsRef.current >= 5;
+            await runWithConcurrency(toIngest, 2, (slot) =>
+              ingestServerSlotAsset(
+                jobId,
+                slot,
+                snapshot.cast.illustrationThemeId,
+                runId,
+                allowFallback
+              )
+            );
+          }
+
+          if (runId !== activeRunIdRef.current) return;
+
+          const stillMissingDone = snapshot.slots.some(needsIngest);
+          if (
+            isTerminal &&
+            (!stillMissingDone || terminalGracePollsRef.current >= 5)
+          ) {
             visibilityCleanupRef.current?.();
             visibilityCleanupRef.current = null;
             const finalKey = `${jobId}:${snapshot.status}:${snapshot.doneCount}:${snapshot.failedCount}`;
@@ -880,7 +958,9 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
       const theme = getIllustrationTheme(normalized.cast.illustrationThemeId);
 
       startedAtMsRef.current = Date.now();
-      ingestedSlotsRef.current = new Set();
+      ingestedSlotVersionsRef.current = new Map();
+      preExistingSlotsRef.current = new Set();
+      terminalGracePollsRef.current = 0;
       inFlightIngestRef.current = new Set();
       polishedAppliedJobRef.current = null;
       finalizedJobRef.current = null;
@@ -973,7 +1053,7 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
       }
 
       try {
-        // Prepare compact 512px JPEGs for upload, shrinking to 420px if payload > 2.2 MB
+        // Prepare compact 512px JPEGs for upload, shrinking to 384px (>2.0 MB) and 300px (>2.5 MB)
         const photosByAssetId: Record<string, AsyncJobPhotoRef> = {};
         let totalBase64Bytes = 0;
 
@@ -987,13 +1067,27 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
           })
         );
 
-        if (totalBase64Bytes > 2_200_000) {
+        if (totalBase64Bytes > 2_000_000) {
+          let nextBytes = 0;
           await Promise.all(
             Object.keys(photosByAssetId).map(async (id) => {
-              const smaller = await getAssetBase64ForAi(id, 420).catch(
+              const smaller = await getAssetBase64ForAi(id, 384).catch(
                 () => null
               );
               if (smaller) photosByAssetId[id] = smaller;
+              nextBytes += photosByAssetId[id]?.base64.length || 0;
+            })
+          );
+          totalBase64Bytes = nextBytes;
+        }
+
+        if (totalBase64Bytes > 2_500_000) {
+          await Promise.all(
+            Object.keys(photosByAssetId).map(async (id) => {
+              const tiny = await getAssetBase64ForAi(id, 300).catch(
+                () => null
+              );
+              if (tiny) photosByAssetId[id] = tiny;
             })
           );
         }
@@ -1058,7 +1152,7 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
         const preDoneKeys = plan.slots
           .filter((s) => s.status === "done")
           .map((s) => s.key);
-        preDoneKeys.forEach((k) => ingestedSlotsRef.current.add(k));
+        preExistingSlotsRef.current = new Set(preDoneKeys);
 
         const jobRef: AsyncJobReference = {
           jobId: data.jobId,
@@ -1111,7 +1205,13 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
       const runId = ++activeRunIdRef.current;
 
       startedAtMsRef.current = Date.parse(jobRef.startedAt) || Date.now();
-      ingestedSlotsRef.current = new Set(jobRef.ingestedSlots || []);
+      ingestedSlotVersionsRef.current = new Map();
+      terminalGracePollsRef.current = 0;
+      preExistingSlotsRef.current = new Set(
+        (jobRef.ingestedSlots || []).filter((k) =>
+          Boolean(getSlotExistingAssetId(targetProject, k as AsyncSlotKey))
+        )
+      );
       inFlightIngestRef.current = new Set();
       polishedAppliedJobRef.current = null;
       finalizedJobRef.current = null;
@@ -1182,7 +1282,11 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
         stopTimersAndAbort();
         const runId = ++activeRunIdRef.current;
         startedAtMsRef.current = Date.now();
-        keysToRetry.forEach((k) => ingestedSlotsRef.current.delete(k));
+        terminalGracePollsRef.current = 0;
+        keysToRetry.forEach((k) => {
+          ingestedSlotVersionsRef.current.delete(k);
+          preExistingSlotsRef.current.delete(k);
+        });
         finalizedJobRef.current = null;
 
         setJobState((prev) => ({
@@ -1193,7 +1297,13 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
           warningNote: null,
           slots: prev.slots.map((s) =>
             keysToRetry.includes(s.key)
-              ? { ...s, status: "pending", error: undefined }
+              ? {
+                  ...s,
+                  status: "pending",
+                  error: undefined,
+                  assetId: undefined,
+                  previewUrl: undefined,
+                }
               : s
           ),
         }));

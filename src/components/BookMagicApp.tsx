@@ -171,6 +171,9 @@ export const BookMagicApp: React.FC = () => {
     DEFAULT_VALENTINE_DATA
   );
   const [draftHydrated, setDraftHydrated] = useState(false);
+  const [selectedKeepsakeProjectId, setSelectedKeepsakeProjectId] = useState<
+    string | null
+  >(null);
 
   const [savedBooks, setSavedBooks] = useState<Storybook[]>([]);
   const [savedPortraits, setSavedPortraits] = useState<SavedPortrait[]>([]);
@@ -538,11 +541,15 @@ export const BookMagicApp: React.FC = () => {
             styleAnchor: params.styleAnchor || null,
           }),
         });
-        const json = await res.json();
+        const json = (await res.json().catch(() => ({}))) as {
+          imageUrl?: string;
+          model?: string;
+          error?: string;
+        };
         if (res.ok && json.imageUrl) {
           return {
-            imageUrl: json.imageUrl as string,
-            model: json.model as string | undefined,
+            imageUrl: json.imageUrl,
+            model: json.model,
           };
         }
         return {
@@ -1448,6 +1455,10 @@ export const BookMagicApp: React.FC = () => {
               <KeepsakeStudio
                 aiConnected={aiConnected}
                 customApiKey={customApiKey}
+                initialProjectId={selectedKeepsakeProjectId}
+                onConsumeInitialProjectId={() =>
+                  setSelectedKeepsakeProjectId(null)
+                }
                 onOpenSettings={() => setSettingsOpen(true)}
                 onOpenThemes={() => setThemeOpen(true)}
                 onOpenLegacyBookshelf={() => navigateTo("bookshelf")}
@@ -1552,6 +1563,10 @@ export const BookMagicApp: React.FC = () => {
                 books={savedBooks}
                 portraits={savedPortraits}
                 onOpenBook={openBookInReader}
+                onOpenKeepsakeBook={(projectId) => {
+                  setSelectedKeepsakeProjectId(projectId);
+                  navigateTo("keepsake");
+                }}
                 onDeleteBook={handleDeleteBook}
                 onDeletePortrait={handleDeletePortrait}
                 onUsePortraitAsCover={handleUsePortraitInBook}

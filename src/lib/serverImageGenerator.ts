@@ -50,7 +50,7 @@ type InputBlock =
       mime_type: "image/png" | "image/jpeg" | "image/webp" | (string & {});
     };
 
-const DEFAULT_TOTAL_BUDGET_MS = 85_000;
+const DEFAULT_TOTAL_BUDGET_MS = 115_000;
 
 export function isFatalBillingOrAuthError(err: unknown): boolean {
   const raw = err instanceof Error ? err.message : String(err);
@@ -62,9 +62,7 @@ export function isFatalBillingOrAuthError(err: unknown): boolean {
     msg.includes("api key not valid") ||
     msg.includes("api_key_invalid") ||
     msg.includes("missing_api_key") ||
-    msg.includes("permission_denied") ||
-    msg.includes("401") ||
-    msg.includes("403")
+    msg.includes("401")
   );
 }
 
@@ -86,10 +84,20 @@ function isSafetyOrNoImageError(err: unknown): boolean {
   );
 }
 
+function isMimeType400Error(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    (msg.includes("400") || msg.includes("invalid_argument")) &&
+    (msg.includes("mime_type") || msg.includes("mime type") || msg.includes("image/jpeg"))
+  );
+}
+
 function shouldTryNextModel(err: unknown): boolean {
   if (isFatalBillingOrAuthError(err)) return false;
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   return (
+    msg.includes("403") ||
+    msg.includes("permission_denied") ||
     msg.includes("404") ||
     msg.includes("not_found") ||
     msg.includes("no longer available") ||
@@ -140,6 +148,9 @@ export function formatServerImageErrors(errors: string[]): string {
   ) {
     return "Your Gemini API key is on the Free Tier (0 image generations). Enable Paid Tier 1 billing at aistudio.google.com/projects, then tap Re-illustrate.";
   }
+  if (joined.includes("403") || joined.toLowerCase().includes("permission_denied")) {
+    return "Gemini API permission denied (403) across image models. Verify your GEMINI_API_KEY has Paid Tier image generation enabled at aistudio.google.com.";
+  }
   if (joined.includes("RESOURCE_EXHAUSTED") || joined.includes("429")) {
     return "Gemini image rate limit reached. Wait a few seconds and tap Retry.";
   }
@@ -156,14 +167,16 @@ function buildInputBlocks(
     maxPhotos: number;
     includeStyleAnchor: boolean;
     textOnlyFallback: boolean;
+    stylizedOnly?: boolean;
   }
 ): InputBlock[] {
   const artTheme = getIllustrationTheme(params.illustrationThemeId);
   const palette = getKeepsakeTheme(params.paletteThemeId || "warm_linen");
   const requestedMode = params.mode || "page";
   const inputBlocks: InputBlock[] = [];
+  const omitRawPhotos = options.textOnlyFallback || Boolean(options.stylizedOnly);
 
-  const validPhotos = options.textOnlyFallback
+  const validPhotos = omitRawPhotos
     ? []
     : (params.inspirationPhotos || [])
         .filter((p) => p?.base64 && p?.mimeType)
@@ -190,7 +203,7 @@ function buildInputBlocks(
   ) {
     inputBlocks.push({
       type: "text",
-      text: `BOOK COVER STYLE ANCHOR — Match this exact "${artTheme.promptLabel}" art medium, brushwork, lighting, and tonal harmony across the book while depicting the new scene below:`,
+      text: `BOOK COVER STYLE ANCHOR — Match this exact "${artTheme.promptLabel}" art medium, brushwork, lighting, character design, and tonal harmony across the book while depicting the new scene below:`,
     });
     inputBlocks.push({
       type: "image",
@@ -224,8 +237,8 @@ function buildInputBlocks(
     .filter(Boolean)
     .join(" | ");
 
-  const safeSubjectNote = options.textOnlyFallback
-    ? "- Depict a heartwarming, whimsical storybook scene matching the family cast, place, and lighting described above in lush painterly characters (keep composition clean, wholesome, and child-friendly)."
+  const safeSubjectNote = omitRawPhotos
+    ? "- Depict a heartwarming, whimsical storybook scene matching the family cast, place, and lighting described above as warm stylized painterly storybook characters (keep composition clean, wholesome, and child-friendly)."
     : validPhotos.length > 0
       ? "- Keep the family members' faces, smiles, hair, skin tones, and ages warmly recognizable from the Inspiration Photo(s) above, gracefully translated into the chosen art style."
       : "- Depict the family with warm, expressive, consistent storybook character designs.";
@@ -255,13 +268,13 @@ interface TierSpec {
   timeoutMs: number;
   maxPhotos: number;
   includeStyleAnchor: boolean;
+  stylizedOnly?: boolean;
   forceTextOnly?: boolean;
 }
 
 /**
- * Generates a custom keepsake illustration using Nano Banana 3 with a 3-tier fail-safe ladder
- * (falling back from NB3 -> NB2.1 -> 3.1-flash-lite-image, and automatically switching to
- * a clean text-only storybook composition if photo-grounded safety/IMAGE_OTHER occurs).
+ * Generates a custom keepsake illustration using Nano Banana 3 with a multi-tier fail-safe ladder
+ * (NB3 photo-grounded -> NB3 stylizedOnly -> NB2.1 -> 3.1-flash-lite-image text-only).
  */
 export async function generateKeepsakeSlotImage(
   params: ServerImageGenerationParams
@@ -270,12 +283,24 @@ export async function generateKeepsakeSlotImage(
   const totalBudgetMs = params.totalBudgetMs ?? DEFAULT_TOTAL_BUDGET_MS;
   const ai = new GoogleGenAI({ apiKey: params.apiKey, apiVersion: "v1beta" });
   const aspectRatio = params.mode === "cover" ? "4:3" : "1:1";
+  const hasInputPhotos = (params.inspirationPhotos || []).some((p) =>
+    Boolean(p?.base64 && p?.mimeType)
+  );
+  const timeoutScale =
+    totalBudgetMs <= 55_000 ? totalBudgetMs / DEFAULT_TOTAL_BUDGET_MS : 1;
 
-  const tiers: TierSpec[] = params.recoveryPass
+  const baseTiers: TierSpec[] = params.recoveryPass
     ? [
         {
+          model: IMAGE_MODELS[0], // gemini-nano-banana-3 (cover-anchored stylized pass)
+          timeoutMs: 38_000,
+          maxPhotos: 0,
+          includeStyleAnchor: true,
+          stylizedOnly: true,
+        },
+        {
           model: IMAGE_MODELS[1], // gemini-nano-banana-2.1
-          timeoutMs: 26_000,
+          timeoutMs: 28_000,
           maxPhotos: 1,
           includeStyleAnchor: false,
         },
@@ -290,27 +315,116 @@ export async function generateKeepsakeSlotImage(
     : [
         {
           model: IMAGE_MODELS[0], // gemini-nano-banana-3
-          timeoutMs: 32_000,
+          timeoutMs: 46_000,
           maxPhotos: 2,
           includeStyleAnchor: true,
         },
         {
           model: IMAGE_MODELS[1], // gemini-nano-banana-2.1
-          timeoutMs: 26_000,
+          timeoutMs: 30_000,
           maxPhotos: 1,
-          includeStyleAnchor: false,
+          includeStyleAnchor: true,
         },
         {
           model: IMAGE_MODELS[2], // gemini-3.1-flash-lite-image
           timeoutMs: 22_000,
-          maxPhotos: 1,
+          maxPhotos: 0,
           includeStyleAnchor: false,
+          forceTextOnly: true,
         },
       ];
+
+  const tiers = baseTiers.map((t) => ({
+    ...t,
+    timeoutMs: Math.max(10_000, Math.round(t.timeoutMs * timeoutScale)),
+  }));
 
   const errors: string[] = [];
   let sawSafetyOrNoImage = false;
   let lastError: unknown = null;
+
+  const runAttempt = async (opts: {
+    model: string;
+    maxPhotos: number;
+    includeStyleAnchor: boolean;
+    stylizedOnly: boolean;
+    textOnlyFallback: boolean;
+    timeoutMs: number;
+  }): Promise<ServerImageGenerationResult> => {
+    const inputBlocks = buildInputBlocks(params, {
+      maxPhotos: opts.maxPhotos,
+      includeStyleAnchor: opts.includeStyleAnchor,
+      textOnlyFallback: opts.textOnlyFallback,
+      stylizedOnly: opts.stylizedOnly,
+    });
+
+    const invokeModel = async (includeMimeType: boolean) => {
+      const responseFormat = includeMimeType
+        ? ({
+            type: "image",
+            aspect_ratio: aspectRatio,
+            image_size: "1K",
+            mime_type: "image/jpeg",
+          } as const)
+        : ({
+            type: "image",
+            aspect_ratio: aspectRatio,
+            image_size: "1K",
+          } as const);
+
+      return await ai.interactions.create(
+        {
+          model: opts.model,
+          input: inputBlocks,
+          generation_config: {
+            thinking_level: "minimal",
+          },
+          response_format: responseFormat,
+        },
+        { timeout: opts.timeoutMs, maxRetries: 0 }
+      );
+    };
+
+    let interaction;
+    try {
+      interaction = await invokeModel(true);
+    } catch (err) {
+      if (isMimeType400Error(err)) {
+        console.warn(
+          `[BookMagic Keepsake] ${opts.model} rejected mime_type=image/jpeg, retrying without mime_type...`
+        );
+        interaction = await invokeModel(false);
+      } else {
+        throw err;
+      }
+    }
+
+    const generated = interaction.output_image;
+    if (!generated?.data) {
+      throw new Error(
+        `Model ${opts.model} returned no image (status: ${interaction.status || "unknown"}).`
+      );
+    }
+
+    const mimeType = generated.mime_type || "image/jpeg";
+    const durationMs = Math.round(performance.now() - startedAt);
+    const approxKb = Math.round((generated.data.length * 3) / 4 / 1024);
+    const usedSafeFallback =
+      (opts.stylizedOnly || opts.textOnlyFallback) && hasInputPhotos;
+
+    console.log(
+      `[BookMagic Keepsake] Generated ${params.mode} image model=${opts.model} mime=${mimeType} sizeKb=${approxKb} durationMs=${durationMs} safeFallback=${usedSafeFallback}`
+    );
+
+    return {
+      base64: generated.data,
+      mimeType,
+      imageUrl: `data:${mimeType};base64,${generated.data}`,
+      model: opts.model,
+      usedSafeFallback,
+      durationMs,
+    };
+  };
 
   for (let i = 0; i < tiers.length; i++) {
     const tier = tiers[i];
@@ -324,58 +438,26 @@ export async function generateKeepsakeSlotImage(
       break;
     }
 
-    const useTextOnly =
-      Boolean(tier.forceTextOnly) ||
-      (i === tiers.length - 1 && sawSafetyOrNoImage);
+    const useTextOnly = Boolean(tier.forceTextOnly);
+    const useStylizedOnly =
+      Boolean(tier.stylizedOnly) || (sawSafetyOrNoImage && i > 0);
+    const maxPhotosForTier =
+      useStylizedOnly || useTextOnly ? 0 : tier.maxPhotos;
 
     const attemptTimeoutMs = Math.min(
       tier.timeoutMs,
       Math.max(8_000, Math.floor(remainingMs - 1_500))
     );
 
-    const runAttempt = async (textOnlyFallback: boolean) => {
-      const inputBlocks = buildInputBlocks(params, {
-        maxPhotos: tier.maxPhotos,
-        includeStyleAnchor: tier.includeStyleAnchor,
-        textOnlyFallback,
-      });
-
-      const interaction = await ai.interactions.create(
-        {
-          model: tier.model,
-          input: inputBlocks,
-          generation_config: {
-            thinking_level: "minimal",
-          },
-          response_format: {
-            type: "image",
-            aspect_ratio: aspectRatio,
-            image_size: "1K",
-          },
-        },
-        { timeout: attemptTimeoutMs, maxRetries: 0 }
-      );
-
-      const generated = interaction.output_image;
-      if (!generated?.data) {
-        throw new Error(
-          `Model ${tier.model} returned no image (status: ${interaction.status || "unknown"}).`
-        );
-      }
-
-      const mimeType = generated.mime_type || "image/png";
-      return {
-        base64: generated.data,
-        mimeType,
-        imageUrl: `data:${mimeType};base64,${generated.data}`,
-        model: tier.model,
-        usedSafeFallback: textOnlyFallback,
-        durationMs: performance.now() - startedAt,
-      } satisfies ServerImageGenerationResult;
-    };
-
     try {
-      return await runAttempt(useTextOnly);
+      return await runAttempt({
+        model: tier.model,
+        maxPhotos: maxPhotosForTier,
+        includeStyleAnchor: tier.includeStyleAnchor,
+        stylizedOnly: useStylizedOnly,
+        textOnlyFallback: useTextOnly,
+        timeoutMs: attemptTimeoutMs,
+      });
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       errors.push(`${tier.model}: ${errMsg}`);
@@ -385,16 +467,72 @@ export async function generateKeepsakeSlotImage(
         sawSafetyOrNoImage = true;
       }
 
+      if (isFatalBillingOrAuthError(err)) {
+        console.error(
+          `[BookMagic Keepsake] Fatal billing/auth error on ${tier.model}: ${errMsg}`
+        );
+        throw err;
+      }
+
+      // Inline Tier 1b: if Tier 1 NB3 failed with safety/no-image while photos were attached,
+      // immediately try NB3 stylizedOnly with styleAnchor preserved before downgrading model.
+      const postSafetyRemainingMs =
+        totalBudgetMs - (performance.now() - startedAt);
+      if (
+        !params.recoveryPass &&
+        i === 0 &&
+        !useStylizedOnly &&
+        !useTextOnly &&
+        hasInputPhotos &&
+        isSafetyOrNoImageError(err) &&
+        postSafetyRemainingMs >= 10_000
+      ) {
+        const tier1bTimeoutMs = Math.min(
+          Math.max(10_000, Math.round(36_000 * timeoutScale)),
+          Math.max(8_000, Math.floor(postSafetyRemainingMs - 1_500))
+        );
+        console.warn(
+          `[BookMagic Keepsake] NB3 photo-grounded failed (${errMsg}), trying inline NB3 stylizedOnly pass...`
+        );
+        try {
+          return await runAttempt({
+            model: IMAGE_MODELS[0],
+            maxPhotos: 0,
+            includeStyleAnchor: true,
+            stylizedOnly: true,
+            textOnlyFallback: false,
+            timeoutMs: tier1bTimeoutMs,
+          });
+        } catch (stylizedErr) {
+          const stMsg =
+            stylizedErr instanceof Error
+              ? stylizedErr.message
+              : String(stylizedErr);
+          errors.push(`${IMAGE_MODELS[0]}-stylized: ${stMsg}`);
+          lastError = stylizedErr;
+          if (isFatalBillingOrAuthError(stylizedErr)) {
+            throw stylizedErr;
+          }
+        }
+      }
+
       // If final tier tried with a photo and failed with safety/no-image and budget remains, retry cleanly text-only
       const postRemainingMs = totalBudgetMs - (performance.now() - startedAt);
       if (
         i === tiers.length - 1 &&
         !useTextOnly &&
         isSafetyOrNoImageError(err) &&
-        postRemainingMs >= 12_000
+        postRemainingMs >= 10_000
       ) {
         try {
-          return await runAttempt(true);
+          return await runAttempt({
+            model: tier.model,
+            maxPhotos: 0,
+            includeStyleAnchor: false,
+            stylizedOnly: false,
+            textOnlyFallback: true,
+            timeoutMs: Math.max(8_000, Math.floor(postRemainingMs - 1_500)),
+          });
         } catch (fallbackErr) {
           const fbMsg =
             fallbackErr instanceof Error
@@ -405,10 +543,10 @@ export async function generateKeepsakeSlotImage(
         }
       }
 
-      if (isFatalBillingOrAuthError(err)) {
-        throw err;
-      }
       if (!shouldTryNextModel(err)) {
+        console.warn(
+          `[BookMagic Keepsake] Non-retriable error on ${tier.model}: ${errMsg}`
+        );
         throw err;
       }
       console.warn(

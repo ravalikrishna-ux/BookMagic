@@ -22,7 +22,7 @@ import {
   AsyncSlotKey,
 } from "@/lib/jobTypes";
 
-const WAVE_SIZE = 4;
+const WAVE_SIZE = 3;
 
 async function polishBookStep(jobId: string): Promise<{ storyPolished: boolean }> {
   "use step";
@@ -83,7 +83,7 @@ async function polishBookStep(jobId: string): Promise<{ storyPolished: boolean }
       acts: actsPayload,
       tripStops: manifest.tripStops,
       tripDateRange: manifest.tripDateRange,
-      totalBudgetMs: 65_000,
+      totalBudgetMs: 75_000,
     });
 
     const updatedSlots = manifest.slots.map((slot) => {
@@ -223,9 +223,9 @@ async function generateSlotStep(
     )
     .slice(0, 2);
 
-  // If cover is already done and we are illustrating an interior page on primary pass, load cover style anchor if stored
+  // If cover is already done and we are illustrating an interior page, load cover style anchor
   let styleAnchor: { base64: string; mimeType: string } | null = null;
-  if (!recoveryPass && slot.mode === "page") {
+  if (slot.mode === "page") {
     const coverImg = await loadSlotImage(jobId, "cover").catch(() => null);
     if (coverImg?.buffer) {
       styleAnchor = {
@@ -249,15 +249,11 @@ async function generateSlotStep(
       inspirationPhotos,
       styleAnchor,
       recoveryPass,
-      totalBudgetMs: 85_000,
+      totalBudgetMs: 115_000,
     });
 
-    await saveSlotImage(
-      jobId,
-      slotKey,
-      Buffer.from(result.base64, "base64"),
-      result.mimeType
-    );
+    const imgBuffer = Buffer.from(result.base64, "base64");
+    await saveSlotImage(jobId, slotKey, imgBuffer, result.mimeType);
 
     await saveSlotStatus(jobId, {
       key: slotKey,
@@ -267,6 +263,12 @@ async function generateSlotStep(
       usedSafeFallback: result.usedSafeFallback,
       updatedAt: new Date().toISOString(),
     });
+
+    console.log(
+      `[BookMagic Workflow ${jobId}] slot=${slotKey} ok=true model=${result.model} bytes=${imgBuffer.length} durationMs=${Math.round(
+        result.durationMs
+      )} recovery=${recoveryPass}`
+    );
 
     metric("keepsake.workflow_slot", 1, {
       outcome: "success",
@@ -288,6 +290,9 @@ async function generateSlotStep(
     }
 
     const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[BookMagic Workflow ${jobId}] slot=${slotKey} ok=false recovery=${recoveryPass} error=${errMsg}`
+    );
     await saveSlotStatus(jobId, {
       key: slotKey,
       status: "failed",
@@ -354,13 +359,18 @@ async function finalizeBookJobStep(
   const failedCount = mergedSlots.length - doneCount;
 
   const finalStatus: AsyncBookJobStatus =
-    manifest.fatalError
+    manifest.status === "failed" && manifest.fatalError
       ? "failed"
       : doneCount === 0
         ? "failed"
         : failedCount === 0
           ? "completed"
           : "partial";
+
+  const finalFatalError =
+    finalStatus === "failed"
+      ? manifest.fatalError || "Illustration generation failed."
+      : null;
 
   let emailedReady = Boolean(manifest.emailedReady);
   const resendKey = process.env.RESEND_API_KEY?.trim();
@@ -420,6 +430,7 @@ async function finalizeBookJobStep(
     ...manifest,
     slots: mergedSlots,
     status: finalStatus,
+    fatalError: finalFatalError,
     emailedReady,
     completedAt,
     updatedAt: completedAt,
@@ -443,8 +454,24 @@ export async function generateBookWorkflow(jobId: string) {
   const pending = await getSlotsToRunStep(jobId);
   let fatalBillingError: string | undefined;
 
-  for (let i = 0; i < pending.length; i += WAVE_SIZE) {
-    const wave = pending.slice(i, i + WAVE_SIZE);
+  // Run cover first so all 11 interior slots inherit the cover styleAnchor
+  let interiorSlots = pending;
+  if (pending.includes("cover")) {
+    const coverResult = await generateSlotStep(jobId, "cover", false);
+    if (coverResult.fatalBillingError) {
+      await syncManifestWaveStep(
+        jobId,
+        "failed",
+        coverResult.fatalBillingError
+      );
+      return await finalizeBookJobStep(jobId);
+    }
+    await syncManifestWaveStep(jobId, "illustrating");
+    interiorSlots = pending.filter((k) => k !== "cover");
+  }
+
+  for (let i = 0; i < interiorSlots.length; i += WAVE_SIZE) {
+    const wave = interiorSlots.slice(i, i + WAVE_SIZE);
     const waveResults = await Promise.allSettled(
       wave.map((slotKey) => generateSlotStep(jobId, slotKey, false))
     );

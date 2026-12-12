@@ -36,12 +36,17 @@ export async function GET(
     return NextResponse.json({ error: "Asset not ready." }, { status: 404 });
   }
 
+  const headers: Record<string, string> = {
+    "Content-Type": img.mimeType || "image/jpeg",
+    "Cache-Control": "private, no-cache",
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (img.etag) {
+    headers["ETag"] = img.etag;
+  }
+
   return new NextResponse(new Uint8Array(img.buffer), {
     status: 200,
-    headers: {
-      "Content-Type": img.mimeType || "image/png",
-      "Cache-Control": "private, max-age=3600",
-      "X-Content-Type-Options": "nosniff",
-    },
+    headers,
   });
 }

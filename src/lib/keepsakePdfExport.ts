@@ -70,6 +70,46 @@ function wrapLines(
   return lines;
 }
 
+async function decodeBlobForPdfCrop(blob: Blob): Promise<{
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fall through to HTMLImageElement decoder
+    }
+  }
+
+  const tempUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not decode image for PDF export."));
+      el.src = tempUrl;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => URL.revokeObjectURL(tempUrl),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(tempUrl);
+    throw err;
+  }
+}
+
 /**
  * Crops a printBlob around its normalized focalPoint to match the target
  * box aspect ratio cleanly without stretching.
@@ -79,11 +119,12 @@ async function cropBlobForBox(
   targetAspect: number,
   focalPoint: { x: number; y: number }
 ): Promise<Uint8Array> {
-  const bitmap = await createImageBitmap(blob);
+  const decoded = await decodeBlobForPdfCrop(blob);
+  const canvas = document.createElement("canvas");
   try {
-    const srcW = bitmap.width;
-    const srcH = bitmap.height;
-    const srcAspect = srcW / srcH;
+    const srcW = decoded.width;
+    const srcH = decoded.height;
+    const srcAspect = srcW / Math.max(1, srcH);
 
     let cropW = srcW;
     let cropH = srcH;
@@ -98,15 +139,24 @@ async function cropBlobForBox(
     const sx = Math.max(0, Math.min(srcW - cropW, Math.round(cx - cropW / 2)));
     const sy = Math.max(0, Math.min(srcH - cropH, Math.round(cy - cropH / 2)));
 
-    const outScale = Math.min(1, 2600 / Math.max(cropW, cropH));
-    const canvas = document.createElement("canvas");
+    const outScale = Math.min(1, 2600 / Math.max(1, cropW, cropH));
     canvas.width = Math.max(1, Math.round(cropW * outScale));
     canvas.height = Math.max(1, Math.round(cropH * outScale));
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D unavailable for PDF crop.");
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bitmap, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(
+      decoded.source,
+      sx,
+      sy,
+      cropW,
+      cropH,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
 
     const outBlob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
@@ -117,7 +167,9 @@ async function cropBlobForBox(
     });
     return new Uint8Array(await outBlob.arrayBuffer());
   } finally {
-    bitmap.close();
+    canvas.width = 0;
+    canvas.height = 0;
+    decoded.cleanup();
   }
 }
 
@@ -129,9 +181,25 @@ async function embedCroppedAsset(
 ): Promise<PDFImage | null> {
   if (!assetId) return null;
   const blobs = await getMediaBlobs(assetId);
-  if (!blobs?.printBlob) return null;
+  let sourceBlob: Blob | null = blobs?.printBlob || blobs?.previewBlob || null;
+
+  if (!sourceBlob) {
+    const remoteUrl = mediaMeta[assetId]?.remoteAssetUrl;
+    if (remoteUrl) {
+      try {
+        const res = await fetch(remoteUrl, { cache: "no-store" });
+        if (res.ok) {
+          sourceBlob = await res.blob();
+        }
+      } catch {
+        // Ignore network failure and fall back to frame
+      }
+    }
+  }
+
+  if (!sourceBlob) return null;
   const focal = mediaMeta[assetId]?.focalPoint || { x: 0.5, y: 0.5 };
-  const bytes = await cropBlobForBox(blobs.printBlob, targetAspect, focal);
+  const bytes = await cropBlobForBox(sourceBlob, targetAspect, focal);
   return await pdfDoc.embedJpg(bytes);
 }
 

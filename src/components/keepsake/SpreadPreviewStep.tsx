@@ -64,6 +64,14 @@ interface SpreadPreviewStepProps {
   onResumeMissingIllustrations?: () => void;
   onOpenIllustrationStudio?: () => void;
   onRetryFailedSlots?: () => void;
+  getFallbackSlotUrl?: (
+    assetId?: string | null,
+    slotKey?: AsyncSlotKey
+  ) => string | undefined;
+  onImageLoadError?: (
+    assetId?: string | null,
+    slotKey?: AsyncSlotKey
+  ) => void;
   onOpenSaveModal?: () => void;
   onDismissAsyncBanner?: () => void;
   onJumpToActForPhotos: (actNumber: 1 | 2 | 3 | 4 | 5) => void;
@@ -100,6 +108,8 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   onResumeMissingIllustrations,
   onOpenIllustrationStudio,
   onRetryFailedSlots,
+  getFallbackSlotUrl,
+  onImageLoadError,
   onOpenSaveModal,
   onDismissAsyncBanner,
   onJumpToActForPhotos,
@@ -271,12 +281,29 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     slot: PhotoSlotSpec,
     extraClass = ""
   ) => {
-    const url = slot.assetId ? previewUrls[slot.assetId] : null;
+    const asyncSlot = resolveAsyncSlot(slot);
     const meta = slot.assetId ? mediaMeta[slot.assetId] : null;
+    const isMarkedGenerated = Boolean(
+      slot.isGenerated ||
+        slot.assetId?.startsWith("gen-") ||
+        meta?.kind === "generated"
+    );
+    const canUseCloudFallback = Boolean(
+      isMarkedGenerated || asyncSlot?.status === "done"
+    );
+    const cloudFallbackUrl = canUseCloudFallback
+      ? (asyncSlot?.status === "done" ? asyncSlot.previewUrl : undefined) ||
+        getFallbackSlotUrl?.(slot.assetId, asyncSlot?.key)
+      : undefined;
+    const primaryUrl = slot.assetId
+      ? previewUrls[slot.assetId] || meta?.remoteAssetUrl
+      : null;
+    const url = primaryUrl || cloudFallbackUrl || null;
     const slotKey = `${page.pageNumber}:${slot.slotId}`;
     const isBusy = busySlotKey === slotKey;
-    const isGeneratedArt =
-      Boolean(slot.isGenerated) || meta?.kind === "generated";
+    const isGeneratedArt = Boolean(
+      isMarkedGenerated || (!primaryUrl && asyncSlot?.status === "done" && url)
+    );
     const canToggleOriginal = Boolean(
       slot.originalAssetId && slot.generatedAssetId
     );
@@ -284,7 +311,6 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
       ? getIllustrationTheme(meta.illustrationThemeId)
       : artTheme;
 
-    const asyncSlot = resolveAsyncSlot(slot);
     const isAsyncPainting = Boolean(
       page.pageNumber !== 27 &&
         isAsyncRunning &&
@@ -301,7 +327,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         asyncSlot?.status === "failed"
     );
 
-    if (url && slot.assetId) {
+    if (url) {
       const fx = Math.round((meta?.focalPoint.x ?? 0.5) * 100);
       const fy = Math.round((meta?.focalPoint.y ?? 0.5) * 100);
       return (
@@ -310,6 +336,18 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
             src={url}
             alt={slot.placeholderLabel}
             style={{ objectPosition: `${fx}% ${fy}%` }}
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (
+                cloudFallbackUrl &&
+                img.dataset.fallbackTried !== "1" &&
+                img.src !== cloudFallbackUrl
+              ) {
+                img.dataset.fallbackTried = "1";
+                img.src = cloudFallbackUrl;
+                onImageLoadError?.(slot.assetId, asyncSlot?.key);
+              }
+            }}
           />
           <span className={`ks-slot-badge ${isGeneratedArt ? "is-art" : ""}`}>
             {isGeneratedArt ? (
@@ -326,9 +364,15 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
               type="button"
               className="ks-slot-fallback-badge"
               onClick={() => runRegenerateSlot(page.pageNumber, slot.slotId)}
-              title="Custom illustration failed — tap to retry painting this page"
+              title={
+                asyncSlot?.error ||
+                "Custom illustration failed — tap to retry painting this page"
+              }
             >
-              <Wand2 size={11} /> Photo fallback &middot; Tap to Re-illustrate
+              <Wand2 size={11} />{" "}
+              {asyncSlot?.error
+                ? `Fallback (${asyncSlot.error.slice(0, 48)}) · Retry`
+                : "Photo fallback · Tap to Re-illustrate"}
             </button>
           )}
 
@@ -416,6 +460,14 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           <>
             <Camera size={22} style={{ color: theme.accentHex }} />
             <strong>{slot.placeholderLabel}</strong>
+            {isAsyncFallback && asyncSlot?.error && (
+              <span
+                className="ks-muted"
+                style={{ fontSize: "0.72rem", color: "#c8553d", maxWidth: "240px" }}
+              >
+                {asyncSlot.error.slice(0, 80)}
+              </span>
+            )}
             <div className="ks-slot-ph-actions">
               {page.pageNumber !== 27 && (
                 <button
@@ -453,14 +505,28 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   };
 
   const renderCoverSpread = () => {
-    const coverUrl = project.coverAssetId
-      ? previewUrls[project.coverAssetId]
-      : null;
+    const coverAsyncSlot = asyncJobState?.slots.find((s) => s.key === "cover");
+    const coverMeta = project.coverAssetId ? mediaMeta[project.coverAssetId] : null;
     const isCoverGenerated = Boolean(
       project.coverAssetId?.startsWith("gen-") ||
-        (project.coverAssetId && mediaMeta[project.coverAssetId]?.kind === "generated")
+        coverMeta?.kind === "generated" ||
+        (!project.coverAssetId && coverAsyncSlot?.status === "done")
     );
-    const coverAsyncSlot = asyncJobState?.slots.find((s) => s.key === "cover");
+    const coverCloudFallback =
+      project.coverAssetId?.startsWith("gen-") ||
+      coverMeta?.kind === "generated" ||
+      coverAsyncSlot?.status === "done"
+        ? (coverAsyncSlot?.status === "done"
+            ? coverAsyncSlot.previewUrl
+            : undefined) ||
+          getFallbackSlotUrl?.(project.coverAssetId, "cover")
+        : undefined;
+    const coverUrl =
+      (project.coverAssetId
+        ? previewUrls[project.coverAssetId] || coverMeta?.remoteAssetUrl
+        : null) ||
+      coverCloudFallback ||
+      null;
     const isCoverBusy = busySlotKey === "cover";
     const isCoverPainting = Boolean(
       isAsyncRunning &&
@@ -517,7 +583,22 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
             >
               {coverUrl ? (
                 <>
-                  <img src={coverUrl} alt={project.cast.bookTitle} />
+                  <img
+                    src={coverUrl}
+                    alt={project.cast.bookTitle}
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (
+                        coverCloudFallback &&
+                        img.dataset.fallbackTried !== "1" &&
+                        img.src !== coverCloudFallback
+                      ) {
+                        img.dataset.fallbackTried = "1";
+                        img.src = coverCloudFallback;
+                        onImageLoadError?.(project.coverAssetId, "cover");
+                      }
+                    }}
+                  />
                   <span className={`ks-slot-badge ${isCoverGenerated ? "is-art" : ""}`}>
                     {isCoverGenerated ? (
                       <>
@@ -531,9 +612,16 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                     <button
                       type="button"
                       className="ks-slot-fallback-badge"
+                      title={
+                        coverAsyncSlot?.error ||
+                        "Custom cover art failed — tap to retry"
+                      }
                       onClick={() => runRegenerateCover()}
                     >
-                      <Wand2 size={11} /> Photo fallback &middot; Tap to Re-illustrate
+                      <Wand2 size={11} />{" "}
+                      {coverAsyncSlot?.error
+                        ? `Fallback (${coverAsyncSlot.error.slice(0, 48)}) · Retry`
+                        : "Photo fallback · Tap to Re-illustrate"}
                     </button>
                   )}
                 </>
@@ -544,6 +632,11 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                 >
                   <Wand2 size={24} style={{ color: theme.accentHex }} />
                   <span>Front Cover Illustration</span>
+                  {isCoverFallback && coverAsyncSlot?.error && (
+                    <span style={{ fontSize: "0.72rem", color: "#c8553d" }}>
+                      {coverAsyncSlot.error.slice(0, 80)}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -714,7 +807,9 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         <AsyncStudioDock
           jobState={asyncJobState}
           project={project}
+          mediaMeta={mediaMeta}
           previewUrls={previewUrls}
+          getFallbackSlotUrl={getFallbackSlotUrl}
           onJumpToSlot={(slotKey) => {
             setSpreadIdx(getSpreadIndexForSlotKey(slotKey));
           }}

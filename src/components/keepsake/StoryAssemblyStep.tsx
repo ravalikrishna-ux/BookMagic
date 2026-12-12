@@ -18,6 +18,7 @@ import {
 import { AsyncSlotKey } from "@/lib/jobTypes";
 import {
   KeepsakeProject,
+  LocalMediaAsset,
   ensureProjectSession,
   getIllustrationTheme,
 } from "@/lib/keepsakeTypes";
@@ -26,8 +27,13 @@ import { SessionSaveCard } from "./SessionSaveCard";
 
 interface StoryAssemblyStepProps {
   project: KeepsakeProject;
+  mediaMeta?: Record<string, LocalMediaAsset>;
   previewUrls: Record<string, string>;
   jobState: AsyncJobUiState;
+  getFallbackSlotUrl?: (
+    assetId?: string | null,
+    slotKey?: AsyncSlotKey
+  ) => string | undefined;
   onBrowsePreview: () => void;
   onRetryFailed: (onlyKeys?: AsyncSlotKey[]) => void;
   onStartMissing?: () => void;
@@ -52,8 +58,10 @@ function formatModelTag(model?: string): string {
 
 export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
   project,
+  mediaMeta,
   previewUrls,
   jobState,
+  getFallbackSlotUrl,
   onBrowsePreview,
   onRetryFailed,
   onStartMissing,
@@ -155,9 +163,17 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
         {jobState.slots.length > 0 && (
           <div className="ks-slot-progress-grid" aria-label="Illustration slots">
             {jobState.slots.map((slot) => {
+              const cloudFallback =
+                slot.status === "done"
+                  ? getFallbackSlotUrl?.(slot.assetId, slot.key)
+                  : undefined;
               const thumbUrl =
                 slot.previewUrl ||
-                (slot.assetId ? previewUrls[slot.assetId] : undefined);
+                (slot.assetId
+                  ? previewUrls[slot.assetId] ||
+                    mediaMeta?.[slot.assetId]?.remoteAssetUrl
+                  : undefined) ||
+                cloudFallback;
               const modelTag = formatModelTag(slot.model);
               return (
                 <div
@@ -167,13 +183,43 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
                 >
                   <div className="ks-slot-tile-media">
                     {thumbUrl ? (
-                      <img src={thumbUrl} alt={slot.label} />
+                      <img
+                        src={thumbUrl}
+                        alt={slot.label}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (
+                            cloudFallback &&
+                            img.dataset.fallbackTried !== "1" &&
+                            img.src !== cloudFallback
+                          ) {
+                            img.dataset.fallbackTried = "1";
+                            img.src = cloudFallback;
+                          }
+                        }}
+                      />
                     ) : slot.status === "generating" ||
                       slot.status === "retrying" ? (
                       <Loader2 size={18} className="ks-spin" />
                     ) : slot.status === "failed" ? (
                       <div className="ks-slot-tile-fail-inner">
                         <AlertTriangle size={15} />
+                        {slot.error && (
+                          <span
+                            style={{
+                              fontSize: "0.62rem",
+                              lineHeight: 1.15,
+                              padding: "0 4px",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
+                            }}
+                          >
+                            {slot.error.slice(0, 60)}
+                          </span>
+                        )}
                         <button
                           type="button"
                           className="ks-slot-tile-retry"

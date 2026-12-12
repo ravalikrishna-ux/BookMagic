@@ -15,13 +15,18 @@ import {
   X,
 } from "lucide-react";
 import { AsyncSlotKey } from "@/lib/jobTypes";
-import { KeepsakeProject } from "@/lib/keepsakeTypes";
+import { KeepsakeProject, LocalMediaAsset } from "@/lib/keepsakeTypes";
 import { AsyncJobUiState } from "@/lib/useAsyncBookGenerator";
 
 interface AsyncStudioDockProps {
   jobState: AsyncJobUiState;
   project: KeepsakeProject;
+  mediaMeta?: Record<string, LocalMediaAsset>;
   previewUrls: Record<string, string>;
+  getFallbackSlotUrl?: (
+    assetId?: string | null,
+    slotKey?: AsyncSlotKey
+  ) => string | undefined;
   onJumpToSlot: (slotKey: AsyncSlotKey) => void;
   onOpenStudio: () => void;
   onRetryFailed: () => void;
@@ -38,7 +43,9 @@ function formatElapsed(sec: number): string {
 export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
   jobState,
   project,
+  mediaMeta,
   previewUrls,
+  getFallbackSlotUrl,
   onJumpToSlot,
   onOpenStudio,
   onRetryFailed,
@@ -166,9 +173,17 @@ export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
       {/* Interactive 12-tile jump strip */}
       <div className="ks-async-dock-strip" aria-label="Jump to spread by slot">
         {jobState.slots.map((slot) => {
+          const cloudFallback =
+            slot.status === "done"
+              ? getFallbackSlotUrl?.(slot.assetId, slot.key)
+              : undefined;
           const thumbUrl =
             slot.previewUrl ||
-            (slot.assetId ? previewUrls[slot.assetId] : undefined);
+            (slot.assetId
+              ? previewUrls[slot.assetId] ||
+                mediaMeta?.[slot.assetId]?.remoteAssetUrl
+              : undefined) ||
+            cloudFallback;
           return (
             <button
               key={slot.key}
@@ -176,14 +191,28 @@ export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
               className={`ks-async-mini-tile is-${slot.status}`}
               title={`${slot.label}${
                 slot.status === "failed"
-                  ? " (using photo fallback — click to open spread)"
+                  ? ` (${slot.error || "using photo fallback"} — click to open spread)`
                   : " (click to jump to spread)"
               }`}
               onClick={() => onJumpToSlot(slot.key)}
             >
               <span className="ks-async-mini-thumb">
                 {thumbUrl ? (
-                  <img src={thumbUrl} alt={slot.label} />
+                  <img
+                    src={thumbUrl}
+                    alt={slot.label}
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (
+                        cloudFallback &&
+                        img.dataset.fallbackTried !== "1" &&
+                        img.src !== cloudFallback
+                      ) {
+                        img.dataset.fallbackTried = "1";
+                        img.src = cloudFallback;
+                      }
+                    }}
+                  />
                 ) : slot.status === "generating" || slot.status === "retrying" ? (
                   <Loader2 size={13} className="ks-spin" />
                 ) : slot.status === "failed" ? (

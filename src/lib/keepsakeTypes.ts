@@ -911,6 +911,7 @@ export interface LocalMediaAsset {
   illustrationThemeId?: IllustrationThemeId;
   sourceAssetIds?: string[];
   scenePrompt?: string;
+  remoteAssetUrl?: string;
   capturedAt?: string | null;
   capturedAtSource?: "exif" | "file" | null;
   gps?: PhotoGpsCoords | null;

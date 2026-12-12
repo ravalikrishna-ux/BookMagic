@@ -1,7 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
-import { AlertTriangle, BookOpen, Heart, Trash2 } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { AlertTriangle, BookOpen, Heart, Sparkles, Trash2 } from "lucide-react";
+import {
+  deleteKeepsakeProject,
+  getMediaBlobs,
+  loadAllKeepsakeProjects,
+  loadAllMediaMeta,
+} from "@/lib/keepsakeStorage";
+import {
+  KeepsakeProject,
+  countGeneratedIllustrations,
+  getIllustrationTheme,
+  isVacationOccasion,
+} from "@/lib/keepsakeTypes";
 import { SavedPortrait, Storybook, StudioView } from "@/lib/types";
 import { SAMPLE_VALENTINE_BOOK } from "@/lib/valentineStory";
 
@@ -9,29 +21,117 @@ interface BookshelfViewProps {
   books: Storybook[];
   portraits?: SavedPortrait[];
   onOpenBook: (book: Storybook) => void;
+  onOpenKeepsakeBook?: (projectId: string) => void;
   onDeleteBook: (id: string) => void;
   onDeletePortrait?: (id: string) => void;
   onUsePortraitAsCover?: (dataUrl: string) => void;
   onNavigate: (view: StudioView) => void;
 }
 
-type PendingDelete = { type: "book"; id: string; title: string };
+type PendingDelete = {
+  type: "book" | "keepsake";
+  id: string;
+  title: string;
+};
 
 export const BookshelfView: React.FC<BookshelfViewProps> = ({
   books,
   onOpenBook,
+  onOpenKeepsakeBook,
   onDeleteBook,
   onNavigate,
 }) => {
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
     null
   );
+  const [keepsakeBooks, setKeepsakeBooks] = useState<KeepsakeProject[]>([]);
+  const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
+  const createdUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadLibrary = async () => {
+      try {
+        const [projects, meta] = await Promise.all([
+          loadAllKeepsakeProjects(),
+          loadAllMediaMeta(),
+        ]);
+        if (!active) return;
+
+        const savedKeepsakes = projects.filter(
+          (kp) =>
+            kp.currentStep >= 2 ||
+            kp.pages.length > 0 ||
+            kp.acts.some((a) => a.photoIds.length > 0) ||
+            (kp.memoryPhotos?.length || 0) > 0 ||
+            countGeneratedIllustrations(kp) > 0
+        );
+        setKeepsakeBooks(savedKeepsakes);
+
+        const nextCovers: Record<string, string> = {};
+        await Promise.all(
+          savedKeepsakes.map(async (kp) => {
+            const coverId =
+              kp.coverAssetId ||
+              kp.memoryPhotos?.[0]?.assetId ||
+              kp.acts.flatMap((a) => a.photoIds)[0] ||
+              null;
+            if (coverId) {
+              const blobs = await getMediaBlobs(coverId).catch(() => null);
+              if (!active) return;
+              if (blobs?.previewBlob) {
+                const url = URL.createObjectURL(blobs.previewBlob);
+                createdUrlsRef.current.push(url);
+                nextCovers[kp.id] = url;
+                return;
+              }
+              if (meta[coverId]?.remoteAssetUrl) {
+                nextCovers[kp.id] = meta[coverId].remoteAssetUrl!;
+                return;
+              }
+            }
+            const aj = kp.session?.asyncJob;
+            if (
+              aj?.jobId &&
+              aj?.accessToken &&
+              (kp.coverAssetId?.startsWith("gen-") ||
+                countGeneratedIllustrations(kp) > 0)
+            ) {
+              nextCovers[kp.id] = `/api/jobs/${encodeURIComponent(
+                aj.jobId
+              )}/asset/cover?token=${encodeURIComponent(aj.accessToken)}`;
+            }
+          })
+        );
+        if (active && Object.keys(nextCovers).length > 0) {
+          setCoverUrls(nextCovers);
+        }
+      } catch {
+        // Keep shelf resilient if IndexedDB is unavailable
+      }
+    };
+    void loadLibrary();
+
+    const urlsAtMount = createdUrlsRef.current;
+    return () => {
+      active = false;
+      for (const u of urlsAtMount) {
+        URL.revokeObjectURL(u);
+      }
+    };
+  }, []);
 
   const valentineBooks = books.filter((b) => b.kind === "valentine");
+  const totalSavedCount = keepsakeBooks.length + valentineBooks.length;
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
-    onDeleteBook(pendingDelete.id);
+    if (pendingDelete.type === "keepsake") {
+      await deleteKeepsakeProject(pendingDelete.id).catch(() => {});
+      setKeepsakeBooks((prev) => prev.filter((k) => k.id !== pendingDelete.id));
+    } else {
+      onDeleteBook(pendingDelete.id);
+    }
     setPendingDelete(null);
   };
 
@@ -43,22 +143,22 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
           <h1 className="section-title">My Keepsake Books</h1>
           <p className="section-desc">
             Every personalized keepsake edition you create is saved right here so
-            you can re-read, customize cover &amp; imprint details, edit Page
-            11, or export print-ready hardcover PDFs anytime.
+            you can re-read, customize spreads, or export print-ready hardcover
+            PDFs anytime.
           </p>
         </div>
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => onNavigate("valentine")}
+            onClick={() => onNavigate("keepsake")}
           >
-            <Heart size={15} /> Create a New Keepsake Book
+            <Heart size={15} /> Create a New Book
           </button>
         </div>
       </div>
 
-      {valentineBooks.length === 0 ? (
+      {totalSavedCount === 0 ? (
         <div className="empty-state" style={{ marginBottom: "40px" }}>
           <Heart
             size={40}
@@ -71,7 +171,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               margin: "0 0 8px",
             }}
           >
-            Your keepsake hardcover starts with six true things
+            Your personalized hardcover storybook awaits
           </h2>
           <p
             style={{
@@ -80,20 +180,92 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               margin: "0 auto 22px",
             }}
           >
-            Answer six quick prompts in under 4 minutes, pick or write your own
-            custom cover title, and save your 12-spread edition automatically
+            Upload photos or write chapter memories in minutes, paint 12 custom
+            AI illustrations in your favorite style, and save every edition
             right here.
           </p>
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => onNavigate("valentine")}
+            onClick={() => onNavigate("keepsake")}
           >
-            Start Your Six True Things
+            Create Your Keepsake Book
           </button>
         </div>
       ) : (
         <div className="sample-grid" style={{ marginBottom: "48px" }}>
+          {keepsakeBooks.map((kp) => {
+            const artTheme = getIllustrationTheme(kp.cast.illustrationThemeId);
+            const aiCount = countGeneratedIllustrations(kp);
+            const fallbackCover = isVacationOccasion(kp.occasion)
+              ? "/images/cover-adventure.jpg"
+              : "/images/valentine/cover.jpg";
+            const thumbSrc = coverUrls[kp.id] || fallbackCover;
+            const title = kp.cast.bookTitle?.trim() || "Untitled Keepsake Book";
+            const subtitle =
+              kp.cast.subtitle?.trim() ||
+              (kp.cast.recipientName
+                ? `Dedicated to ${kp.cast.recipientName}`
+                : kp.cast.imprintName || "Custom Keepsake Edition");
+
+            return (
+              <div key={kp.id} className="book-shelf-card">
+                <div className="book-thumb">
+                  <img
+                    src={thumbSrc}
+                    alt={`Cover of ${title}`}
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.src !== fallbackCover) {
+                        img.src = fallbackCover;
+                      }
+                    }}
+                  />
+                </div>
+                <div className="book-card-info">
+                  <h3>{title}</h3>
+                  <p>{subtitle}</p>
+                  <div className="book-card-meta">
+                    <span className="meta-chip">{artTheme.name}</span>
+                    <span className="meta-chip">
+                      {kp.pages.length > 0 ? `${kp.pages.length} Pages` : "28 Pages"}
+                    </span>
+                    <span className="meta-chip">
+                      <Sparkles size={11} /> {aiCount}/12 AI Art
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() =>
+                        onOpenKeepsakeBook
+                          ? onOpenKeepsakeBook(kp.id)
+                          : onNavigate("keepsake")
+                      }
+                    >
+                      <BookOpen size={14} /> Open &amp; Preview
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        setPendingDelete({
+                          type: "keepsake",
+                          id: kp.id,
+                          title,
+                        })
+                      }
+                      aria-label={`Delete ${title}`}
+                    >
+                      <Trash2 size={14} /> Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
           {valentineBooks.map((book) => (
             <div key={book.id} className="book-shelf-card">
               <div className="book-thumb">

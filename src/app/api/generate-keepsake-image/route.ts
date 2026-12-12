@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
       inspirationPhotos: body.inspirationPhotos,
       styleAnchor: body.styleAnchor,
       recoveryPass: body.recoveryPass,
+      totalBudgetMs: 52_000,
     });
 
     metric("keepsake.image", 1, {

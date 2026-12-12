@@ -71,6 +71,8 @@ import { StoryAssemblyStep } from "./StoryAssemblyStep";
 interface KeepsakeStudioProps {
   aiConnected: boolean;
   customApiKey?: string;
+  initialProjectId?: string | null;
+  onConsumeInitialProjectId?: () => void;
   onOpenSettings: () => void;
   onOpenThemes?: () => void;
   onOpenLegacyBookshelf?: () => void;
@@ -179,6 +181,8 @@ function shouldReconnectJob(jobRef?: AsyncJobReference | null): boolean {
 export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   aiConnected,
   customApiKey,
+  initialProjectId,
+  onConsumeInitialProjectId,
   onOpenSettings,
   onOpenThemes,
   onOpenLegacyBookshelf,
@@ -200,12 +204,17 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
   const whisper = useLocalWhisper();
   const createdUrlsRef = useRef<string[]>([]);
+  const projectRef = useRef(project);
   const previewUrlsRef = useRef<Record<string, string>>({});
   const mediaMetaRef = useRef<Record<string, LocalMediaAsset>>({});
   const cancelUploadRef = useRef(false);
   const reconnectJobFnRef = useRef<
     ((jobRef: AsyncJobReference, proj: KeepsakeProject) => void) | null
   >(null);
+
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
 
   useEffect(() => {
     previewUrlsRef.current = previewUrls;
@@ -249,6 +258,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       ]);
       if (!active) return;
       setSavedProjects(projects);
+      mediaMetaRef.current = meta;
       setMediaMeta(meta);
 
       if (typeof window !== "undefined") {
@@ -345,6 +355,47 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     };
   }, [normalizeResumedProject]);
 
+  // Open a specific book from My Books directly into Spread Preview (Step 5)
+  useEffect(() => {
+    if (!hydrated || !initialProjectId) return;
+    let cancelled = false;
+
+    const openRequestedBook = async () => {
+      let target = savedProjects.find((p) => p.id === initialProjectId);
+      if (!target) {
+        const all = await loadAllKeepsakeProjects();
+        if (cancelled) return;
+        setSavedProjects(all);
+        target = all.find((p) => p.id === initialProjectId);
+      }
+      if (!target || cancelled) return;
+
+      setReturnToPreviewAfterAct(false);
+      setSessionNotice(null);
+      let resumed = normalizeResumedProject(target);
+      if (resumed.pages.length !== 28) {
+        resumed = assemble28Pages(polishProjectLocally(resumed));
+      }
+      resumed = { ...resumed, currentStep: 5 };
+      setProject(resumed);
+      if (shouldReconnectJob(resumed.session?.asyncJob)) {
+        reconnectJobFnRef.current?.(resumed.session!.asyncJob!, resumed);
+      }
+      onConsumeInitialProjectId?.();
+    };
+
+    void openRequestedBook();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hydrated,
+    initialProjectId,
+    normalizeResumedProject,
+    onConsumeInitialProjectId,
+    savedProjects,
+  ]);
+
   // Keep ?session= in URL and localStorage pointer in sync when actively building
   useEffect(() => {
     if (!hydrated || typeof window === "undefined") return;
@@ -394,29 +445,87 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     project.session?.asyncJob?.accessToken,
   ]);
 
-  // Hydrate preview object URLs for any referenced asset IDs not yet loaded
-  const hydrateAssetUrls = useCallback(async (assetIds: string[]) => {
-    const missing = assetIds.filter((id) => id && !previewUrlsRef.current[id]);
-    if (missing.length === 0) return;
+  const resolveCloudSlotUrl = useCallback(
+    (assetId?: string | null, slotKey?: AsyncSlotKey): string | undefined => {
+      if (assetId && mediaMetaRef.current[assetId]?.remoteAssetUrl) {
+        return mediaMetaRef.current[assetId].remoteAssetUrl;
+      }
+      const proj = projectRef.current;
+      const aj = proj.session?.asyncJob;
+      if (!aj?.jobId || !aj?.accessToken) return undefined;
 
-    const nextEntries: Record<string, string> = {};
-    await Promise.all(
-      missing.map(async (id) => {
-        const blobs = await getMediaBlobs(id);
-        if (blobs?.previewBlob) {
-          const url = URL.createObjectURL(blobs.previewBlob);
-          createdUrlsRef.current.push(url);
-          nextEntries[id] = url;
+      let resolvedKey = slotKey;
+      if (!resolvedKey && assetId) {
+        if (proj.coverAssetId === assetId) resolvedKey = "cover";
+        else if (proj.closingAssetId === assetId)
+          resolvedKey = "closing-portrait";
+        else {
+          for (const act of proj.acts) {
+            if (act.generatedHeroAssetId === assetId) {
+              resolvedKey = `act-${act.actNumber}-hero` as AsyncSlotKey;
+              break;
+            }
+            if (act.generatedCompanionAssetId === assetId) {
+              resolvedKey = `act-${act.actNumber}-companion` as AsyncSlotKey;
+              break;
+            }
+          }
         }
-      })
-    );
+      }
+      if (!resolvedKey) return undefined;
+      return `/api/jobs/${encodeURIComponent(aj.jobId)}/asset/${encodeURIComponent(
+        resolvedKey
+      )}?token=${encodeURIComponent(aj.accessToken)}`;
+    },
+    []
+  );
 
-    if (Object.keys(nextEntries).length > 0) {
-      setPreviewUrls((prev) => ({ ...prev, ...nextEntries }));
-    }
-  }, []);
+  const handleImageLoadError = useCallback(
+    (assetId?: string | null, slotKey?: AsyncSlotKey) => {
+      const fallbackUrl = resolveCloudSlotUrl(assetId, slotKey);
+      if (!assetId || !fallbackUrl) return;
+      setPreviewUrls((prev) => {
+        if (prev[assetId] === fallbackUrl) return prev;
+        return { ...prev, [assetId]: fallbackUrl };
+      });
+    },
+    [resolveCloudSlotUrl]
+  );
+
+  // Hydrate preview object URLs for any referenced asset IDs not yet loaded
+  const hydrateAssetUrls = useCallback(
+    async (assetIds: string[]) => {
+      const missing = assetIds.filter((id) => id && !previewUrlsRef.current[id]);
+      if (missing.length === 0) return;
+
+      const nextEntries: Record<string, string> = {};
+      await Promise.all(
+        missing.map(async (id) => {
+          const blobs = await getMediaBlobs(id).catch(() => null);
+          if (blobs?.previewBlob) {
+            const url = URL.createObjectURL(blobs.previewBlob);
+            createdUrlsRef.current.push(url);
+            nextEntries[id] = url;
+            return;
+          }
+          const remote =
+            mediaMetaRef.current[id]?.remoteAssetUrl ||
+            (id.startsWith("gen-") ? resolveCloudSlotUrl(id) : undefined);
+          if (remote) {
+            nextEntries[id] = remote;
+          }
+        })
+      );
+
+      if (Object.keys(nextEntries).length > 0) {
+        setPreviewUrls((prev) => ({ ...prev, ...nextEntries }));
+      }
+    },
+    [resolveCloudSlotUrl]
+  );
 
   useEffect(() => {
+    if (!hydrated) return;
     const referenced = new Set<string>();
     for (const act of project.acts) {
       for (const id of act.photoIds) referenced.add(id);
@@ -441,6 +550,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       hydrateAssetUrls(Array.from(referenced));
     }
   }, [
+    hydrated,
     hydrateAssetUrls,
     project.acts,
     project.memoryPhotos,
@@ -1374,9 +1484,34 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
     handleRegisterAsset(res.asset, res.previewUrl);
 
+    const isCompanionSlot = Boolean(
+      slot.actNumber &&
+        (slotId.includes("companion") ||
+          slotId.includes("secondary") ||
+          slotId.includes("photo-"))
+    );
+
     setProject((prev) => {
       const nextPages = prev.pages.map((p) => {
         if (p.pageNumber !== pageNumber) return p;
+        if (isCompanionSlot && slot.actNumber) {
+          const targetSlot =
+            p.photoSlots.find((s) => s.slotId === slotId) || slot;
+          return {
+            ...p,
+            template: "full_bleed_photo" as const,
+            photoSlots: [
+              {
+                ...targetSlot,
+                slotId: `act-${slot.actNumber}-companion`,
+                assetId: res.asset.id,
+                generatedAssetId: res.asset.id,
+                scenePrompt: promptToUse,
+                isGenerated: true,
+              },
+            ],
+          };
+        }
         const nextSlots = p.photoSlots.map((s) =>
           s.slotId === slotId
             ? {
@@ -1733,10 +1868,12 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         {project.currentStep === 4 && (
           <StoryAssemblyStep
             project={project}
+            mediaMeta={mediaMeta}
             previewUrls={previewUrls}
             jobState={asyncGen.jobState}
+            getFallbackSlotUrl={resolveCloudSlotUrl}
             onBrowsePreview={() => setProject((p) => ({ ...p, currentStep: 5 }))}
-            onRetryFailed={() => void asyncGen.retryFailed()}
+            onRetryFailed={(onlyKeys) => void asyncGen.retryFailed(onlyKeys)}
             onStartMissing={() =>
               void asyncGen.startGeneration(project, mediaMetaRef.current)
             }
@@ -1764,6 +1901,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               setProject((p) => ({ ...p, currentStep: 4 }))
             }
             onRetryFailedSlots={() => void asyncGen.retryFailed()}
+            getFallbackSlotUrl={resolveCloudSlotUrl}
+            onImageLoadError={handleImageLoadError}
             onOpenSaveModal={() => setSessionModalOpen(true)}
             onDismissAsyncBanner={asyncGen.dismissBanner}
             onJumpToActForPhotos={handleJumpToActForPhotos}

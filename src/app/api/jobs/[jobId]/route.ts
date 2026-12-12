@@ -44,15 +44,8 @@ export async function GET(
 
   let slots = manifest.slots;
   if (!isTerminal) {
-    const knownParam = req.nextUrl.searchParams.get("known") || "";
-    const knownSet = new Set(
-      knownParam
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean)
-    );
     const keysToCheck = manifest.slots
-      .filter((s) => s.status !== "done" && !knownSet.has(s.key))
+      .filter((s) => s.status !== "done")
       .map((s) => s.key) as AsyncSlotKey[];
 
     if (keysToCheck.length > 0) {
@@ -65,7 +58,11 @@ export async function GET(
     ...s,
     assetUrl:
       s.status === "done"
-        ? `/api/jobs/${encodeURIComponent(jobId)}/asset/${encodeURIComponent(s.key)}?token=${encodedToken}`
+        ? `/api/jobs/${encodeURIComponent(jobId)}/asset/${encodeURIComponent(
+            s.key
+          )}?token=${encodedToken}&v=${encodeURIComponent(
+            s.updatedAt || manifest.updatedAt
+          )}`
         : undefined,
   }));
 

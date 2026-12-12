@@ -235,13 +235,6 @@ export function buildSlotPlanForProject(
   }
 
   const slots: AsyncSlotRecord[] = [];
-  const uploadAssetSet = new Set<string>();
-  const addUploadId = (id?: string | null) => {
-    if (!id || id.startsWith("gen-")) return;
-    if (uploadAssetSet.size < 10) {
-      uploadAssetSet.add(id);
-    }
-  };
 
   // Cover slot
   const coverExisting =
@@ -251,9 +244,6 @@ export function buildSlotPlanForProject(
     allUploadedIds.length >= 2
       ? [allUploadedIds[0], allUploadedIds[allUploadedIds.length - 1]]
       : allUploadedIds.slice(0, 2);
-  if (!coverExisting) {
-    coverSources.forEach(addUploadId);
-  }
 
   slots.push({
     key: "cover",
@@ -306,9 +296,6 @@ export function buildSlotPlanForProject(
         act.generatedCompanionAssetId &&
           act.generatedCompanionAssetId.startsWith("gen-")
       );
-
-    if (!heroDone) heroSources.forEach(addUploadId);
-    if (!compDone) companionSources.forEach(addUploadId);
 
     const chapterTitle = act.chapterTitle || actSpec.title;
 
@@ -366,7 +353,6 @@ export function buildSlotPlanForProject(
     });
 
     const sampleAssetId = actPhotos[0] || null;
-    if (sampleAssetId) addUploadId(sampleAssetId);
 
     polishActs.push({
       actNumber: act.actNumber,
@@ -394,7 +380,6 @@ export function buildSlotPlanForProject(
     !reillustrateAll &&
     Boolean(project.closingAssetId && project.closingAssetId.startsWith("gen-"));
   const closingSources = allUploadedIds.slice(-2);
-  if (!closingDone) closingSources.forEach(addUploadId);
   const lastPhotoMeta =
     allUploadedIds.length > 0
       ? mediaMeta[allUploadedIds[allUploadedIds.length - 1]]
@@ -418,6 +403,41 @@ export function buildSlotPlanForProject(
     sourceAssetIds: closingSources,
     status: closingDone ? "done" : "pending",
   });
+
+  // Fair round-robin upload selection across all 5 acts, cover, and closing (up to 15 unique photos)
+  const MAX_UPLOAD_PHOTOS = 15;
+  const uploadAssetSet = new Set<string>();
+  const addUploadId = (id?: string | null) => {
+    if (!id || id.startsWith("gen-")) return;
+    if (uploadAssetSet.size < MAX_UPLOAD_PHOTOS) {
+      uploadAssetSet.add(id);
+    }
+  };
+
+  const pendingHeroSlots = slots.filter(
+    (s) => s.slotRole === "hero" && s.status !== "done"
+  );
+  const pendingCompanionSlots = slots.filter(
+    (s) => s.slotRole === "companion" && s.status !== "done"
+  );
+  const coverSlot = slots.find((s) => s.slotRole === "cover");
+  const closingSlot = slots.find((s) => s.slotRole === "closing");
+
+  // Pass 1: 1st source photo of each act's hero slot + story polish samples
+  for (const s of pendingHeroSlots) addUploadId(s.sourceAssetIds[0]);
+  for (const pa of polishActs) addUploadId(pa.sampleAssetId);
+  // Pass 2: 1st source photo of each act's companion slot
+  for (const s of pendingCompanionSlots) addUploadId(s.sourceAssetIds[0]);
+  // Pass 3: Cover and Closing Portrait sources
+  if (coverSlot && coverSlot.status !== "done") {
+    coverSlot.sourceAssetIds.forEach(addUploadId);
+  }
+  if (closingSlot && closingSlot.status !== "done") {
+    closingSlot.sourceAssetIds.forEach(addUploadId);
+  }
+  // Pass 4: Remaining 2nd source photos across Acts 1..5
+  for (const s of pendingHeroSlots) addUploadId(s.sourceAssetIds[1]);
+  for (const s of pendingCompanionSlots) addUploadId(s.sourceAssetIds[1]);
 
   // Ensure illustrationThemeId is valid
   getIllustrationTheme(project.cast.illustrationThemeId);
