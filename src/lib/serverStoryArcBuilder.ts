@@ -302,7 +302,7 @@ export async function buildStoryArcWithGemini(
     .slice(-24)
     .map(
       (m) =>
-        `${m.role === "assistant" ? "Story Guide" : "User"}: ${m.content.trim()}`
+        `${m.role === "assistant" ? "Maren" : "User"}: ${m.content.trim()}`
     )
     .join("\n");
 

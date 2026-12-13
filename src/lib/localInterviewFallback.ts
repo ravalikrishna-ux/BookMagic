@@ -179,13 +179,48 @@ export function runLocalInterviewFallback(
   const wantsToBuildNow =
     low.includes("build the story") ||
     low.includes("build story") ||
+    low.includes("create my story") ||
     low.includes("ready to build") ||
     low.includes("looks good");
+
+  if (low.includes("help me pick") && low.includes("edition")) {
+    return {
+      reply:
+        "If this celebrates Mom or a relationship, choose 'A Keepsake Book for Mom' for tender daily rituals. If it's a family trip or milestone with kids, choose 'Lock Down a Big Memory' so it reads like a shared heirloom adventure.",
+      stage: "occasion",
+      progressPercent: 25,
+      readyToBuildArc: false,
+      quickReplies: [
+        "A Mother's Day gift for Mom",
+        "A family trip memory book",
+        "Our love story / Anniversary",
+      ],
+      extractedProfile: updatedProfile,
+      model: "studio",
+    };
+  }
+
+  if (low.includes("pick an art style") || low.includes("choose an art style")) {
+    return {
+      reply:
+        "For heirloom gifts, Warm Watercolor or Storybook Gouache gives portraits an editorial, painted warmth. If your photos have bright playful outdoor light, Pixar Realistic or Studio Ghibli keeps expressions crisp and vivid.",
+      stage: "style_and_details",
+      progressPercent: 45,
+      readyToBuildArc: false,
+      quickReplies: [
+        "Warm Watercolor sounds timeless",
+        "Pixar Realistic for crisp portraits",
+        "Studio Ghibli in soft golden light",
+      ],
+      extractedProfile: updatedProfile,
+      model: "studio",
+    };
+  }
 
   if (wantsToBuildNow || userTurnCount >= 4) {
     return {
       reply:
-        "I have everything I need! Tap 'Create My Story' whenever you're ready — you can still add photos or make tweaks anytime.",
+        "We have rich material to work with. Tap 'Create My Story' and I'll arrange your 5 chapters — we can still adjust photos, likeness details, or wording after you preview it.",
       stage: "ready",
       progressPercent: 100,
       readyToBuildArc: true,
@@ -201,7 +236,7 @@ export function runLocalInterviewFallback(
   if (userTurnCount <= 1 && !updatedProfile.childName && !updatedProfile.recipientName) {
     return {
       reply:
-        "That sounds wonderful! Who are the main stars of the book — could you share their names (and your child's age if they're in it)?",
+        "Wonderful choice — knowing who the book is honoring sets the entire visual direction. Could you tell me the names of the people starring in it (and children's ages, if they're part of the story)?",
       stage: "cast",
       progressPercent: 35,
       readyToBuildArc: false,
@@ -217,14 +252,14 @@ export function runLocalInterviewFallback(
   if (userTurnCount <= 2) {
     return {
       reply:
-        "Love those names! Now share 1 or 2 real favorite memories, funny quirks, or little quotes you want woven into the story.",
+        "Thank you — noted. Now share 1 or 2 real everyday moments, small rituals, or things they always say that will make the pages unmistakably theirs.",
       stage: "memories",
       progressPercent: 60,
       readyToBuildArc: false,
       quickReplies: [
         "Sunday pancakes & kitchen dancing",
         "Obsessed with hotel elevators & ice cream",
-        "First big belly laugh at bedtime",
+        "Evening walks & bedtime stories",
       ],
       extractedProfile: updatedProfile,
       model: "studio",
@@ -234,14 +269,14 @@ export function runLocalInterviewFallback(
   if (userTurnCount === 3) {
     return {
       reply:
-        "Those details are pure gold! Which illustration style & tone feels right (like Pixar 3D, Studio Ghibli, or Watercolor), and are there any visual tweaks you'd like — like removing glasses or changing an outfit?",
+        "Those real-life details are what give illustrations heart. Which art style suits your photos best, and is there anything specific I should watch for in how someone looks — like removing glasses or keeping a favorite outfit?",
       stage: "style_and_details",
       progressPercent: 85,
       readyToBuildArc: true,
       quickReplies: [
-        "Pixar 3D & please remove my glasses",
-        "Studio Ghibli in bedtime rhyme",
-        uploadedPhotoCount === 0 ? "I'll upload photos next!" : "Ready to create my story!",
+        "Warm Watercolor & please remove my glasses",
+        "Pixar Realistic, warm literary tone",
+        uploadedPhotoCount === 0 ? "I'll add photos next!" : "Create my story now",
       ],
       extractedProfile: updatedProfile,
       model: "studio",
@@ -250,7 +285,7 @@ export function runLocalInterviewFallback(
 
   return {
     reply:
-      "Got it — saved! Ready to turn this into your 5-chapter story?",
+      "Got it — noted on your blueprint. Ready for me to pull these pieces together into your 5-chapter story outline?",
     stage: "ready",
     progressPercent: 95,
     readyToBuildArc: true,
@@ -431,7 +466,7 @@ export function runLocalBookEditorFallback(
 
     return {
       reply:
-        "You're currently viewing text-only pages. Would you like me to apply that visual edit to the Front Cover, or save it and update all 12 illustrations?",
+        "You're looking at a text spread right now. Would you like me to apply that visual change to the Front Cover, or save it as a rule across all 12 illustrated spreads?",
       quickReplies: ["Apply to all 12 illustrations", "Go to Front Cover"],
       action: {
         type: "add_visual_directive",
@@ -445,7 +480,7 @@ export function runLocalBookEditorFallback(
   );
   if (editorialPage && (low.includes("rhyme") || low.includes("warm") || low.includes("short") || low.includes("text"))) {
     return {
-      reply: `Add a studio key in Settings to rewrite pages via chat — or tap 'Edit Text' directly on Page ${editorialPage.pageNumber}!`,
+      reply: `Add a studio key in Settings to have me rewrite spreads directly here — or click 'Edit Text' on Page ${editorialPage.pageNumber} right beside us to tweak it live.`,
       quickReplies: ["Open Settings", "Edit Cover art"],
       action: { type: "none" },
     };
@@ -453,7 +488,7 @@ export function runLocalBookEditorFallback(
 
   return {
     reply:
-      "You're in Preview Mode right now. Add a studio key in Settings for live chat edits, story rewrites, and artwork tweaks like 'remove my glasses'!",
+      "You're in Preview Mode right now. Add a studio key in Settings if you'd like me to repaint spreads, adjust lighting, or rewrite pages directly on the canvas.",
     quickReplies: ["Remove my glasses on all pages", "Open Settings"],
     action: { type: "none" },
   };

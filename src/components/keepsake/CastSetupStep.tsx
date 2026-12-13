@@ -32,7 +32,7 @@ interface CastSetupStepProps {
   onUpdateCast: (patch: Partial<CastMetadata>) => void;
   onBack: () => void;
   onContinue: () => void;
-  onSwitchToChat?: () => void;
+  onOpenArtistChat?: () => void;
 }
 
 const MOM_OCCASION_CHIPS = [
@@ -122,7 +122,7 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
   onUpdateCast,
   onBack,
   onContinue,
-  onSwitchToChat,
+  onOpenArtistChat,
 }) => {
   const isMemoryBook = isVacationOccasion(project.occasion);
   const { cast } = project;
@@ -167,13 +167,13 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
         <button type="button" className="ks-btn ks-btn-ghost" onClick={onBack}>
           <ArrowLeft size={15} /> Back to Books
         </button>
-        {onSwitchToChat && (
+        {onOpenArtistChat && (
           <button
             type="button"
             className="ks-btn ks-btn-secondary ks-btn-xs"
-            onClick={onSwitchToChat}
+            onClick={onOpenArtistChat}
           >
-            <MessageCircleHeart size={14} /> Prefer to chat with our Story Guide?
+            <MessageCircleHeart size={14} /> Ask Maren for help
           </button>
         )}
       </div>

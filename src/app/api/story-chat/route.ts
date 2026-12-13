@@ -20,6 +20,8 @@ interface StoryChatRequestBody {
   uploadedPhotoCount?: number;
   attachedImages?: ChatInlineImage[];
   previousInteractionId?: string | null;
+  currentStep?: number;
+  currentStepLabel?: string;
   bookContext?: BookEditorContext;
   apiKey?: string;
 }
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
     const userMessage = (body.userMessage || "").trim();
     if (!userMessage) {
       return NextResponse.json(
-        { error: "Please enter a message for the Story Guide." },
+        { error: "Please enter a message for Maren." },
         { status: 400 }
       );
     }
@@ -121,6 +123,12 @@ export async function POST(req: NextRequest) {
         ? body.attachedImages
         : [],
       previousInteractionId: body.previousInteractionId,
+      currentStep:
+        typeof body.currentStep === "number" ? body.currentStep : undefined,
+      currentStepLabel:
+        typeof body.currentStepLabel === "string"
+          ? body.currentStepLabel
+          : undefined,
       totalBudgetMs: 50_000,
     });
     usedModel = result.model;
@@ -151,7 +159,7 @@ export async function POST(req: NextRequest) {
 
     console.error("[BookMagic] /api/story-chat error:", err);
     const message =
-      err instanceof Error ? err.message : "Story Guide chat request failed.";
+      err instanceof Error ? err.message : "Maren couldn't reply right now.";
     return NextResponse.json(
       { error: message },
       { status: isTimeoutError(err) ? 504 : 500 }

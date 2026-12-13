@@ -41,7 +41,6 @@ import {
   CastMetadata,
   GeneratedStoryArc,
   IllustrationThemeId,
-  InterviewChatMessage,
   KeepsakeProject,
   KeepsakeSessionInfo,
   LocalMediaAsset,
@@ -61,10 +60,15 @@ import {
   partitionPhotosIntoFiveActs,
   sortMemoryPhotosChronologically,
 } from "@/lib/photoMetadata";
+import { buildStoryArcForProject } from "@/lib/storyArcClient";
 import { useAsyncBookGenerator } from "@/lib/useAsyncBookGenerator";
 import { useLocalWhisper } from "@/lib/useLocalWhisper";
 import { CastSetupStep } from "./CastSetupStep";
 import { ExportCheckoutStep } from "./ExportCheckoutStep";
+import {
+  FloatingArtistChat,
+  FloatingArtistSpreadContext,
+} from "./FloatingArtistChat";
 import { KeepsakeErrorBoundary } from "./KeepsakeErrorBoundary";
 import { MilestoneActStep, PhotoUploadProgress } from "./MilestoneActStep";
 import { OccasionStep } from "./OccasionStep";
@@ -216,6 +220,11 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     useState<PhotoUploadProgress | null>(null);
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [artistChatOpen, setArtistChatOpen] = useState(false);
+  const [activeSpreadContext, setActiveSpreadContext] =
+    useState<FloatingArtistSpreadContext | null>(null);
+  const [isBuildingArc, setIsBuildingArc] = useState(false);
+  const [arcError, setArcError] = useState<string | null>(null);
 
   const whisper = useLocalWhisper();
   const createdUrlsRef = useRef<string[]>([]);
@@ -617,6 +626,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     fresh.currentStep = 2;
     setReturnToPreviewAfterAct(false);
     setSessionNotice(null);
+    setArcError(null);
+    setIsBuildingArc(false);
+    setArtistChatOpen(false);
     setProject(fresh);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -636,6 +648,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     fresh.currentStep = 2;
     setReturnToPreviewAfterAct(false);
     setSessionNotice(null);
+    setArcError(null);
+    setIsBuildingArc(false);
+    setArtistChatOpen(true);
     setProject(fresh);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -643,6 +658,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   };
 
   const handleSwitchCreationMode = (mode: "chat" | "form") => {
+    setArtistChatOpen(mode === "chat");
     setProject((prev) => ({
       ...prev,
       creationMode: mode,
@@ -653,6 +669,96 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           : prev.interview,
     }));
   };
+
+  const handleNavigateToStep = useCallback(
+    (targetStep: 1 | 2 | 3 | 4 | 5 | 6, mode?: "chat" | "form") => {
+      setReturnToPreviewAfterAct(false);
+      if (targetStep === 6) {
+        setArtistChatOpen(false);
+      }
+      setProject((prev) => {
+        const nextMode = mode || prev.creationMode;
+        return {
+          ...prev,
+          creationMode: nextMode,
+          currentStep: targetStep,
+          interview:
+            nextMode === "chat"
+              ? prev.interview ||
+                createInitialInterviewState(prev.occasion, prev.cast)
+              : prev.interview,
+        };
+      });
+    },
+    []
+  );
+
+  const handleBuildStoryArc = useCallback(
+    async (revisionInstruction?: string) => {
+      const current = projectRef.current;
+      const interview =
+        current.interview ||
+        createInitialInterviewState(current.occasion, current.cast);
+      const hadArc = Boolean(interview.storyArc);
+      setIsBuildingArc(true);
+      setArcError(null);
+      try {
+        const { arc, occasion, nextDirectives } =
+          await buildStoryArcForProject({
+            project: current,
+            interview,
+            mediaMeta: mediaMetaRef.current,
+            aiConnected,
+            customApiKey,
+            revisionInstruction,
+          });
+        setProject((prev) => {
+          const baseInterview =
+            prev.interview ||
+            createInitialInterviewState(prev.occasion, prev.cast);
+          return {
+            ...prev,
+            occasion,
+            creationMode: "chat",
+            currentStep: prev.currentStep === 1 ? 2 : prev.currentStep,
+            cast: {
+              ...prev.cast,
+              bookTitle: arc.bookTitle || prev.cast.bookTitle,
+              subtitle: arc.subtitle || prev.cast.subtitle,
+              dedicationNote: arc.dedicationNote || prev.cast.dedicationNote,
+              visualDirectives: nextDirectives,
+            },
+            interview: {
+              ...baseInterview,
+              storyArc: arc,
+              extractedProfile: {
+                ...baseInterview.extractedProfile,
+                occasion,
+                suggestedTitle:
+                  arc.bookTitle || baseInterview.extractedProfile.suggestedTitle,
+                suggestedSubtitle:
+                  arc.subtitle ||
+                  baseInterview.extractedProfile.suggestedSubtitle,
+                visualDirectives: nextDirectives,
+              },
+            },
+          };
+        });
+        if (!hadArc && !revisionInstruction) {
+          setArtistChatOpen(false);
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Could not assemble your 5-chapter story outline. Please try again.";
+        setArcError(msg);
+      } finally {
+        setIsBuildingArc(false);
+      }
+    },
+    [aiConnected, customApiKey]
+  );
 
   const handleUpdateInterview = useCallback(
     (
@@ -665,7 +771,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       setProject((prev) => {
         const currentInterview =
           prev.interview ||
-          createInitialInterviewState(prev.occasion, prev.cast);
+          createInitialInterviewState(
+            prev.currentStep === 1 ? null : prev.occasion,
+            prev.currentStep === 1 ? undefined : prev.cast
+          );
         const nextInterview = updater(currentInterview);
         const nextOccasion = castAndOccasionSync?.occasion || prev.occasion;
         const nextCast = castAndOccasionSync?.castPatch
@@ -956,6 +1065,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
       const assembled = assemble28Pages(polishProjectLocally(base));
       const ready: KeepsakeProject = { ...assembled, currentStep: 5 };
+      setArtistChatOpen(false);
       setProject(ready);
       void asyncGen.startGeneration(ready, metaMap);
     },
@@ -1986,27 +2096,6 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     });
   };
 
-  const handleUpdateInterviewEditChat = (
-    messages: InterviewChatMessage[],
-    interactionId?: string | null
-  ) => {
-    setProject((prev) => {
-      const baseInterview =
-        prev.interview || createInitialInterviewState(prev.occasion, prev.cast);
-      return {
-        ...prev,
-        interview: {
-          ...baseInterview,
-          editMessages: messages,
-          editInteractionId:
-            interactionId !== undefined
-              ? interactionId
-              : baseInterview.editInteractionId,
-        },
-      };
-    });
-  };
-
   const handleToggleSlotOriginal = (pageNumber: number, slotId: string) => {
     setProject((prev) => ({
       ...prev,
@@ -2053,6 +2142,14 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       reillustrateAll: true,
     });
   };
+
+  const isAsyncRunning = Boolean(
+    asyncGen.jobState &&
+      (asyncGen.jobState.status === "queued" ||
+        asyncGen.jobState.status === "polishing" ||
+        asyncGen.jobState.status === "illustrating" ||
+        asyncGen.jobState.status === "recovering")
+  );
 
   const isHome = project.currentStep === 1;
   const activeBuilderIndex =
@@ -2155,6 +2252,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
                   }`}
                   onClick={() => {
                     if (canJump) {
+                      if (targetStep === 6) {
+                        setArtistChatOpen(false);
+                      }
                       setReturnToPreviewAfterAct(false);
                       setProject((p) => ({ ...p, currentStep: targetStep }));
                     }
@@ -2237,7 +2337,13 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         </div>
       </header>
 
-      <main className="ks-main">
+      <main
+        className={`ks-main ${
+          artistChatOpen && !isHome && project.currentStep !== 6
+            ? "has-floating-chat"
+            : ""
+        }`}
+      >
         <KeepsakeErrorBoundary
           onReset={() => setProject((p) => ({ ...p, currentStep: 1 }))}
         >
@@ -2259,17 +2365,19 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               project={project}
               mediaMeta={mediaMeta}
               previewUrls={previewUrls}
-              aiConnected={aiConnected || Boolean(customApiKey?.trim())}
-              customApiKey={customApiKey}
+              artistChatOpen={artistChatOpen}
+              isBuildingArc={isBuildingArc}
+              arcError={arcError}
               uploadProgress={uploadProgress}
               onUpdateInterview={handleUpdateInterview}
               onUpdateCast={handleUpdateCast}
               onAddMemoryPhotos={handleAddMemoryPhotos}
               onRemoveMemoryPhoto={handleRemoveMemoryPhoto}
+              onBuildStoryArc={handleBuildStoryArc}
               onApproveStoryArcAndIllustrate={handleApproveStoryArcAndIllustrate}
+              onOpenArtistChat={() => setArtistChatOpen(true)}
               onSwitchToForm={() => handleSwitchCreationMode("form")}
               onBackHome={() => setProject((p) => ({ ...p, currentStep: 1 }))}
-              onOpenSettings={onOpenSettings}
             />
           ) : (
             <CastSetupStep
@@ -2277,7 +2385,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               whisperStatus={whisper.status}
               whisperProgress={whisper.downloadProgress}
               onUpdateCast={handleUpdateCast}
-              onSwitchToChat={() => handleSwitchCreationMode("chat")}
+              onOpenArtistChat={() => setArtistChatOpen(true)}
               onBack={() => setProject((p) => ({ ...p, currentStep: 1 }))}
               onContinue={() =>
                 setProject((p) => ({ ...p, currentStep: 3, activeAct: 1 }))
@@ -2339,12 +2447,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             mediaMeta={mediaMeta}
             previewUrls={previewUrls}
             aiConnected={aiConnected || Boolean(customApiKey?.trim())}
+            artistChatOpen={artistChatOpen}
+            onOpenArtistChat={() => setArtistChatOpen(true)}
+            onActiveSpreadChange={setActiveSpreadContext}
             onUpdatePage={handleUpdatePage}
-            onUpdateCast={handleUpdateCast}
-            onApplyActEdit={handleApplyActEdit}
-            onApplyVisualDirectiveGlobally={handleApplyVisualDirectiveGlobally}
-            onUpdateInterviewEditChat={handleUpdateInterviewEditChat}
-            customApiKey={customApiKey}
             onQuickFillSlot={handleQuickFillSlot}
             onRegenerateSlot={handleRegenerateSlotIllustration}
             onRegenerateCover={handleRegenerateCoverIllustration}
@@ -2367,9 +2473,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               setReturnToPreviewAfterAct(false);
               setProject((p) => ({ ...p, currentStep: 3 }));
             }}
-            onContinueToExport={() =>
-              setProject((p) => ({ ...p, currentStep: 6 }))
-            }
+            onContinueToExport={() => {
+              setArtistChatOpen(false);
+              setProject((p) => ({ ...p, currentStep: 6 }));
+            }}
           />
         )}
 
@@ -2412,6 +2519,33 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           </div>
         </div>
       )}
+
+      <FloatingArtistChat
+        isOpen={artistChatOpen}
+        onOpen={() => setArtistChatOpen(true)}
+        onMinimize={() => setArtistChatOpen(false)}
+        project={project}
+        mediaMeta={mediaMeta}
+        previewUrls={previewUrls}
+        aiConnected={aiConnected || Boolean(customApiKey?.trim())}
+        customApiKey={customApiKey}
+        isAsyncRunning={isAsyncRunning}
+        isBuildingArc={isBuildingArc}
+        activeSpread={activeSpreadContext}
+        onOpenSettings={onOpenSettings}
+        onNavigateToStep={handleNavigateToStep}
+        onUpdateInterview={handleUpdateInterview}
+        onAddMemoryPhotos={handleAddMemoryPhotos}
+        onBuildStoryArc={handleBuildStoryArc}
+        onIllustrateFromOutline={handleApproveStoryArcAndIllustrate}
+        onEditCover={handleRegenerateCoverIllustration}
+        onEditSlot={handleRegenerateSlotIllustration}
+        onApplyVisualDirectiveGlobally={handleApplyVisualDirectiveGlobally}
+        onUpdatePage={handleUpdatePage}
+        onApplyActEdit={handleApplyActEdit}
+        onUpdateCast={handleUpdateCast}
+        onReillustrateWithTheme={handleReillustrateWithTheme}
+      />
     </div>
   );
 };

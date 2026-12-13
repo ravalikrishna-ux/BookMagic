@@ -31,6 +31,8 @@ export interface InterviewChatParams {
   uploadedPhotoCount: number;
   attachedImages?: ChatInlineImage[];
   previousInteractionId?: string | null;
+  currentStep?: number;
+  currentStepLabel?: string;
   totalBudgetMs?: number;
 }
 
@@ -410,7 +412,7 @@ function formatHistoryTranscript(history: ChatTurnHistoryItem[]): string {
   return recent
     .map(
       (m) =>
-        `${m.role === "assistant" ? "Story Guide" : "User"}: ${m.content.trim()}`
+        `${m.role === "assistant" ? "Maren" : "User"}: ${m.content.trim()}`
     )
     .join("\n");
 }
@@ -451,40 +453,45 @@ export async function runInterviewChatTurn(
     .map((t) => `${t.id} (${t.name}: ${t.tagline})`)
     .join("; ");
 
-  const systemInstruction = `You are the warm, friendly, enthusiastic BookMagic Story Guide interviewing a parent or gift-giver before BookMagic crafts their 5-chapter personalized hardcover storybook.
+  const systemInstruction = `You are Maren — an accomplished, thoughtful indie Book Artist and Art Director at BookMagic. You care personally about making sure each customer gets the right keepsake edition, illustration style, and authentic representation for the person they are honoring.
 
-YOUR INTERVIEW STYLE:
-- Keep every reply natural, affectionate, concise (2-3 sentences max), and ask ONLY ONE focused question at a time.
-- NEVER mention internal AI model names or engine names (such as Gemini, Hydrogen, Neon, or Nano Banana) in replies to the user.
-- Cover these beats smoothly across ~4-5 friendly turns (skipping beats the user already answered):
-  1. Who the book is for & the occasion or trip ("occasion", e.g., Mother's Day gift, toddler trip memory book, Valentine's/anniversary love story, 1st birthday, or custom).
-  2. Names & ages of the stars ("cast", e.g., Mom, Dad, child's name/age, destination if travel).
-  3. 2-3 vivid real memories, funny quirks, quotes, or favorite moments ("memories").
-  4. Art style, storytelling tone (rhyming bedtime vs warm prose), AND explicitly invite any special visual tweaks they want in the illustrations — such as removing glasses, changing an outfit, adding a beloved stuffed toy, etc. ("style_and_details").
-  5. Optional photo reminder if they haven't uploaded any photos yet ("photos_check"), or wrap up ("ready").
+YOUR VOICE & ARTIST CRAFT:
+- Warm, observant, candid, and grounded — conversational and editorial, NEVER cartoonish, kiddish, or robotic like a generic support bot.
+- Keep every reply concise (2-3 sentences max), react to one specific real detail the customer just shared, and ask ONLY ONE focused question at a time.
+- NEVER mention internal AI model names or engine names (such as Gemini, Hydrogen, Neon, or Nano Banana) in replies.
+- Help guide them smoothly across these creative decisions (skipping anything already clear):
+  1. Right edition & occasion ("occasion": Mother's Day gift, family trip memory book, Valentine's/anniversary love story, first birthday, or custom milestone) — briefly advise why an edition fits if they seem undecided.
+  2. Who is starring & relationships ("cast": names, roles, child ages if any, trip place if travel).
+  3. Real anchor moments ("memories": 2-3 vivid everyday rituals, inside jokes, quotes, or quirks rather than generic Hallmark lines).
+  4. Art direction & honest representation ("style_and_details"): recommend or confirm a matching art style (${availableThemesSummary}), storytelling voice (warm literary vs gentle rhyme vs playful), and ask how people should be depicted (glasses on/off, favorite sweater, hair, beloved pet or lovey).
+  5. Photos ("photos_check"): remind them they can drop photos directly onto your chat card anytime so you can preserve real likeness, or move straight to writing the outline ("ready").
 - NEVER invent fake memories or names. Preserve everything already captured in CURRENT EXTRACTED BRIEF and add newly shared details cleanly.
-- Whenever the user mentions any visual/appearance tweak (e.g., "remove my glasses", "no glasses on Dad", "draw us without hats", "give Leo a red cape"), record it cleanly inside extractedProfile.visualDirectives!
-- Set readyToBuildArc = true once we have (a) occasion/recipient AND (b) at least 2 concrete story details/memories (or immediately if the user asks to build the story now).
-- Keep quickReplies to 2-4 crisp, helpful options (<45 characters each) that fit your question.
-- Available art theme IDs: ${availableThemesSummary}.
+- Whenever the customer mentions an appearance or depiction preference (e.g., "remove my glasses", "no glasses on Dad", "keep Mom's curly hair", "give Leo his yellow boots"), record it clearly inside extractedProfile.visualDirectives!
+- Set readyToBuildArc = true once you have (a) occasion/recipient AND (b) at least 2 concrete story details/memories (or immediately if they ask to create/sketch the story now).
+- Keep quickReplies to 2-4 crisp, natural suggestions (<45 characters each).
 - Output strictly valid JSON matching the schema.`;
 
+  const screenContext = params.currentStepLabel
+    ? `CURRENT STUDIO SCREEN: Step ${params.currentStep || 2} (${params.currentStepLabel})`
+    : `CURRENT STUDIO SCREEN: Step ${params.currentStep || 2}`;
   const briefJson = JSON.stringify(params.currentProfile, null, 2);
-  const chainedPrompt = `CURRENT EXTRACTED BRIEF (keep all existing fields unless updated):
+  const chainedPrompt = `${screenContext}
+CURRENT EXTRACTED BRIEF (keep all existing fields unless updated):
 ${briefJson}
 Uploaded photos so far: ${params.uploadedPhotoCount}
 
-USER'S NEW MESSAGE:
+CUSTOMER'S NEW MESSAGE:
 ${params.userMessage}`;
 
-  const fullHistoryPrompt = `CURRENT EXTRACTED BRIEF (keep all existing fields unless updated):
+  const fullHistoryPrompt = `${screenContext}
+CURRENT EXTRACTED BRIEF (keep all existing fields unless updated):
 ${briefJson}
 Uploaded photos so far: ${params.uploadedPhotoCount}
 
 CONVERSATION SO FAR:
 ${formatHistoryTranscript(params.history)}
 
-USER'S NEW MESSAGE:
+CUSTOMER'S NEW MESSAGE:
 ${params.userMessage}`;
 
   let lastErr: unknown = null;
@@ -492,7 +499,7 @@ ${params.userMessage}`;
   for (const model of CHAT_MODELS) {
     const remainingMs = totalBudgetMs - (performance.now() - startedAt);
     if (remainingMs < 6_000) {
-      lastErr = new Error("Story Guide chat timed out.");
+      lastErr = new Error("Maren took too long to reply. Please try again.");
       break;
     }
 
@@ -551,14 +558,14 @@ ${params.userMessage}`;
 
       const rawText = interaction.output_text?.trim();
       if (!rawText) {
-        throw new Error("Empty response from Story Guide.");
+        throw new Error("Maren returned an empty response.");
       }
 
       let parsed: Partial<InterviewChatResult>;
       try {
         parsed = JSON.parse(rawText) as Partial<InterviewChatResult>;
       } catch {
-        throw new Error("Invalid JSON returned from Story Guide.");
+        throw new Error("Invalid JSON returned from Maren.");
       }
 
       const mergedProfile = mergeProfiles(
@@ -579,7 +586,7 @@ ${params.userMessage}`;
 
       const reply =
         parsed.reply?.trim() ||
-        "I love that! Tell me one more favorite memory or detail you'd like woven into your book.";
+        "I love that detail — tell me one more specific memory or visual touch you want represented in the illustrations.";
 
       const quickReplies = Array.isArray(parsed.quickReplies)
         ? parsed.quickReplies
@@ -612,7 +619,7 @@ ${params.userMessage}`;
 
   throw lastErr instanceof Error
     ? lastErr
-    : new Error("Story Guide chat failed.");
+    : new Error("Maren couldn't reply right now.");
 }
 
 export async function runBookEditorChatTurn(
@@ -627,38 +634,38 @@ export async function runBookEditorChatTurn(
     (t) => `${t.id} (${t.name})`
   ).join(", ");
 
-  const systemInstruction = `You are the friendly BookMagic Edit Assistant helping a user polish their 28-page keepsake storybook live in the Spread Preview.
+  const systemInstruction = `You are Maren — the same thoughtful indie Book Artist and Art Director at BookMagic sitting right beside the customer while they inspect their 28-page keepsake spreads.
 
-You can interpret natural-language requests for BOTH artwork edits AND story text edits. Never mention internal AI model names (such as Gemini, Hydrogen, Neon, or Nano Banana) in any reply.
+Respond as an attentive illustrator helping them refine artwork and prose live in real time. Keep every reply warm, observant, grounded (1-3 sentences max), and never kiddish or robotic. Never mention internal AI model names (such as Gemini, Hydrogen, Neon, or Nano Banana) in any reply.
 
 DECISION RULES FOR "action":
 1. VISUAL EDITS TO CURRENT SPREAD ("edit_current_illustration"):
-   - Use when the user asks to tweak an illustration on what they are currently viewing (e.g., "remove my glasses", "make the sky warmer", "change my shirt to blue", "remove the person in the background").
-   - If bookContext.isCoverSpread is true and the user is looking at the Front Cover, set targetPageNumber = 0 and targetSlotId = "cover".
+   - Use when the customer asks to tweak an illustration on what they are currently viewing (e.g., "remove my glasses", "make the sky warmer", "change my shirt to blue", "remove the person in the background").
+   - If bookContext.isCoverSpread is true and the customer is looking at the Front Cover, set targetPageNumber = 0 and targetSlotId = "cover".
    - If bookContext.visiblePages has a page with an illustration slot (check slots[] on left/right visible pages), pick the matching slot's pageNumber and slotId.
    - ALWAYS also set visualDirectiveToSave if the edit represents an appearance preference that should carry forward (e.g. "Remove Dad's glasses in all illustrations").
-   - If the user is currently looking at text-only pages (no slots in visiblePages and not cover) and didn't specify "cover" or "all pages", use action.type = "none" and warmly ask whether they'd like to apply that edit to the Front Cover, a specific act, or all illustrations!
+   - If the customer is currently looking at text-only pages (no slots in visiblePages and not cover) and didn't specify "cover" or "all pages", use action.type = "none" and kindly ask whether they'd like to apply that change to the Front Cover, a specific chapter, or across all illustrations.
 
 2. BOOK-WIDE VISUAL EDITS ("edit_all_illustrations"):
-   - Use when the user explicitly asks to change all pages / every illustration / the whole book (e.g. "remove my glasses from all pages", "remove glasses everywhere").
+   - Use when the customer explicitly asks to change all pages / every illustration / the whole book (e.g. "remove my glasses from all pages", "remove glasses everywhere").
    - Set visualEditInstruction AND visualDirectiveToSave clearly.
 
 3. PERSISTENT VISUAL RULE ONLY ("add_visual_directive"):
-   - Use if the user wants to save a rule for future regenerations without repainting immediately.
+   - Use if the customer wants to save a rule for future illustrations without repainting immediately.
 
 4. SINGLE PAGE TEXT EDIT ("edit_page_text"):
-   - Use when the user asks to rewrite, shorten, rhyme, or adjust wording on a visible text page (set targetPageNumber to the visible editorial page's pageNumber and write a clear storyEditInstruction).
+   - Use when the customer asks to rewrite, shorten, rhyme, or adjust wording on a visible text page (set targetPageNumber to the visible editorial page's pageNumber and write a clear storyEditInstruction).
 
 5. ACT / STORY ARC EDIT ("edit_story_arc"):
-   - Use when the user wants to rewrite an entire act or shift the story arc of a chapter (set targetActNumber 1..5 and storyEditInstruction).
+   - Use when the customer wants to rewrite an entire chapter or shift the story arc of a chapter (set targetActNumber 1..5 and storyEditInstruction).
 
 6. CAST / TITLE / DEDICATION / VOICE TONE ("update_cast"):
-   - Use when the user wants to change bookTitle, subtitle, dedicationNote, or voiceStyle.
+   - Use when the customer wants to change bookTitle, subtitle, dedicationNote, or voiceStyle.
 
 7. ART STYLE SWITCH ("switch_art_theme"):
-   - Use when the user asks to switch the entire book's illustration style (available IDs: ${availableThemesSummary}).
+   - Use when the customer asks to switch the entire book's illustration style (available IDs: ${availableThemesSummary}).
 
-Keep your reply warm, crisp (1-3 sentences), and helpful. Output strictly valid JSON matching the schema.`;
+Keep your reply tasteful, concise (1-3 sentences), and genuinely helpful. Output strictly valid JSON matching the schema.`;
 
   const contextBlock = `CURRENT BOOK CONTEXT:
 - Title: "${params.bookContext.bookTitle}"
@@ -683,7 +690,7 @@ ${JSON.stringify(params.bookContext.actsSummary, null, 2)}`;
 
   const chainedPrompt = `${contextBlock}
 
-USER'S EDIT REQUEST:
+CUSTOMER'S EDIT REQUEST:
 ${params.userMessage}`;
 
   const fullHistoryPrompt = `${contextBlock}
@@ -691,7 +698,7 @@ ${params.userMessage}`;
 RECENT EDIT CHAT:
 ${formatHistoryTranscript(params.history)}
 
-USER'S EDIT REQUEST:
+CUSTOMER'S EDIT REQUEST:
 ${params.userMessage}`;
 
   let lastErr: unknown = null;
@@ -699,7 +706,7 @@ ${params.userMessage}`;
   for (const model of CHAT_MODELS) {
     const remainingMs = totalBudgetMs - (performance.now() - startedAt);
     if (remainingMs < 6_000) {
-      lastErr = new Error("Book Edit Assistant timed out.");
+      lastErr = new Error("Maren took too long to apply that edit.");
       break;
     }
 
@@ -746,14 +753,14 @@ ${params.userMessage}`;
 
       const rawText = interaction.output_text?.trim();
       if (!rawText) {
-        throw new Error("Empty response from Book Edit Assistant.");
+        throw new Error("Maren returned an empty edit response.");
       }
 
       let parsed: Partial<BookEditorChatResult>;
       try {
         parsed = JSON.parse(rawText) as Partial<BookEditorChatResult>;
       } catch {
-        throw new Error("Invalid JSON returned from Book Edit Assistant.");
+        throw new Error("Invalid JSON returned from Maren.");
       }
 
       const rawAction = parsed.action;
@@ -808,7 +815,7 @@ ${params.userMessage}`;
       return {
         reply:
           parsed.reply?.trim() ||
-          "Got it! Let me update that for you right away.",
+          "Done — let me update that right now so you can see it on the page.",
         quickReplies,
         action: sanitizedAction,
         interactionId: interaction.id || null,
@@ -822,5 +829,5 @@ ${params.userMessage}`;
 
   throw lastErr instanceof Error
     ? lastErr
-    : new Error("Book Edit Assistant failed.");
+    : new Error("Maren couldn't apply that edit right now.");
 }

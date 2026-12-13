@@ -356,7 +356,7 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
             <span className="bm-how-num">Step 1</span>
             <h3>Share your story</h3>
             <p>
-              Chat with our Story Guide for a minute or drop in a few favorite
+              Chat with Maren, our book artist, or drop in a few favorite
               photos.
             </p>
           </div>

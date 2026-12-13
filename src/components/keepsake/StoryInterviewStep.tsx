@@ -14,21 +14,17 @@ import {
   Loader2,
   MessageCircleHeart,
   Plus,
-  Send,
-  Settings,
   Sparkles,
   Trash2,
   Wand2,
   X,
 } from "lucide-react";
-import { getAssetBase64ForAi } from "@/lib/keepsakeStorage";
+import { ARTIST_AVATAR_SRC, ARTIST_NAME } from "@/lib/artistPersona";
 import {
   CastMetadata,
   GeneratedStoryArc,
   ILLUSTRATION_THEMES,
   IllustrationThemeId,
-  InterviewChatMessage,
-  InterviewExtractedProfile,
   KeepsakeProject,
   LocalMediaAsset,
   OccasionId,
@@ -37,20 +33,19 @@ import {
   VoiceStyle,
   createInitialInterviewState,
   getIllustrationTheme,
+  getKeepsakeTheme,
   getOccasionSpec,
+  isVacationOccasion,
 } from "@/lib/keepsakeTypes";
-import {
-  buildLocalStoryArcFallback,
-  runLocalInterviewFallback,
-} from "@/lib/localInterviewFallback";
 import type { PhotoUploadProgress } from "./MilestoneActStep";
 
 interface StoryInterviewStepProps {
   project: KeepsakeProject;
   mediaMeta: Record<string, LocalMediaAsset>;
   previewUrls: Record<string, string>;
-  aiConnected: boolean;
-  customApiKey?: string;
+  artistChatOpen: boolean;
+  isBuildingArc: boolean;
+  arcError: string | null;
   uploadProgress?: PhotoUploadProgress | null;
   onUpdateInterview: (
     updater: (prev: StoryInterviewState) => StoryInterviewState,
@@ -62,10 +57,11 @@ interface StoryInterviewStepProps {
   onUpdateCast: (patch: Partial<CastMetadata>) => void;
   onAddMemoryPhotos: (files: FileList) => Promise<void>;
   onRemoveMemoryPhoto: (id: string) => void;
+  onBuildStoryArc: (revisionInstruction?: string) => Promise<void> | void;
   onApproveStoryArcAndIllustrate: (arc: GeneratedStoryArc) => void;
+  onOpenArtistChat: () => void;
   onSwitchToForm: () => void;
   onBackHome: () => void;
-  onOpenSettings: () => void;
 }
 
 const ARC_EDIT_SUGGESTIONS = [
@@ -73,16 +69,6 @@ const ARC_EDIT_SUGGESTIONS = [
   "Switch to rhyme",
   "Make it warmer",
 ];
-
-function createChatMessageId(prefix: string): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
-  }
-  return `${prefix}-${performance.now().toFixed(3).replace(".", "")}`;
-}
 
 function dedupeStrings(items: (string | undefined | null)[]): string[] {
   const seen = new Set<string>();
@@ -99,34 +85,6 @@ function dedupeStrings(items: (string | undefined | null)[]): string[] {
   return out;
 }
 
-function buildCastPatchFromProfile(
-  profile: InterviewExtractedProfile,
-  currentCast: CastMetadata
-): Partial<CastMetadata> {
-  const directives = dedupeStrings([
-    ...(currentCast.visualDirectives || []),
-    ...(profile.visualDirectives || []),
-  ]);
-  return {
-    ...(profile.occasionLabel ? { occasionLabel: profile.occasionLabel } : {}),
-    ...(profile.recipientName ? { recipientName: profile.recipientName } : {}),
-    ...(profile.recipientRole ? { recipientRole: profile.recipientRole } : {}),
-    ...(profile.creatorName ? { creatorName: profile.creatorName } : {}),
-    ...(profile.childName ? { childName: profile.childName } : {}),
-    ...(profile.childAgeOnTrip ? { childAgeOnTrip: profile.childAgeOnTrip } : {}),
-    ...(profile.tripDestination ? { tripDestination: profile.tripDestination } : {}),
-    ...(profile.tripDates ? { tripDates: profile.tripDates } : {}),
-    ...(profile.travelBuddy ? { travelBuddy: profile.travelBuddy } : {}),
-    ...(profile.suggestedTitle ? { bookTitle: profile.suggestedTitle } : {}),
-    ...(profile.suggestedSubtitle ? { subtitle: profile.suggestedSubtitle } : {}),
-    ...(profile.illustrationThemeId
-      ? { illustrationThemeId: profile.illustrationThemeId }
-      : {}),
-    ...(profile.voiceStyle ? { voiceStyle: profile.voiceStyle } : {}),
-    visualDirectives: directives,
-  };
-}
-
 function formatVoiceLabel(voiceStyle: VoiceStyle): string {
   if (voiceStyle === "gentle_rhyme") return "Bedtime Rhyme";
   if (voiceStyle === "conversational") return "Playful";
@@ -135,19 +93,20 @@ function formatVoiceLabel(voiceStyle: VoiceStyle): string {
 
 export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
   project,
-  mediaMeta,
   previewUrls,
-  aiConnected,
-  customApiKey,
+  artistChatOpen,
+  isBuildingArc,
+  arcError,
   uploadProgress,
   onUpdateInterview,
   onUpdateCast,
   onAddMemoryPhotos,
   onRemoveMemoryPhoto,
+  onBuildStoryArc,
   onApproveStoryArcAndIllustrate,
+  onOpenArtistChat,
   onSwitchToForm,
   onBackHome,
-  onOpenSettings,
 }) => {
   const interview = useMemo(
     () =>
@@ -156,16 +115,10 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
     [project.interview, project.occasion, project.cast]
   );
 
-  const [activeTab, setActiveTab] = useState<"chat" | "arc">(
-    interview.storyArc ? "arc" : "chat"
+  const [activeTab, setActiveTab] = useState<"blueprint" | "arc">(
+    interview.storyArc ? "arc" : "blueprint"
   );
-  const [inputText, setInputText] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
-  const [pendingAssetIds, setPendingAssetIds] = useState<string[]>([]);
   const [newDirectiveText, setNewDirectiveText] = useState("");
-  const [isBuildingArc, setIsBuildingArc] = useState(false);
-  const [arcError, setArcError] = useState<string | null>(null);
   const [arcRevisionInput, setArcRevisionInput] = useState("");
   const [showBriefExtras, setShowBriefExtras] = useState(false);
   const [showArcExtras, setShowArcExtras] = useState(false);
@@ -177,36 +130,28 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
   >({});
   const [dragOver, setDragOver] = useState(false);
 
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const knownPhotoIdsRef = useRef<Set<string>>(
-    new Set((project.memoryPhotos || []).map((m) => m.assetId))
-  );
-  const attachNextNewPhotosRef = useRef(false);
+  const hadOutlineRef = useRef(Boolean(interview.storyArc));
+
+  useEffect(() => {
+    const hasNow = Boolean(interview.storyArc);
+    if (hasNow && !hadOutlineRef.current) {
+      setActiveTab("arc");
+    } else if (!hasNow && hadOutlineRef.current) {
+      setActiveTab("blueprint");
+    }
+    hadOutlineRef.current = hasNow;
+  }, [interview.storyArc]);
 
   const memoryPhotos = useMemo(
     () => project.memoryPhotos || [],
     [project.memoryPhotos]
   );
 
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [interview.messages.length, isSending]);
-
-  // Auto-attach newly uploaded photos from chat composer
-  useEffect(() => {
-    const currentIds = memoryPhotos.map((m) => m.assetId);
-    const added = currentIds.filter((id) => !knownPhotoIdsRef.current.has(id));
-    knownPhotoIdsRef.current = new Set(currentIds);
-
-    if (added.length > 0 && attachNextNewPhotosRef.current) {
-      attachNextNewPhotosRef.current = false;
-      setPendingAssetIds((prev) => Array.from(new Set([...prev, ...added])));
-    }
-  }, [memoryPhotos]);
-
   const activeOccasion = interview.extractedProfile.occasion || project.occasion;
+  const isMemoryBook = isVacationOccasion(activeOccasion);
   const occasionSpec = getOccasionSpec(activeOccasion);
+  const activePaper = getKeepsakeTheme(project.cast.themeId);
   const activeArtTheme = getIllustrationTheme(
     project.cast.illustrationThemeId ||
       interview.extractedProfile.illustrationThemeId
@@ -227,12 +172,13 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
   const canBuildArc =
     userMessagesCount >= 1 ||
     (interview.extractedProfile.keyMemories?.length || 0) > 0 ||
-    Boolean(project.cast.recipientName.trim() || project.cast.childName.trim()) ||
+    Boolean(
+      project.cast.recipientName.trim() || project.cast.childName.trim()
+    ) ||
     memoryPhotos.length > 0;
 
-  const handleUploadFromChat = async (files: FileList | null) => {
+  const handleUploadPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    attachNextNewPhotosRef.current = true;
     await onAddMemoryPhotos(files);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -270,337 +216,6 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
     );
   };
 
-  const handleSendMessage = async (overrideText?: string) => {
-    const trimmed = (overrideText ?? inputText).trim();
-    const attached = [...pendingAssetIds];
-    if ((!trimmed && attached.length === 0) || isSending) return;
-
-    const messageContent =
-      trimmed ||
-      `I uploaded ${attached.length} ${
-        attached.length === 1 ? "photo" : "photos"
-      } for our book!`;
-
-    const userMsg: InterviewChatMessage = {
-      id: createChatMessageId("msg-user"),
-      role: "user",
-      content: messageContent,
-      createdAt: new Date().toISOString(),
-      ...(attached.length > 0 ? { attachedAssetIds: attached } : {}),
-    };
-
-    if (!overrideText) setInputText("");
-    setPendingAssetIds([]);
-    setChatError(null);
-    setIsSending(true);
-
-    const historyBeforeSend = interview.messages;
-    onUpdateInterview((prev) => ({
-      ...prev,
-      messages: [...prev.messages, userMsg],
-    }));
-
-    try {
-      if (!aiConnected) {
-        await new Promise((r) => setTimeout(r, 220));
-        const local = runLocalInterviewFallback(
-          messageContent,
-          interview.extractedProfile,
-          userMessagesCount + 1,
-          memoryPhotos.length
-        );
-        const assistantMsg: InterviewChatMessage = {
-          id: createChatMessageId("msg-ai"),
-          role: "assistant",
-          content: local.reply,
-          createdAt: new Date().toISOString(),
-          quickReplies: local.quickReplies,
-          model: local.model,
-        };
-        const castPatch = buildCastPatchFromProfile(
-          local.extractedProfile,
-          project.cast
-        );
-        onUpdateInterview(
-          (prev) => ({
-            ...prev,
-            messages: [...prev.messages, assistantMsg],
-            stage: local.stage,
-            progressPercent: local.progressPercent,
-            readyToBuildArc: local.readyToBuildArc,
-            extractedProfile: local.extractedProfile,
-          }),
-          {
-            occasion: local.extractedProfile.occasion,
-            castPatch,
-          }
-        );
-        return;
-      }
-
-      const inlineImages = (
-        await Promise.all(
-          attached.slice(0, 2).map(async (assetId) => {
-            const b64 = await getAssetBase64ForAi(assetId, 384).catch(
-              () => null
-            );
-            if (!b64) return null;
-            return {
-              base64: b64.base64,
-              mimeType: b64.mimeType,
-              label: mediaMeta[assetId]?.locationName || undefined,
-            };
-          })
-        )
-      ).filter((x): x is NonNullable<typeof x> => Boolean(x));
-
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (customApiKey?.trim()) {
-        headers["x-gemini-api-key"] = customApiKey.trim();
-      }
-
-      const res = await fetch("/api/story-chat", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          mode: "interview",
-          userMessage: messageContent,
-          history: historyBeforeSend.map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-          currentProfile: {
-            ...interview.extractedProfile,
-            visualDirectives: combinedDirectives,
-          },
-          uploadedPhotoCount: memoryPhotos.length,
-          attachedImages: inlineImages,
-          previousInteractionId: interview.lastInteractionId || null,
-          apiKey: customApiKey?.trim() || undefined,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(
-          data?.error || `Story Guide reply failed (HTTP ${res.status}).`
-        );
-      }
-
-      const assistantMsg: InterviewChatMessage = {
-        id: createChatMessageId("msg-ai"),
-        role: "assistant",
-        content: data.reply,
-        createdAt: new Date().toISOString(),
-        quickReplies: Array.isArray(data.quickReplies) ? data.quickReplies : [],
-        model: data.model,
-      };
-
-      const nextProfile: InterviewExtractedProfile =
-        data.extractedProfile || interview.extractedProfile;
-      const castPatch = buildCastPatchFromProfile(nextProfile, project.cast);
-
-      onUpdateInterview(
-        (prev) => ({
-          ...prev,
-          messages: [...prev.messages, assistantMsg],
-          stage: data.stage || prev.stage,
-          progressPercent:
-            typeof data.progressPercent === "number"
-              ? data.progressPercent
-              : prev.progressPercent,
-          readyToBuildArc: Boolean(data.readyToBuildArc),
-          lastInteractionId: data.interactionId || prev.lastInteractionId,
-          extractedProfile: nextProfile,
-        }),
-        {
-          occasion: nextProfile.occasion,
-          castPatch,
-        }
-      );
-    } catch (err) {
-      setChatError(
-        err instanceof Error
-          ? err.message
-          : "Could not reach the Story Guide right now."
-      );
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const handleBuildOrReviseStoryArc = async (revisionInstruction?: string) => {
-    if (isBuildingArc) return;
-    setIsBuildingArc(true);
-    setArcError(null);
-    const cleanRev = revisionInstruction?.trim();
-
-    try {
-      if (!aiConnected) {
-        await new Promise((r) => setTimeout(r, 320));
-        const localArc = buildLocalStoryArcFallback(
-          project,
-          {
-            ...interview.extractedProfile,
-            visualDirectives: combinedDirectives,
-          },
-          cleanRev
-        );
-        onUpdateInterview(
-          (prev) => ({
-            ...prev,
-            storyArc: localArc,
-            readyToBuildArc: true,
-            progressPercent: 100,
-            stage: "ready",
-            extractedProfile: {
-              ...prev.extractedProfile,
-              visualDirectives: localArc.updatedVisualDirectives,
-            },
-          }),
-          {
-            castPatch: {
-              bookTitle: localArc.bookTitle,
-              subtitle: localArc.subtitle,
-              dedicationNote: localArc.dedicationNote,
-              visualDirectives: localArc.updatedVisualDirectives,
-            },
-          }
-        );
-        if (cleanRev) setArcRevisionInput("");
-        setActiveTab("arc");
-        return;
-      }
-
-      const samplePhotos = (
-        await Promise.all(
-          memoryPhotos.slice(0, 5).map(async (m) => {
-            const b64 = await getAssetBase64ForAi(m.assetId, 384).catch(
-              () => null
-            );
-            if (!b64) return null;
-            return {
-              base64: b64.base64,
-              mimeType: b64.mimeType,
-              label:
-                m.caption ||
-                mediaMeta[m.assetId]?.locationName ||
-                undefined,
-            };
-          })
-        )
-      ).filter((x): x is NonNullable<typeof x> => Boolean(x));
-
-      const photoSignals = memoryPhotos.slice(0, 12).map((m) => {
-        const meta = mediaMeta[m.assetId];
-        return {
-          capturedAt: meta?.capturedAt || null,
-          locationName: meta?.locationName || null,
-          gps: meta?.gps || null,
-          caption: m.caption || undefined,
-        };
-      });
-
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (customApiKey?.trim()) {
-        headers["x-gemini-api-key"] = customApiKey.trim();
-      }
-
-      const res = await fetch("/api/build-story-arc", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          occasion: activeOccasion,
-          cast: {
-            ...project.cast,
-            visualDirectives: combinedDirectives,
-          },
-          interviewMessages: interview.messages.map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-          extractedProfile: {
-            ...interview.extractedProfile,
-            visualDirectives: combinedDirectives,
-          },
-          photoSignals,
-          samplePhotos,
-          currentStoryArc: cleanRev ? interview.storyArc || null : null,
-          revisionInstruction: cleanRev || undefined,
-          apiKey: customApiKey?.trim() || undefined,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(
-          data?.error || `Could not write the story outline (HTTP ${res.status}).`
-        );
-      }
-
-      const nextDirectives = dedupeStrings([
-        ...combinedDirectives,
-        ...(Array.isArray(data.updatedVisualDirectives)
-          ? data.updatedVisualDirectives
-          : []),
-      ]);
-
-      const builtArc: GeneratedStoryArc = {
-        bookTitle: data.bookTitle || project.cast.bookTitle,
-        subtitle: data.subtitle || project.cast.subtitle,
-        arcSummary: data.arcSummary || "",
-        emotionalTheme: data.emotionalTheme || "",
-        visualStyleNotes: data.visualStyleNotes || "",
-        dedicationNote: data.dedicationNote || project.cast.dedicationNote,
-        coverScenePrompt: data.coverScenePrompt || "",
-        closingScenePrompt: data.closingScenePrompt || "",
-        acts: data.acts,
-        model: data.model,
-        generatedAt: data.generatedAt || new Date().toISOString(),
-      };
-
-      onUpdateInterview(
-        (prev) => ({
-          ...prev,
-          storyArc: builtArc,
-          readyToBuildArc: true,
-          progressPercent: 100,
-          stage: "ready",
-          extractedProfile: {
-            ...prev.extractedProfile,
-            suggestedTitle: builtArc.bookTitle,
-            suggestedSubtitle: builtArc.subtitle,
-            visualDirectives: nextDirectives,
-          },
-        }),
-        {
-          occasion: activeOccasion,
-          castPatch: {
-            bookTitle: builtArc.bookTitle,
-            subtitle: builtArc.subtitle,
-            dedicationNote: builtArc.dedicationNote,
-            visualDirectives: nextDirectives,
-          },
-        }
-      );
-
-      if (cleanRev) setArcRevisionInput("");
-      setActiveTab("arc");
-    } catch (err) {
-      setArcError(
-        err instanceof Error
-          ? err.message
-          : "Could not create your story right now."
-      );
-    } finally {
-      setIsBuildingArc(false);
-    }
-  };
-
   const handlePatchStoryArc = (patch: Partial<GeneratedStoryArc>) => {
     onUpdateInterview((prev) => {
       if (!prev.storyArc) return prev;
@@ -627,12 +242,11 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
     });
   };
 
-  const lastAssistantIdx = useMemo(() => {
-    for (let i = interview.messages.length - 1; i >= 0; i--) {
-      if (interview.messages[i].role === "assistant") return i;
-    }
-    return -1;
-  }, [interview.messages]);
+  const handleRunRevision = async (rev?: string) => {
+    const clean = (rev ?? arcRevisionInput).trim();
+    await onBuildStoryArc(clean || undefined);
+    if (rev === undefined && clean) setArcRevisionInput("");
+  };
 
   const starringNames = [
     project.cast.recipientName || interview.extractedProfile.recipientName,
@@ -642,33 +256,61 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
     .filter(Boolean)
     .join(" · ");
 
+  const firstUploadedPhotoUrl =
+    memoryPhotos.length > 0 ? previewUrls[memoryPhotos[0].assetId] : undefined;
+  const coverPreviewImg =
+    firstUploadedPhotoUrl ||
+    (isMemoryBook ? "/images/cover-adventure.jpg" : "/images/valentine/cover.jpg");
+
+  const coverByline = isMemoryBook
+    ? `Saved for ${project.cast.childName.trim() || "Our Little Explorer"} by ${
+        project.cast.creatorName.trim() || "Mom & Dad"
+      }`
+    : `For ${project.cast.recipientName.trim() || "Mom"} · Love, ${
+        project.cast.creatorName.trim() || "Us"
+      }`;
+
   return (
-    <div className="bm-chat-shell">
+    <div
+      className={`bm-chat-shell bm-studio-canvas ${
+        artistChatOpen ? "has-floating-chat" : ""
+      }`}
+    >
       <input
         ref={fileInputRef}
         type="file"
         accept="image/*"
         multiple
         hidden
-        onChange={(e) => void handleUploadFromChat(e.target.files)}
+        onChange={(e) => void handleUploadPhotos(e.target.files)}
       />
 
-      {/* Top Navigation & Mode Bar */}
+      {/* Top Navigation & Stage Switcher */}
       <div className="bm-chat-topbar">
-        <button type="button" className="ks-btn ks-btn-ghost ks-btn-xs" onClick={onBackHome}>
+        <button
+          type="button"
+          className="ks-btn ks-btn-ghost ks-btn-xs"
+          onClick={onBackHome}
+        >
           <ArrowLeft size={14} /> Back
         </button>
 
         {interview.storyArc && (
-          <div className="bm-chat-tabs" role="tablist" aria-label="Story creation stages">
+          <div
+            className="bm-chat-tabs"
+            role="tablist"
+            aria-label="Story studio views"
+          >
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === "chat"}
-              className={`bm-chat-tab ${activeTab === "chat" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("chat")}
+              aria-selected={activeTab === "blueprint"}
+              className={`bm-chat-tab ${
+                activeTab === "blueprint" ? "is-active" : ""
+              }`}
+              onClick={() => setActiveTab("blueprint")}
             >
-              <MessageCircleHeart size={14} /> 1. Story Chat
+              <BookOpen size={14} /> 1. Book Blueprint
             </button>
             <button
               type="button"
@@ -682,38 +324,112 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
           </div>
         )}
 
-        <button
-          type="button"
-          className="ks-btn ks-btn-ghost ks-btn-xs"
-          onClick={onSwitchToForm}
-        >
-          Use quick form
-        </button>
-      </div>
-
-      {!aiConnected && (
-        <div className="bm-chat-preview-banner">
-          <span>
-            <strong>Preview Mode</strong> — Add your studio key in Settings for
-            live writing &amp; custom illustrations.
-          </span>
+        <div className="bm-studio-topbar-right">
+          {!artistChatOpen && (
+            <button
+              id="canvas-ask-maren-btn"
+              type="button"
+              className="ks-btn ks-btn-secondary ks-btn-xs"
+              onClick={onOpenArtistChat}
+            >
+              <img
+                src={ARTIST_AVATAR_SRC}
+                alt=""
+                className="bm-btn-mini-avatar"
+              />
+              Ask {ARTIST_NAME}
+            </button>
+          )}
           <button
             type="button"
-            className="ks-btn ks-btn-secondary ks-btn-xs"
-            onClick={onOpenSettings}
+            className="ks-btn ks-btn-ghost ks-btn-xs"
+            onClick={onSwitchToForm}
           >
-            <Settings size={13} /> Settings
+            Use quick form
           </button>
         </div>
-      )}
+      </div>
 
       {/* =================================================================== */}
-      {/* TAB 1: CONVERSATIONAL STORY GUIDE                                   */}
+      {/* VIEW 1: CALM LIVE BOOK BLUEPRINT CANVAS (reacts live as Maren chats)*/}
       {/* =================================================================== */}
-      {activeTab === "chat" && (
-        <div className="bm-chat-grid">
+      {(!interview.storyArc || activeTab === "blueprint") && (
+        <div className="bm-blueprint-grid">
+          {/* Left: Live 3D Hardcover Canvas */}
           <section
-            className={`bm-chat-panel ${dragOver ? "is-dragover" : ""}`}
+            className="bm-blueprint-cover-card"
+            aria-label="Live Hardcover Canvas"
+          >
+            <div className="bm-blueprint-cover-head">
+              <div>
+                <span className="bm-step-eyebrow" style={{ marginBottom: 4 }}>
+                  Live Book Canvas &middot; {occasionSpec.badge}
+                </span>
+                <h2>{project.cast.bookTitle || occasionSpec.title}</h2>
+              </div>
+              {!artistChatOpen && (
+                <button
+                  type="button"
+                  className="ks-btn ks-btn-ghost ks-btn-xs"
+                  onClick={onOpenArtistChat}
+                >
+                  <MessageCircleHeart size={14} /> Chat with {ARTIST_NAME}
+                </button>
+              )}
+            </div>
+
+            <div className="bm-blueprint-cover-stage">
+              <div
+                className="bm-live-book"
+                style={{ background: activePaper.paperHex }}
+              >
+                <div className="bm-book-spine" />
+                <img
+                  src={coverPreviewImg}
+                  alt="Book cover preview"
+                  className="bm-live-book-img"
+                />
+                <div className="bm-live-book-overlay">
+                  <span
+                    className="bm-live-book-kicker"
+                    style={{ background: activePaper.accentHex }}
+                  >
+                    {isMemoryBook
+                      ? project.cast.tripDestination?.trim() || "Memory Imprint"
+                      : project.cast.occasionLabel || occasionSpec.badge}
+                  </span>
+                  <div className="bm-live-book-text">
+                    <h2>{project.cast.bookTitle || occasionSpec.title}</h2>
+                    <p>
+                      {project.cast.subtitle ||
+                        "Personal details unfold here as we shape the story."}
+                    </p>
+                    <span className="bm-live-book-byline">{coverByline}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bm-live-meta" style={{ maxWidth: 320 }}>
+                <div>
+                  <strong>{activeArtTheme.name}</strong>
+                  <span>Art Style</span>
+                </div>
+                <div>
+                  <strong>8.5&quot; &times; 8.5&quot;</strong>
+                  <span>Hardcover</span>
+                </div>
+                <div>
+                  <strong>28 Pages</strong>
+                  <span>Full Color</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Right: Structured Book Blueprint & Controls */}
+          <aside
+            className={`bm-chat-brief ${dragOver ? "is-drag-over" : ""}`}
+            aria-label="Your Book Blueprint"
             onDragOver={(e) => {
               e.preventDefault();
               setDragOver(true);
@@ -722,231 +438,25 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             onDrop={(e) => {
               e.preventDefault();
               setDragOver(false);
-              void handleUploadFromChat(e.dataTransfer.files);
+              if (e.dataTransfer.files?.length) {
+                void handleUploadPhotos(e.dataTransfer.files);
+              }
             }}
           >
-            <div className="bm-chat-panel-head">
-              <div className="bm-chat-guide-id">
-                <span className="bm-chat-avatar">
-                  <MessageCircleHeart size={18} />
-                </span>
-                <div>
-                  <div className="bm-chat-title-row">
-                    <h2>Story Guide</h2>
-                  </div>
-                  <p>
-                    Share names, memories, and photos — we&apos;ll turn them into
-                    a book.
-                  </p>
-                </div>
-              </div>
-              <div className="bm-chat-progress-meta">
-                <span>{interview.progressPercent}% ready</span>
-                <div className="bm-chat-progress-track">
-                  <div
-                    className="bm-chat-progress-fill"
-                    style={{ width: `${Math.max(10, interview.progressPercent)}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Messages Thread */}
-            <div className="bm-chat-messages" aria-live="polite">
-              {interview.messages.map((msg, idx) => (
-                <div
-                  key={msg.id}
-                  className={`bm-chat-msg-row ${
-                    msg.role === "user" ? "is-user" : "is-assistant"
-                  }`}
-                >
-                  <div className={`bm-chat-bubble is-${msg.role}`}>
-                    <p>{msg.content}</p>
-                    {msg.attachedAssetIds && msg.attachedAssetIds.length > 0 && (
-                      <div className="bm-chat-msg-photos">
-                        {msg.attachedAssetIds.map((aid) =>
-                          previewUrls[aid] ? (
-                            <img
-                              key={aid}
-                              src={previewUrls[aid]}
-                              alt="Uploaded family memory"
-                            />
-                          ) : null
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {msg.role === "assistant" &&
-                    idx === lastAssistantIdx &&
-                    msg.quickReplies &&
-                    msg.quickReplies.length > 0 &&
-                    !isSending && (
-                      <div className="bm-chat-quick-replies">
-                        {msg.quickReplies.map((qr) => (
-                          <button
-                            key={qr}
-                            type="button"
-                            className="ks-chip"
-                            onClick={() => void handleSendMessage(qr)}
-                          >
-                            {qr}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                </div>
-              ))}
-
-              {isSending && (
-                <div className="bm-chat-msg-row is-assistant">
-                  <div className="bm-chat-bubble is-assistant is-typing">
-                    <Loader2 size={15} className="ks-spin" />
-                    <span>Thinking...</span>
-                  </div>
-                </div>
-              )}
-
-              <div ref={chatEndRef} />
-            </div>
-
-            {chatError && (
-              <div className="ks-inline-alert" style={{ margin: "0 16px 10px" }}>
-                <AlertTriangle size={14} /> <span>{chatError}</span>
-              </div>
-            )}
-
-            {arcError && (
-              <div className="ks-inline-alert" style={{ margin: "0 16px 10px" }}>
-                <AlertTriangle size={14} /> <span>{arcError}</span>
-              </div>
-            )}
-
-            {/* Inline Ready Action Bar */}
-            {interview.readyToBuildArc && canBuildArc && (
-              <div className="bm-chat-ready-bar">
-                <span>
-                  <Check size={14} /> Your story details are ready!
-                </span>
-                <button
-                  id="chat-inline-create-story-btn"
-                  type="button"
-                  className="ks-btn ks-btn-primary ks-btn-xs"
-                  disabled={isBuildingArc}
-                  onClick={() => void handleBuildOrReviseStoryArc()}
-                >
-                  {isBuildingArc ? (
-                    <>
-                      <Loader2 size={13} className="ks-spin" /> Writing your
-                      story...
-                    </>
-                  ) : (
-                    <>
-                      {interview.storyArc ? "Update My Story" : "Create My Story"}{" "}
-                      <ArrowRight size={13} />
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {/* Pending Photo Attachments Preview */}
-            {pendingAssetIds.length > 0 && (
-              <div className="bm-chat-pending-strip">
-                <span>Attached to next message:</span>
-                <div className="bm-chat-pending-thumbs">
-                  {pendingAssetIds.map((aid) => (
-                    <div key={aid} className="bm-chat-pending-thumb">
-                      {previewUrls[aid] && (
-                        <img src={previewUrls[aid]} alt="Attached preview" />
-                      )}
-                      <button
-                        type="button"
-                        aria-label="Detach photo from message"
-                        onClick={() =>
-                          setPendingAssetIds((prev) =>
-                            prev.filter((id) => id !== aid)
-                          )
-                        }
-                      >
-                        <X size={11} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Composer */}
-            <form
-              className="bm-chat-composer"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSendMessage();
-              }}
-            >
-              <button
-                type="button"
-                className="ks-btn ks-btn-ghost ks-btn-icon bm-composer-photo-btn"
-                title="Upload family photos"
-                aria-label="Upload family photos"
-                disabled={Boolean(uploadProgress?.active)}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {uploadProgress?.active ? (
-                  <Loader2 size={17} className="ks-spin" />
-                ) : (
-                  <ImagePlus size={17} />
-                )}
-                {memoryPhotos.length > 0 && (
-                  <span className="bm-composer-photo-count">
-                    {memoryPhotos.length}
-                  </span>
-                )}
-              </button>
-
-              <textarea
-                id="story-chat-input"
-                rows={1}
-                value={inputText}
-                placeholder="Type a reply or upload photos..."
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSendMessage();
-                  }
-                }}
-              />
-
-              <button
-                id="story-chat-send-btn"
-                type="submit"
-                className="ks-btn ks-btn-primary bm-composer-send-btn"
-                disabled={
-                  isSending ||
-                  (!inputText.trim() && pendingAssetIds.length === 0)
-                }
-              >
-                <Send size={15} /> <span className="bm-send-label">Send</span>
-              </button>
-            </form>
-          </section>
-
-          {/* Right: Calm, Uncluttered Book Summary Sidebar */}
-          <aside className="bm-chat-brief" aria-label="Your Book">
             <div className="bm-brief-head">
               <div>
-                <span className="bm-step-eyebrow">Your Book</span>
+                <span className="bm-step-eyebrow">Your Blueprint</span>
                 <h3>{project.cast.bookTitle || occasionSpec.title}</h3>
               </div>
-              <span className="ks-count-badge">{occasionSpec.badge}</span>
+              <span className="bm-chat-pct-pill">
+                {interview.progressPercent}% ready
+              </span>
             </div>
 
             <div className="bm-brief-facts">
               <div className="bm-brief-fact">
                 <span>Starring</span>
-                <strong>{starringNames || "Share names in chat"}</strong>
+                <strong>{starringNames || `Share names with ${ARTIST_NAME}`}</strong>
               </div>
               {(project.cast.tripDestination ||
                 interview.extractedProfile.tripDestination) && (
@@ -974,6 +484,12 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                   <ImagePlus size={13} /> Add Photos
                 </button>
               </div>
+              {uploadProgress && uploadProgress.active && (
+                <span className="bm-brief-empty">
+                  Importing {uploadProgress.processed}/{uploadProgress.total}{" "}
+                  photos…
+                </span>
+              )}
               {memoryPhotos.length > 0 ? (
                 <div className="bm-brief-photo-grid">
                   {memoryPhotos.slice(0, 8).map((item) => (
@@ -996,12 +512,12 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                 </div>
               ) : (
                 <p className="bm-brief-empty">
-                  Optional — add photos now or anytime later.
+                  Drop family photos here or on {ARTIST_NAME}&apos;s card anytime.
                 </p>
               )}
             </div>
 
-            {/* Active Visual Notes (only visible if user added any) */}
+            {/* Active Visual Representation Notes */}
             {combinedDirectives.length > 0 && (
               <div className="bm-brief-block">
                 <span className="bm-mini-label" style={{ marginBottom: 0 }}>
@@ -1024,7 +540,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               </div>
             )}
 
-            {/* Collapsible Customize Style & Details Accordion */}
+            {/* Collapsible Style & Memories Accordion */}
             <div className="bm-brief-accordion">
               <button
                 type="button"
@@ -1063,7 +579,8 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                             }`}
                             onClick={() =>
                               onUpdateCast({
-                                illustrationThemeId: art.id as IllustrationThemeId,
+                                illustrationThemeId:
+                                  art.id as IllustrationThemeId,
                               })
                             }
                           >
@@ -1120,7 +637,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                       </ul>
                     ) : (
                       <p className="bm-brief-empty">
-                        Memories you share in chat collect here automatically.
+                        Memories shared with {ARTIST_NAME} collect here automatically.
                       </p>
                     )}
                   </div>
@@ -1155,6 +672,12 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               )}
             </div>
 
+            {arcError && (
+              <div className="ks-inline-alert" style={{ marginTop: 10 }}>
+                <AlertTriangle size={14} /> <span>{arcError}</span>
+              </div>
+            )}
+
             {/* Primary CTA */}
             <div className="bm-brief-cta">
               <button
@@ -1164,23 +687,25 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                   interview.readyToBuildArc ? "is-ready-pulse" : ""
                 }`}
                 disabled={!canBuildArc || isBuildingArc}
-                onClick={() => void handleBuildOrReviseStoryArc()}
+                onClick={() => void onBuildStoryArc()}
               >
                 {isBuildingArc ? (
                   <>
-                    <Loader2 size={16} className="ks-spin" /> Writing your
+                    <Loader2 size={16} className="ks-spin" /> Sketching your
                     story...
                   </>
                 ) : (
                   <>
                     <Sparkles size={16} />{" "}
-                    {interview.storyArc ? "Update My Story" : "Create My Story"}
+                    {interview.storyArc
+                      ? "Update Story Outline"
+                      : "Create My Story"}
                   </>
                 )}
               </button>
               {!canBuildArc && (
                 <span className="bm-brief-hint">
-                  Send one quick reply in chat to create your story.
+                  Share one note with {ARTIST_NAME} to create your story.
                 </span>
               )}
             </div>
@@ -1189,7 +714,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: CLEAN EDITORIAL STORY OUTLINE & CLICK-TO-EDIT CHAPTERS       */}
+      {/* VIEW 2: CLEAN EDITORIAL STORY OUTLINE & CLICK-TO-EDIT CHAPTERS      */}
       {/* =================================================================== */}
       {activeTab === "arc" && interview.storyArc && (
         <div className="bm-arc-shell">
@@ -1314,11 +839,11 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             )}
           </div>
 
-          {/* Ask for a Change Bar */}
+          {/* Quick Revision Bar */}
           <div className="bm-arc-edit-bar">
             <div className="bm-arc-edit-head">
               <strong>
-                <Wand2 size={15} /> Want to tweak anything?
+                <Wand2 size={15} /> Want to adjust the tone or details?
               </strong>
             </div>
 
@@ -1327,7 +852,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (arcRevisionInput.trim()) {
-                  void handleBuildOrReviseStoryArc(arcRevisionInput);
+                  void handleRunRevision();
                 }
               }}
             >
@@ -1363,7 +888,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                   type="button"
                   className="ks-chip"
                   disabled={isBuildingArc}
-                  onClick={() => void handleBuildOrReviseStoryArc(chip)}
+                  onClick={() => void handleRunRevision(chip)}
                 >
                   {chip}
                 </button>
@@ -1418,7 +943,11 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                       <h4>{act.chapterTitle}</h4>
                       <p>{act.polishedBeat1}</p>
                       <p>{act.polishedBeat2}</p>
-                      {act.pullQuote && <blockquote>{act.pullQuote}</blockquote>}
+                      {act.pullQuote && (
+                        <blockquote className="bm-arc-quote">
+                          {act.pullQuote}
+                        </blockquote>
+                      )}
                     </div>
                   ) : (
                     <div className="bm-arc-edit-fields">
@@ -1533,7 +1062,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             })}
           </div>
 
-          {/* Compact Photo Strip before Illustrating */}
+          {/* Photo Strip */}
           <div className="bm-arc-photo-strip">
             <div>
               <strong>Inspiration Photos ({memoryPhotos.length})</strong>
@@ -1567,9 +1096,9 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             <button
               type="button"
               className="ks-btn ks-btn-ghost"
-              onClick={() => setActiveTab("chat")}
+              onClick={() => setActiveTab("blueprint")}
             >
-              <ArrowLeft size={15} /> Back to Chat
+              <ArrowLeft size={15} /> Back to Blueprint
             </button>
 
             <button

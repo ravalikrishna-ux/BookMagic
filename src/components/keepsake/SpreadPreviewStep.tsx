@@ -29,12 +29,9 @@ import {
 } from "@/lib/jobTypes";
 import { runPreflightChecks } from "@/lib/keepsakePaginator";
 import {
-  ActInput,
   BookPageSpec,
-  CastMetadata,
   ILLUSTRATION_THEMES,
   IllustrationThemeId,
-  InterviewChatMessage,
   KeepsakeProject,
   LocalMediaAsset,
   PhotoSlotSpec,
@@ -43,7 +40,7 @@ import {
 } from "@/lib/keepsakeTypes";
 import { AsyncJobUiState } from "@/lib/useAsyncBookGenerator";
 import { AsyncStudioDock } from "./AsyncStudioDock";
-import { BookEditAssistant } from "./BookEditAssistant";
+import { FloatingArtistSpreadContext } from "./FloatingArtistChat";
 
 export interface SlotEditOptions {
   customScenePrompt?: string;
@@ -56,22 +53,11 @@ interface SpreadPreviewStepProps {
   mediaMeta: Record<string, LocalMediaAsset>;
   previewUrls: Record<string, string>;
   aiConnected: boolean;
-  customApiKey?: string;
   asyncJobState?: AsyncJobUiState;
+  artistChatOpen?: boolean;
+  onOpenArtistChat?: () => void;
+  onActiveSpreadChange?: (ctx: FloatingArtistSpreadContext) => void;
   onUpdatePage: (pageNumber: number, patch: Partial<BookPageSpec>) => void;
-  onUpdateCast?: (patch: Partial<CastMetadata>) => void;
-  onApplyActEdit?: (
-    actNumber: 1 | 2 | 3 | 4 | 5,
-    patch: Partial<ActInput>
-  ) => void;
-  onApplyVisualDirectiveGlobally?: (
-    directive: string,
-    reillustrateNow: boolean
-  ) => void;
-  onUpdateInterviewEditChat?: (
-    messages: InterviewChatMessage[],
-    interactionId?: string | null
-  ) => void;
   onQuickFillSlot: (
     pageNumber: number,
     slotId: string,
@@ -130,13 +116,11 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   mediaMeta,
   previewUrls,
   aiConnected,
-  customApiKey,
   asyncJobState,
+  artistChatOpen,
+  onOpenArtistChat,
+  onActiveSpreadChange,
   onUpdatePage,
-  onUpdateCast,
-  onApplyActEdit,
-  onApplyVisualDirectiveGlobally,
-  onUpdateInterviewEditChat,
   onQuickFillSlot,
   onRegenerateSlot,
   onRegenerateCover,
@@ -211,7 +195,6 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   const [busySlotKey, setBusySlotKey] = useState<string | null>(null);
   const [regenError, setRegenError] = useState<string | null>(null);
   const [showThemeModal, setShowThemeModal] = useState(false);
-  const [editChatOpen, setEditChatOpen] = useState(false);
   const [promptTarget, setPromptTarget] = useState<{
     kind: "cover" | "slot";
     pageNumber?: number;
@@ -230,15 +213,30 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     slotId: string;
     actNumber?: 1 | 2 | 3 | 4 | 5;
   } | null>(null);
+  const onActiveSpreadChangeRef = useRef(onActiveSpreadChange);
+  useEffect(() => {
+    onActiveSpreadChangeRef.current = onActiveSpreadChange;
+  }, [onActiveSpreadChange]);
 
   const currentSpread = spreads[Math.min(spreadIdx, spreads.length - 1)];
+
+  useEffect(() => {
+    if (!currentSpread) return;
+    onActiveSpreadChangeRef.current?.({
+      spreadIdx,
+      label: currentSpread.label,
+      isCoverSpread: Boolean(currentSpread.isCoverSpread),
+      visiblePages: [currentSpread.left, currentSpread.right].filter(
+        (p): p is BookPageSpec => Boolean(p)
+      ),
+    });
+  }, [spreadIdx, currentSpread]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         editingPageNum !== null ||
         showThemeModal ||
-        editChatOpen ||
         promptTarget !== null ||
         focalAssetId !== null
       ) {
@@ -265,7 +263,6 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   }, [
     editingPageNum,
     showThemeModal,
-    editChatOpen,
     promptTarget,
     focalAssetId,
     spreads.length,
@@ -939,10 +936,12 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           <button
             id="open-book-edit-chat-btn"
             type="button"
-            className="ks-btn ks-btn-secondary"
-            onClick={() => setEditChatOpen(true)}
+            className={`ks-btn ks-btn-secondary ${artistChatOpen ? "is-active" : ""}`}
+            aria-pressed={Boolean(artistChatOpen)}
+            onClick={() => onOpenArtistChat?.()}
           >
-            <MessageCircleHeart size={14} /> Chat to Edit
+            <MessageCircleHeart size={14} />{" "}
+            {artistChatOpen ? "Maren Open" : "Chat with Maren"}
             {(project.cast.visualDirectives?.length || 0) > 0 && (
               <span className="bm-count-dot">
                 {project.cast.visualDirectives!.length}
@@ -1449,35 +1448,6 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           Download &amp; Print Book <ArrowRight size={16} />
         </button>
       </div>
-
-      <BookEditAssistant
-        isOpen={editChatOpen}
-        onClose={() => setEditChatOpen(false)}
-        project={project}
-        currentSpreadLabel={currentSpread.label}
-        isCoverSpread={Boolean(currentSpread.isCoverSpread)}
-        hasCoverImage={Boolean(project.coverAssetId)}
-        visiblePages={[currentSpread.left, currentSpread.right].filter(
-          (p): p is BookPageSpec => Boolean(p)
-        )}
-        mediaMeta={mediaMeta}
-        previewUrls={previewUrls}
-        aiConnected={aiConnected}
-        customApiKey={customApiKey}
-        onOpenSettings={onOpenSettings}
-        onUpdateInterviewEditChat={
-          onUpdateInterviewEditChat || (() => {})
-        }
-        onEditCover={runRegenerateCover}
-        onEditSlot={runRegenerateSlot}
-        onApplyVisualDirectiveGlobally={
-          onApplyVisualDirectiveGlobally || (() => {})
-        }
-        onUpdatePage={onUpdatePage}
-        onApplyActEdit={onApplyActEdit || (() => {})}
-        onUpdateCast={onUpdateCast || (() => {})}
-        onReillustrateWithTheme={onReillustrateWithTheme}
-      />
     </div>
   );
 };

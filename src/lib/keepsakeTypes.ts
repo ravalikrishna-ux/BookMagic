@@ -1365,52 +1365,53 @@ export function createInitialInterviewState(
 ): StoryInterviewState {
   const nowIso = new Date().toISOString();
   let greeting =
-    "Hi there! I'm your BookMagic Story Guide. Before we craft your story arc, I'd love to ask a few quick questions so your book feels unmistakably yours. Who are we making this book for, and what's the occasion or memory you want to capture?";
+    "Hi, I'm Maren — your book artist here at BookMagic. Tell me who you're celebrating or what moment you want to preserve, and I'll help you choose the right edition, art style, and visual details.";
   let quickReplies: string[] = [
     "A Mother's Day gift for Mom",
-    "Our toddler's vacation memory book",
-    "A birthday keepsake",
-    "Our love story for Valentine's / Anniversary",
+    "A family trip memory book",
+    "Help me pick the right edition",
+    "Our love story / Anniversary",
   ];
 
   if (occasion === "family_vacation") {
     greeting =
-      "Hi! Let's capture this trip before the little moments fade. Before I design your story arc, tell me a bit about your hero: what's your child's name, roughly how old were they on the trip, and where did you go?";
+      "Hi, I'm Maren. A trip book is one of the most rewarding keepsakes to illustrate — it keeps the small in-between details alive. Who was on the trip, how old are your kids, and where did you go?";
     quickReplies = [
       "We took Leo (age 3) to Disney!",
       "Our family trip to Japan",
-      "A sunny beach trip together",
+      "A coastal beach week together",
     ];
   } else if (occasion === "mothers_day") {
     greeting =
-      "Hi there! Making a keepsake book for Mom is such a thoughtful gift. Before we build the story arc, tell me the names of who's starring — what's Mom's name, your name, and your child's name (or names)?";
+      "Hi, I'm Maren. When I art-direct a book for Mom, it shines when we capture real rituals instead of clichés. Who is starring in this gift (Mom's name, your name, and your kids)?";
     quickReplies = [
-      "Mom is Maya, I'm Sam, and baby is Leo",
-      "It's for her 1st Mother's Day!",
-      "A birthday keepsake for Mom",
+      "Mom is Maya, I'm Sam, baby Leo",
+      "Her very first Mother's Day",
+      "Help me pick an art style",
     ];
   } else if (occasion === "valentines") {
     greeting =
-      "Hi! I'd love to help weave your love story into a keepsake hardcover. Before we sketch the story arc, what are your names (you, your partner, and your child if you have one), and where did you two first meet?";
+      "Hi, I'm Maren. When I illustrate a love story, it's the quiet, true details that give the pages soul. What are your names, and what's one small habit or memory that always makes you both smile?";
     quickReplies = [
-      "We met at a coffee shop!",
-      "We met through friends",
-      "Tell you all about us",
+      "Maya & Jordan, Sunday coffee runs",
+      "Our story plus our baby",
+      "Warm literary tone, not cheesy",
     ];
   } else if (occasion === "first_birthday") {
     greeting =
-      "Happy almost first birthday! Before we shape your Year One story arc, what's your little one's name, who's giving the book, and what's one tiny memory from arrival day or their first giggle?";
+      "Hi, I'm Maren. First-year books feel timeless when we focus on personality over generic milestones. What's the birthday star's name, and what's something they're totally obsessed with right now?";
     quickReplies = [
       "Our baby Maya is turning one!",
       "First belly laughs & bedtime songs",
+      "Help me choose an art style",
     ];
   } else if (occasion === "custom") {
     greeting =
-      "Hi! I'm excited to help craft your custom keepsake book. Before we build the story arc, who is starring in this story, and what chapter or family memory are we celebrating?";
+      "Hi, I'm Maren. Tell me who you're making this book for and what matters most to represent — I'll help shape the edition, pacing, and illustration direction around them.";
     quickReplies = [
       "Our family's favorite traditions",
       "A special milestone gift",
-      "A bedtime story starring our child",
+      "Help me pick an art style",
     ];
   }
 
