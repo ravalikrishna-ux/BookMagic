@@ -24,11 +24,6 @@ import {
   getIllustrationTheme,
 } from "@/lib/keepsakeTypes";
 import { runLocalBookEditorFallback } from "@/lib/localInterviewFallback";
-import {
-  PRIMARY_CHAT_MODEL_LABEL,
-  PRIMARY_IMAGE_MODEL_LABEL,
-  PRIMARY_STORY_MODEL_LABEL,
-} from "@/lib/models";
 import type { BookEditorContext } from "@/lib/serverStoryChat";
 
 interface BookEditAssistantProps {
@@ -140,7 +135,8 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
       {
         id: "editor-welcome",
         role: "assistant",
-        content: `Hi! Tell me any edit you'd like — from visual tweaks like "remove my glasses" (${PRIMARY_IMAGE_MODEL_LABEL}) to story rewrites (${PRIMARY_STORY_MODEL_LABEL}).`,
+        content:
+          'Hi! Tell me anything you\'d like to tweak — like "remove my glasses", "warmer sunset lighting", or "make this page rhyme".',
         createdAt: new Date().toISOString(),
         quickReplies: [
           "Remove my glasses",
@@ -238,9 +234,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
         action.targetSlotId === "cover" ||
         (isCoverSpread && action.targetPageNumber === undefined)
       ) {
-        setExecutingLabel(
-          `Editing Front Cover with ${PRIMARY_IMAGE_MODEL_LABEL}...`
-        );
+        setExecutingLabel("Updating Front Cover...");
         await onEditCover({
           editInstruction,
           saveAsGlobalDirective: saveRule,
@@ -256,9 +250,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
         targetPage?.photoSlots[0];
 
       if (targetPage && targetSlot) {
-        setExecutingLabel(
-          `Editing Page ${targetPage.pageNumber} with ${PRIMARY_IMAGE_MODEL_LABEL}...`
-        );
+        setExecutingLabel(`Updating Page ${targetPage.pageNumber}...`);
         await onEditSlot(targetPage.pageNumber, targetSlot.slotId, {
           editInstruction,
           saveAsGlobalDirective: saveRule,
@@ -275,9 +267,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
         visiblePages[0];
       if (!targetPage || !action.storyEditInstruction) return null;
 
-      setExecutingLabel(
-        `Rewriting Page ${targetPage.pageNumber} with ${PRIMARY_STORY_MODEL_LABEL}...`
-      );
+      setExecutingLabel(`Rewriting Page ${targetPage.pageNumber}...`);
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
@@ -310,7 +300,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
         ...(data.bodyText !== undefined ? { bodyText: data.bodyText } : {}),
         ...(data.pullQuote !== undefined ? { pullQuote: data.pullQuote } : {}),
       });
-      return `Page ${targetPage.pageNumber} rewritten by ${PRIMARY_STORY_MODEL_LABEL}`;
+      return `Page ${targetPage.pageNumber} updated`;
     }
 
     if (action.type === "edit_story_arc") {
@@ -318,9 +308,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
       const targetAct = project.acts[actNum - 1];
       if (!targetAct || !action.storyEditInstruction) return null;
 
-      setExecutingLabel(
-        `Revising Act ${actNum} with ${PRIMARY_STORY_MODEL_LABEL}...`
-      );
+      setExecutingLabel(`Updating Chapter ${actNum}...`);
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
@@ -362,7 +350,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
           ? { companionScenePrompt: data.companionScenePrompt }
           : {}),
       });
-      return `Act ${actNum} revised by ${PRIMARY_STORY_MODEL_LABEL}`;
+      return `Chapter ${actNum} updated`;
     }
 
     if (action.type === "update_cast" && action.castPatch) {
@@ -438,7 +426,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
           createdAt: new Date().toISOString(),
           quickReplies: local.quickReplies,
           actionLabel,
-          model: "preview-editor",
+          model: "studio",
         };
         onUpdateInterviewEditChat(
           [...nextHistory, assistantMsg],
@@ -538,7 +526,6 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
             <div>
               <div className="bm-chat-title-row">
                 <h3>Chat to Edit Book</h3>
-                <span className="bm-model-pill">{PRIMARY_CHAT_MODEL_LABEL}</span>
               </div>
               <span className="bm-edit-context-pill">
                 Viewing: <strong>{currentSpreadLabel}</strong> &middot;{" "}
@@ -573,7 +560,7 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
 
         {!aiConnected && (
           <div className="bm-edit-key-note">
-            <span>Connect a Gemini API key for live AI image &amp; text edits.</span>
+            <span>Add a studio key in Settings for live artwork &amp; story edits.</span>
             <button
               type="button"
               className="ks-btn ks-btn-secondary ks-btn-xs"
@@ -692,19 +679,24 @@ export const BookEditAssistant: React.FC<BookEditAssistantProps> = ({
         )}
 
         <div className="bm-edit-drawer-footer">
-          <div className="bm-edit-quick-bar">
-            {EDIT_QUICK_CHIPS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                className="ks-chip"
-                disabled={isSending}
-                onClick={() => void handleSend(chip)}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
+          {!(
+            editMessages[editMessages.length - 1]?.role === "assistant" &&
+            Boolean(editMessages[editMessages.length - 1]?.quickReplies?.length)
+          ) && (
+            <div className="bm-edit-quick-bar">
+              {EDIT_QUICK_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  className="ks-chip"
+                  disabled={isSending}
+                  onClick={() => void handleSend(chip)}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          )}
 
           <form
             className="bm-chat-composer is-compact"

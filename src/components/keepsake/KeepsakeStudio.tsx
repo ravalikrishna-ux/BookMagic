@@ -86,23 +86,22 @@ interface KeepsakeStudioProps {
 const BUILDER_STEPS: {
   id: number;
   label: string;
-  targetStep: 2 | 3 | 4 | 5;
+  targetStep: 2 | 3 | 5 | 6;
 }[] = [
-  { id: 1, label: "Personalize", targetStep: 2 },
-  { id: 2, label: "Photos & Captions", targetStep: 3 },
-  { id: 3, label: "Illustrate", targetStep: 4 },
-  { id: 4, label: "Preview & Print", targetStep: 5 },
+  { id: 1, label: "Details", targetStep: 2 },
+  { id: 2, label: "Photos", targetStep: 3 },
+  { id: 3, label: "Preview", targetStep: 5 },
+  { id: 4, label: "Print", targetStep: 6 },
 ];
 
 const CHAT_BUILDER_STEPS: {
   id: number;
   label: string;
-  targetStep: 2 | 3 | 4 | 5;
+  targetStep: 2 | 5 | 6;
 }[] = [
-  { id: 1, label: "Story Chat & Arc", targetStep: 2 },
-  { id: 2, label: "Photos & Moments", targetStep: 3 },
-  { id: 3, label: "Illustrate", targetStep: 4 },
-  { id: 4, label: "Preview & Edit", targetStep: 5 },
+  { id: 1, label: "Story", targetStep: 2 },
+  { id: 2, label: "Preview", targetStep: 5 },
+  { id: 3, label: "Print", targetStep: 6 },
 ];
 
 function reconstructProjectFromServerSnapshot(
@@ -2057,13 +2056,19 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
   const isHome = project.currentStep === 1;
   const activeBuilderIndex =
-    project.currentStep === 2
-      ? 1
-      : project.currentStep === 3
-        ? 2
-        : project.currentStep === 4
-          ? 3
-          : 4;
+    project.creationMode === "chat"
+      ? project.currentStep <= 3
+        ? 1
+        : project.currentStep <= 5
+          ? 2
+          : 3
+      : project.currentStep === 2
+        ? 1
+        : project.currentStep === 3
+          ? 2
+          : project.currentStep <= 5
+            ? 3
+            : 4;
 
   const scrollToHomeSection = (id: string) => {
     if (typeof document === "undefined") return;
@@ -2094,7 +2099,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           </span>
           <div>
             <strong>BookMagic</strong>
-            <small>Personalized Illustrated Hardcovers</small>
+            <small className="bm-brand-sub">Personalized Illustrated Hardcovers</small>
           </div>
         </button>
 
@@ -2102,20 +2107,21 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           <nav className="bm-home-nav" aria-label="Main navigation">
             <button
               type="button"
-              className="bm-nav-link"
+              className="bm-nav-link bm-desktop-only"
               onClick={() => scrollToHomeSection("mvp-editions")}
             >
               Our Books
             </button>
             <button
               type="button"
-              className="bm-nav-link"
+              className="bm-nav-link bm-desktop-only"
               onClick={() => scrollToHomeSection("how-it-works")}
             >
               How It Works
             </button>
             {onOpenLegacyBookshelf && (
               <button
+                id="nav-my-books-btn"
                 type="button"
                 className="bm-nav-link"
                 onClick={onOpenLegacyBookshelf}
@@ -2133,10 +2139,12 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               const isCurrent = activeBuilderIndex === id;
               const isDone = activeBuilderIndex > id;
               const canJump =
-                targetStep === 4
-                  ? project.pages.length === 28 || asyncGen.jobState.active
-                  : targetStep <= project.currentStep ||
-                    (targetStep === 5 && project.pages.length === 28);
+                targetStep === 2
+                  ? true
+                  : targetStep === 3
+                    ? project.currentStep >= 3 || project.pages.length === 28
+                    : project.pages.length === 28 ||
+                      (targetStep === 6 && project.currentStep === 6);
               return (
                 <button
                   key={id}
@@ -2163,11 +2171,12 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         <div className="ks-header-tools">
           {isHome && (
             <button
+              id="header-start-book-btn"
               type="button"
               className="ks-btn ks-btn-primary ks-btn-xs"
-              onClick={() => scrollToHomeSection("mvp-editions")}
+              onClick={() => handleStartStoryChat()}
             >
-              Create a Book
+              Start a Book
             </button>
           )}
           {!isHome && (
@@ -2176,16 +2185,16 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               className={`ks-btn ks-btn-xs bm-header-save-btn ${
                 project.session?.email ? "is-saved" : ""
               }`}
-              title="Save work with email or copy session link"
+              title="Save progress or copy link"
               onClick={() => setSessionModalOpen(true)}
             >
               {project.session?.email ? (
                 <>
-                  <BookmarkCheck size={14} /> Saved ({project.session.sessionCode})
+                  <BookmarkCheck size={14} /> Saved
                 </>
               ) : (
                 <>
-                  <Mail size={14} /> Save Work
+                  <Mail size={14} /> Save
                 </>
               )}
             </button>
@@ -2193,7 +2202,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           {onOpenThemes && (
             <button
               type="button"
-              className="ks-btn ks-btn-ghost ks-btn-icon"
+              className="ks-btn ks-btn-ghost ks-btn-icon bm-desktop-only"
               title="Color Theme Studio"
               aria-label="Color Theme Studio"
               onClick={onOpenThemes}
@@ -2202,10 +2211,11 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             </button>
           )}
           <button
+            id="keepsake-settings-btn"
             type="button"
             className="ks-btn ks-btn-ghost ks-btn-icon"
-            title="AI & API Settings"
-            aria-label="AI & API Settings"
+            title="Studio Settings"
+            aria-label="Studio Settings"
             onClick={onOpenSettings}
           >
             <Settings size={15} />
@@ -2214,8 +2224,8 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             <button
               type="button"
               className="ks-btn ks-btn-ghost ks-btn-icon"
-              title="Start over"
-              aria-label="Start over"
+              title="Start a new book"
+              aria-label="Start a new book"
               onClick={() => {
                 setReturnToPreviewAfterAct(false);
                 setProject(createDefaultKeepsakeProject(project.occasion));
@@ -2384,7 +2394,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="ks-card-head" style={{ marginBottom: 12 }}>
-              <h3 style={{ margin: 0 }}>Save &amp; Track Your Session</h3>
+              <h3 style={{ margin: 0 }}>Save Your Book Progress</h3>
               <button
                 type="button"
                 className="bm-icon-btn"

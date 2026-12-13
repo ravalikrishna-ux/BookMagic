@@ -2,17 +2,6 @@
 
 import React, { useState } from "react";
 import { CheckCircle2, KeyRound, ShieldCheck, X } from "lucide-react";
-import {
-  FALLBACK_CHAT_MODELS_LABEL,
-  FALLBACK_IMAGE_MODELS_LABEL,
-  FALLBACK_STORY_MODELS_LABEL,
-  PRIMARY_CHAT_MODEL,
-  PRIMARY_CHAT_MODEL_LABEL,
-  PRIMARY_IMAGE_MODEL,
-  PRIMARY_IMAGE_MODEL_LABEL,
-  PRIMARY_STORY_MODEL,
-  PRIMARY_STORY_MODEL_LABEL,
-} from "@/lib/models";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -49,7 +38,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     >
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 id="settings-modal-title">Gemini AI Connection</h2>
+          <h2 id="settings-modal-title">Studio Settings</h2>
           <button
             id="settings-close-btn"
             type="button"
@@ -62,16 +51,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", marginTop: 0 }}>
-          BookMagic uses <strong>{PRIMARY_CHAT_MODEL_LABEL}</strong> (
-          <code>{PRIMARY_CHAT_MODEL}</code>, fallback:{" "}
-          <code>{FALLBACK_CHAT_MODELS_LABEL}</code>) for friendly story interview
-          chat &amp; edits, <strong>{PRIMARY_STORY_MODEL_LABEL}</strong> (
-          <code>{PRIMARY_STORY_MODEL}</code>, fallback:{" "}
-          <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for crafting your story
-          arc and prose, and <strong>{PRIMARY_IMAGE_MODEL_LABEL}</strong> (
-          <code>{PRIMARY_IMAGE_MODEL}</code>, fallback:{" "}
-          <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for face-personalized
-          illustrations and visual edits.
+          Manage your connection for live story writing, custom illustrations,
+          and conversational edits.
         </p>
 
         {hasServerKey ? (
@@ -90,7 +71,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }}
           >
             <CheckCircle2 size={18} />
-            Server-side GEMINI_API_KEY is active on this deployment.
+            Live studio creation is active and ready.
           </div>
         ) : (
           <div
@@ -103,18 +84,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               marginBottom: "18px",
             }}
           >
-            <strong>No server key detected yet.</strong> For production on
-            Vercel, add <code>GEMINI_API_KEY</code> under{" "}
-            <strong>Project Settings → Environment Variables</strong>. Or paste
-            a personal Gemini API key below for this browser session (without a
-            key, BookMagic runs in Template Preview mode).
+            <strong>Preview Mode is active.</strong> Add a personal API key
+            below for this browser session to enable live story writing and
+            custom illustrations.
           </div>
         )}
 
         <form onSubmit={handleSave}>
           <div className="form-field" style={{ marginBottom: "18px" }}>
             <label htmlFor="custom-gemini-key" className="form-label">
-              Optional Browser Session API Key
+              Session API Key (Optional)
             </label>
             <input
               id="custom-gemini-key"
@@ -122,15 +101,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="input"
               value={draftKey}
               onChange={(e) => setDraftKey(e.target.value)}
-              placeholder="Paste your Gemini API key..."
+              placeholder="Paste your API key..."
               autoComplete="off"
             />
             <span
               className="form-hint"
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
             >
-              <ShieldCheck size={13} /> Stored only in your browser&apos;s
-              sessionStorage and sent over HTTPS to this app&apos;s API route.
+              <ShieldCheck size={13} /> Stored only in this browser tab&apos;s
+              session.
             </span>
           </div>
 

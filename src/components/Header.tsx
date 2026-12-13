@@ -10,7 +10,6 @@ import {
   Palette,
   Settings,
 } from "lucide-react";
-import { PRIMARY_STORY_MODEL_LABEL } from "@/lib/models";
 import { StudioView } from "@/lib/types";
 
 interface HeaderProps {
@@ -66,7 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
             id="nav-brand-home"
             type="button"
             className="brand-button"
-            onClick={() => onNavigate("valentine")}
+            onClick={() => onNavigate("keepsake")}
           >
             <span className="brand-mark" aria-hidden="true">
               <BookOpen size={20} strokeWidth={2.2} />
@@ -74,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span>
               <span className="brand-name">BookMagic</span>
               <span className="brand-tagline">
-                Heirloom Publishing &bull; Six True Things
+                Personalized Illustrated Hardcovers
               </span>
             </span>
           </button>
@@ -129,7 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
               id="nav-start-story"
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => onNavigate("valentine")}
+              onClick={() => onNavigate("keepsake")}
             >
               Create Your Book
             </button>
@@ -138,14 +137,8 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               className="settings-icon-btn"
               onClick={onOpenSettings}
-              aria-label="AI and Studio Settings"
-              title={
-                aiStatusLoading
-                  ? "Checking Gemini AI status..."
-                  : aiConnected
-                    ? `${PRIMARY_STORY_MODEL_LABEL} Connected — Click to manage API key`
-                    : "Preview Mode — Click to connect Gemini API key"
-              }
+              aria-label="Studio Settings"
+              title="Studio Settings"
             >
               <span
                 className={`status-dot ${

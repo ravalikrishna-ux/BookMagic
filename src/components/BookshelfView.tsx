@@ -181,8 +181,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             }}
           >
             Upload photos or write chapter memories in minutes, paint 12 custom
-            AI illustrations in your favorite style, and save every edition
-            right here.
+            illustrations in your favorite style, and save every edition right
+            here.
           </p>
           <button
             type="button"
@@ -231,7 +231,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                       {kp.pages.length > 0 ? `${kp.pages.length} Pages` : "28 Pages"}
                     </span>
                     <span className="meta-chip">
-                      <Sparkles size={11} /> {aiCount}/12 AI Art
+                      <Sparkles size={11} /> {aiCount}/12 Illustrated
                     </span>
                   </div>
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -286,7 +286,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                     {`${book.pages.length} Spreads`}
                   </span>
                   <span className="meta-chip">
-                    {book.mode === "gemini" ? "Gemini AI" : "Template Preview"}
+                    {book.mode === "gemini" ? "Illustrated" : "Preview"}
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -373,7 +373,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 style={{ display: "flex", alignItems: "center", gap: 8 }}
               >
                 <AlertTriangle size={20} style={{ color: "var(--accent)" }} />
-                {pendingDelete.type === "book"
+                {pendingDelete.type === "book" || pendingDelete.type === "keepsake"
                   ? "Delete this book?"
                   : "Delete this portrait?"}
               </h2>

@@ -773,8 +773,8 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
         {!aiConnected && (
           <div className="mode-callout">
             <div>
-              <strong>Connect Gemini AI for face-personalized art:</strong>{" "}
-              Without a Gemini API key, BookMagic creates a free Template
+              <strong>Add a studio key for face-personalized art:</strong>{" "}
+              Without an API key, BookMagic creates a free Template
               Preview with sample placeholder art.
             </div>
             <button
@@ -782,7 +782,7 @@ export const AdventureWizard: React.FC<AdventureWizardProps> = ({
               className="btn btn-secondary btn-sm"
               onClick={onOpenSettings}
             >
-              <KeyRound size={14} /> Add Gemini Key
+              <KeyRound size={14} /> Open Settings
             </button>
           </div>
         )}

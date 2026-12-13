@@ -149,16 +149,16 @@ export function formatServerImageErrors(errors: string[]): string {
     joined.includes("Free Tier") ||
     joined.includes("limit: 0")
   ) {
-    return "Your Gemini API key is on the Free Tier (0 image generations). Enable Paid Tier 1 billing at aistudio.google.com/projects, then tap Re-illustrate.";
+    return "Your API key is currently on a Free Tier without image generation enabled. Enable paid billing on your API key, then tap Retry.";
   }
   if (joined.includes("403") || joined.toLowerCase().includes("permission_denied")) {
-    return "Gemini API permission denied (403) across image models. Verify your GEMINI_API_KEY has Paid Tier image generation enabled at aistudio.google.com.";
+    return "Image studio permission denied (403). Verify your API key has image generation enabled.";
   }
   if (joined.includes("RESOURCE_EXHAUSTED") || joined.includes("429")) {
-    return "Gemini image rate limit reached. Wait a few seconds and tap Retry.";
+    return "Illustration studio is briefly busy. Wait a few seconds and tap Retry.";
   }
   if (isTimeoutErrorList(errors)) {
-    return "Image generation timed out waiting for the AI model. Tap Retry on this slot.";
+    return "This illustration took too long. Tap Retry on this page.";
   }
   const first = errors[0] || "Illustration generation failed.";
   return first.length > 220 ? `${first.slice(0, 220)}...` : first;

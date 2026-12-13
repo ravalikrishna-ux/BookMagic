@@ -427,7 +427,7 @@ VOICE & CRAFT RULES:
           model,
           input: validPhotos.length > 0 ? inputBlocks : prompt,
           system_instruction:
-            "You are BookMagic's acclaimed picture-book story architect (Gemini 4 Neon). You transform a family's conversational interview and photos into a deeply moving, print-ready 5-act keepsake story arc while honoring every visual directive faithfully. Output strictly valid JSON.",
+            "You are BookMagic's acclaimed picture-book story architect. You transform a family's conversational interview and photos into a deeply moving, print-ready 5-act keepsake story arc while honoring every visual directive faithfully. Never mention internal AI model names. Output strictly valid JSON.",
           response_format: {
             type: "text",
             mime_type: "application/json",
@@ -441,7 +441,7 @@ VOICE & CRAFT RULES:
       );
 
       const raw = interaction.output_text?.trim();
-      if (!raw) throw new Error("Empty response from Gemini 4 Neon.");
+      if (!raw) throw new Error("Empty response from story builder.");
 
       let parsed: BuildStoryArcResult;
       try {
@@ -587,7 +587,7 @@ RULES:
           model,
           input: prompt,
           system_instruction:
-            "You are BookMagic's heirloom storybook editor (Gemini 4 Neon). Apply user edits accurately while maintaining warm literary cadence and print-safe word counts. Output strictly valid JSON.",
+            "You are BookMagic's heirloom storybook editor. Apply user edits accurately while maintaining warm literary cadence and print-safe word counts. Never mention internal AI model names. Output strictly valid JSON.",
           response_format: {
             type: "text",
             mime_type: "application/json",
@@ -601,7 +601,7 @@ RULES:
       );
 
       const raw = interaction.output_text?.trim();
-      if (!raw) throw new Error("Empty response from Gemini 4 Neon.");
+      if (!raw) throw new Error("Empty response from story editor.");
 
       const parsed = JSON.parse(raw) as Record<string, string>;
 

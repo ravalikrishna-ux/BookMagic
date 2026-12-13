@@ -228,7 +228,7 @@ export const DreamersStudio: React.FC<DreamersStudioProps> = ({
                 className="btn btn-secondary btn-sm"
                 onClick={onOpenSettings}
               >
-                <KeyRound size={14} /> Connect Gemini Key for Live AI Portraits
+                <KeyRound size={14} /> Open Settings for Custom Portraits
               </button>
             )}
           </div>
@@ -265,8 +265,8 @@ export const DreamersStudio: React.FC<DreamersStudioProps> = ({
                     }}
                   >
                     {generatedMode === "gemini"
-                      ? "Generated live with Gemini Image AI and saved to your Bookshelf."
-                      : "Magic Preview sample shown — add a Gemini API key in Settings to transform your photo live."}
+                      ? "Created live and saved to your Bookshelf."
+                      : "Preview sample shown — add an API key in Settings to transform your photo live."}
                   </p>
                 </div>
                 <button

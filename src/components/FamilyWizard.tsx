@@ -355,7 +355,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
               Your favorite memories &amp; style
             </h2>
             <p className="wizard-step-subtitle">
-              Fill in as much or as little as you like — Gemini 4 Neon weaves it
+              Fill in as much or as little as you like — BookMagic weaves it
               into a cozy 6-spread keepsake.
             </p>
 
@@ -521,8 +521,8 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
             {!aiConnected && (
               <div className="mode-callout">
                 <div>
-                  <strong>Connect Gemini AI for bespoke family art:</strong>{" "}
-                  Without a Gemini API key, BookMagic creates a free Template
+                  <strong>Add a studio key for bespoke family art:</strong>{" "}
+                  Without an API key, BookMagic creates a free Template
                   Preview using sample placeholder illustrations.
                 </div>
                 <button
@@ -530,7 +530,7 @@ export const FamilyWizard: React.FC<FamilyWizardProps> = ({
                   className="btn btn-secondary btn-sm"
                   onClick={onOpenSettings}
                 >
-                  <KeyRound size={14} /> Add Gemini Key
+                  <KeyRound size={14} /> Open Settings
                 </button>
               </div>
             )}

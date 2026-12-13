@@ -337,7 +337,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <span className="how-step-num">2</span>
             <h3>Preview Every Page Free</h3>
             <p>
-              Gemini 4 Neon writes your personalized story and illustrates your
+              BookMagic writes your personalized story and illustrates your
               child&apos;s face across every spread — edit any line before
               printing.
             </p>

@@ -99,13 +99,13 @@ function formatImageError(errors: string[]): string {
     joined.includes("Free Tier") ||
     joined.includes("limit: 0")
   ) {
-    return "Your Gemini API key is on Google's Free Tier, which allows 0 image generations. Enable Paid Tier 1 billing at aistudio.google.com/projects (a full illustrated book costs ~$0.25), then tap Retry!";
+    return "Your API key is currently on a Free Tier without image generation enabled. Enable paid billing on your API key, then tap Retry!";
   }
   if (joined.includes("RESOURCE_EXHAUSTED") || joined.includes("429")) {
-    return "Gemini image rate limit reached. Wait a moment and tap Retry Illustration.";
+    return "Illustration studio is briefly busy. Wait a moment and tap Retry.";
   }
   if (isTimeoutErrorList(errors)) {
-    return "Image generation timed out waiting for the AI model. Tap Retry Illustration to try again.";
+    return "This illustration took too long. Tap Retry Illustration to try again.";
   }
   const first = errors[0] || "Image generation failed.";
   return first.length > 220 ? `${first.slice(0, 220)}...` : first;
@@ -117,8 +117,7 @@ export async function POST(req: NextRequest) {
   if (!apiKey) {
     return NextResponse.json(
       {
-        error:
-          "No Gemini API key configured. Add GEMINI_API_KEY in Vercel Environment Variables or enter a key in Settings.",
+        error: "Live studio features need an API key. Open Settings to add one.",
         code: "MISSING_API_KEY",
       },
       { status: 401 }

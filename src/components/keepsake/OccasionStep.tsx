@@ -4,17 +4,13 @@ import React from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  BookHeart,
   BookOpen,
   Camera,
   Check,
   Compass,
   Heart,
-  Mail,
   MessageCircleHeart,
-  Sparkles,
   Trash2,
-  Wand2,
   X,
 } from "lucide-react";
 import {
@@ -86,19 +82,17 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
         </div>
       )}
 
-      {/* Editorial Split Hero — Wonderbly / Hooray Heroes inspired */}
+      {/* Editorial Split Hero */}
       <section className="bm-hero">
         <div className="bm-hero-copy">
           <p className="bm-eyebrow">Personalized Illustrated Hardcovers</p>
           <h1 className="bm-hero-title">
-            Turn your favorite family moments into a book they&apos;ll treasure
+            Turn favorite family moments into a book they&apos;ll treasure
             forever.
           </h1>
           <p className="bm-hero-sub">
-            Chat with our friendly Story Guide for a minute, drop in your real
-            photos, and watch AI craft your story arc and paint a 28-page
-            illustrated hardcover — plus tweak any detail like &ldquo;remove my
-            glasses&rdquo; anytime.
+            Share a few memories and photos — we&apos;ll craft a 28-page
+            illustrated hardcover you can personalize page by page.
           </p>
 
           <div className="bm-hero-actions">
@@ -108,7 +102,7 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
               className="ks-btn ks-btn-primary ks-btn-lg"
               onClick={() => onStartStoryChat()}
             >
-              <MessageCircleHeart size={17} /> Chat With Story Guide{" "}
+              <MessageCircleHeart size={17} /> Start Your Book{" "}
               <ArrowRight size={16} />
             </button>
             <button
@@ -117,19 +111,19 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
               className="ks-btn ks-btn-secondary ks-btn-lg"
               onClick={() => scrollTo("mvp-editions")}
             >
-              Explore Book Editions
+              Browse Editions
             </button>
           </div>
 
           <div className="bm-trust-strip">
             <span>
-              <Check size={14} /> Friendly Story Interview
+              <Check size={14} /> Guided 2-minute chat
             </span>
             <span>
-              <Check size={14} /> AI-Illustrated from Your Photos
+              <Check size={14} /> Illustrated from your photos
             </span>
             <span>
-              <Check size={14} /> Conversational Visual &amp; Story Edits
+              <Check size={14} /> Print-ready hardcover
             </span>
           </div>
         </div>
@@ -166,27 +160,30 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
         </div>
       </section>
 
-      {/* Optional Resume Saved Sessions Strip — never forced on load */}
+      {/* Saved Drafts — Clean & Calm */}
       {recentDrafts.length > 0 && (
-        <section className="bm-resume-list" aria-label="Saved sessions">
+        <section className="bm-resume-list" aria-label="Saved drafts">
           {recentDrafts.map((draft) => {
             const genCount =
               draft.session?.generationProgress?.done ??
               countGeneratedIllustrations(draft);
             const hasRemainingArt = draft.currentStep === 4 && genCount < 12;
+            const isReady = draft.pages.length === 28 && genCount >= 12;
             const photoCount = draft.memoryPhotos?.length
               ? `${draft.memoryPhotos.length} photos added`
-              : `${draft.acts.filter((a) => a.photoIds.length > 0).length} moments with photos`;
+              : `${draft.acts.filter((a) => a.photoIds.length > 0).length} moments added`;
             const progressLabel =
               draft.currentStep >= 4 || genCount > 0
-                ? `${genCount}/12 illustrations painted`
+                ? `${genCount} of 12 illustrated`
                 : photoCount;
 
             return (
               <div key={draft.id} className="bm-resume-strip">
                 <div className="bm-resume-meta">
-                  <span className="bm-resume-badge">
-                    {draft.session?.sessionCode || "Saved Draft"}
+                  <span
+                    className={`bm-resume-badge ${isReady ? "is-ready" : ""}`}
+                  >
+                    {isReady ? "Ready" : "Draft"}
                   </span>
                   <div>
                     <strong>
@@ -194,35 +191,29 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                     </strong>
                     <span className="bm-resume-sub">
                       {isVacationOccasion(draft.occasion)
-                        ? "Memory Imprint Book"
+                        ? "Memory Imprint"
                         : "Gift for Mom"}{" "}
                       &middot; {progressLabel}
-                      {draft.session?.email && (
-                        <span className="bm-resume-email-tag">
-                          {" "}
-                          &middot; <Mail size={11} /> {draft.session.email}
-                        </span>
-                      )}
                     </span>
                   </div>
                 </div>
                 <div className="bm-resume-actions">
                   <button
                     type="button"
-                    className="ks-btn ks-btn-primary"
+                    className="ks-btn ks-btn-primary ks-btn-xs"
                     onClick={() => onResumeProject(draft)}
                   >
-                    {hasRemainingArt ? "Resume Illustrations" : "Continue Editing"}{" "}
-                    <ArrowRight size={15} />
+                    {hasRemainingArt ? "Resume" : "Continue"}{" "}
+                    <ArrowRight size={14} />
                   </button>
                   <button
                     type="button"
                     className="ks-btn ks-btn-ghost ks-btn-icon"
-                    title="Delete saved session"
-                    aria-label="Delete saved session"
+                    title="Delete saved draft"
+                    aria-label="Delete saved draft"
                     onClick={() => onDeleteProject(draft.id)}
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               </div>
@@ -231,19 +222,18 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
         </section>
       )}
 
-      {/* Two MVP Signature Book Editions */}
+      {/* Two Signature Book Editions */}
       <section id="mvp-editions" className="bm-editions-section">
         <div className="bm-section-header">
           <p className="bm-eyebrow">Our Two Signature Books</p>
-          <h2>Pick the story you want to make</h2>
+          <h2>Choose your story</h2>
           <p>
-            Two thoughtfully crafted keepsakes — simple, guided steps from
-            photos to finished hardcover.
+            Pick a guided keepsake and personalize every page in minutes.
           </p>
         </div>
 
         <div className="bm-editions-grid">
-          {/* Path 1: Father buys for Mom for a special occasion */}
+          {/* Path 1: Gift for Mom */}
           <article className="bm-edition-card bm-edition-mom">
             <div className="bm-edition-media">
               <div className="bm-edition-book">
@@ -254,35 +244,20 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                 />
               </div>
               <span className="bm-edition-tag">
-                <Heart size={13} /> From Dad to Mom
+                <Heart size={13} /> Gift for Mom
               </span>
             </div>
 
             <div className="bm-edition-body">
               <span className="bm-edition-kicker">
-                Mother&apos;s Day &middot; Birthday &middot; Anniversary &middot;
-                Valentine&apos;s
+                Mother&apos;s Day &middot; Birthday &middot; Anniversary
               </span>
               <h3>A Keepsake Book for Mom</h3>
               <p className="bm-edition-desc">
-                The unforgettable gift a dad makes for Mom on a special
-                occasion. Share 5 favorite moments and photos together — we turn
-                them into a warm, illustrated hardcover she&apos;ll cry happy
-                tears over.
+                The heartfelt gift made from your favorite shared moments. Share
+                a few memories and photos — we turn them into a warm,
+                illustrated hardcover she&apos;ll treasure forever.
               </p>
-
-              <ul className="bm-edition-list">
-                <li>
-                  <Check size={15} /> Pick the occasion &amp; illustration style
-                </li>
-                <li>
-                  <Check size={15} /> Add 5 quick moments &amp; favorite photos
-                </li>
-                <li>
-                  <Check size={15} /> Preview every spread &amp; download
-                  print-ready PDF
-                </li>
-              </ul>
 
               <button
                 id="start-for-mom-btn"
@@ -294,8 +269,7 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                   })
                 }
               >
-                <MessageCircleHeart size={16} /> Start With Story Chat{" "}
-                <ArrowRight size={16} />
+                Create Mom&apos;s Book <ArrowRight size={16} />
               </button>
               <button
                 id="start-for-mom-form-btn"
@@ -307,12 +281,12 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                   })
                 }
               >
-                Or fill out the quick form manually
+                Or fill out a quick form
               </button>
             </div>
           </article>
 
-          {/* Path 2: Parent buys for Kid to lock down a memory */}
+          {/* Path 2: Memory Imprint */}
           <article className="bm-edition-card bm-edition-memory">
             <div className="bm-edition-media">
               <div className="bm-edition-book">
@@ -329,27 +303,14 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
 
             <div className="bm-edition-body">
               <span className="bm-edition-kicker">
-                Disney &middot; First Trip Abroad &middot; Special Place
+                Disney &middot; First Trip &middot; Family Adventure
               </span>
               <h3>Lock Down a Big Memory</h3>
               <p className="bm-edition-desc">
-                Took your toddler somewhere amazing they won&apos;t remember?
-                Pick a bunch of trip photos, let AI convert them into storybook
-                illustrations, add short captions — and voil&agrave;, a bedtime
-                book that imprints the memory forever.
+                Took your little one somewhere unforgettable they might outgrow?
+                Drop in your favorite trip photos and captions — we weave them
+                into a bedtime book that keeps the memory alive.
               </p>
-
-              <ul className="bm-edition-list">
-                <li>
-                  <Check size={15} /> Upload up to 24 trip photos with live progress
-                </li>
-                <li>
-                  <Check size={15} /> Auto-reads timeline &amp; GPS to map your story
-                </li>
-                <li>
-                  <Check size={15} /> Paints custom storybook art inspired by your photos
-                </li>
-              </ul>
 
               <button
                 id="start-memory-book-btn"
@@ -361,8 +322,7 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                   })
                 }
               >
-                <MessageCircleHeart size={16} /> Start With Story Chat{" "}
-                <ArrowRight size={16} />
+                Create Memory Book <ArrowRight size={16} />
               </button>
               <button
                 id="start-memory-form-btn"
@@ -374,18 +334,18 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                   })
                 }
               >
-                Or fill out the quick form manually
+                Or fill out a quick form
               </button>
             </div>
           </article>
         </div>
       </section>
 
-      {/* How It Works — Clean 3-Step Strip */}
+      {/* Simple 3-Step How It Works */}
       <section id="how-it-works" className="bm-how-section">
         <div className="bm-section-header">
           <p className="bm-eyebrow">Simple 3-Step Studio</p>
-          <h2>From friendly chat &amp; camera roll to hardcover</h2>
+          <h2>How it works</h2>
         </div>
 
         <div className="bm-how-grid">
@@ -394,11 +354,10 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
               <MessageCircleHeart size={20} />
             </span>
             <span className="bm-how-num">Step 1</span>
-            <h3>Chat With Our Story Guide</h3>
+            <h3>Share your story</h3>
             <p>
-              Answer a few warm questions with Gemini 4 Hydrogen so Gemini 4
-              Neon can shape your 5-act story arc — or drop your photos right
-              into the chat.
+              Chat with our Story Guide for a minute or drop in a few favorite
+              photos.
             </p>
           </div>
 
@@ -407,37 +366,23 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
               <Camera size={20} />
             </span>
             <span className="bm-how-num">Step 2</span>
-            <h3>Review Arc &amp; Add Photos</h3>
+            <h3>Preview &amp; personalize</h3>
             <p>
-              Tweak any chapter or line in your Story Arc blueprint, pick your
-              favorite family photos, and set visual rules before painting.
+              Edit any line, swap photos, or ask for artwork tweaks like
+              &ldquo;remove my glasses&rdquo;.
             </p>
           </div>
 
           <div className="bm-how-card">
             <span className="bm-how-icon">
-              <Wand2 size={20} />
+              <BookOpen size={20} />
             </span>
             <span className="bm-how-num">Step 3</span>
-            <h3>Suggest Any Edit &amp; Print</h3>
+            <h3>Download &amp; print</h3>
             <p>
-              Flip through every illustrated spread and chat naturally to adjust
-              artwork or prose — like &ldquo;remove my glasses&rdquo; — before
-              exporting your hardcover PDF.
+              Export print-ready hardcover PDFs in minutes.
             </p>
           </div>
-        </div>
-      </section>
-
-      {/* Subtle Bottom Reassurance */}
-      <section className="bm-promise-bar">
-        <div className="bm-promise-item">
-          <Sparkles size={16} />
-          <span>Cohesive character likeness across every page</span>
-        </div>
-        <div className="bm-promise-item">
-          <BookHeart size={16} />
-          <span>28-page 8.5&quot; &times; 8.5&quot; hardcover print specs</span>
         </div>
       </section>
     </div>

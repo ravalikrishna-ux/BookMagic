@@ -455,7 +455,7 @@ export const PARENT_REVIEWS = [
 export const PARENT_FAQS = [
   {
     q: "How does a personalized BookMagic book work?",
-    a: "Pick any story from our shelf, upload one clear front-facing photo of your child, and enter their name. Gemini 4 Neon writes your personalized edition and illustrates your child's recognizable likeness across every spread.",
+    a: "Pick any story from our shelf, upload one clear front-facing photo of your child, and enter their name. BookMagic writes your personalized edition and illustrates your child's recognizable likeness across every spread.",
   },
   {
     q: "Can I see a free personalized preview before buying a hardcover?",

@@ -24,7 +24,6 @@ import {
 } from "lucide-react";
 import { ART_STYLES, MAX_NAME_LENGTH } from "@/lib/constants";
 import { compressImageFile } from "@/lib/imageUtils";
-import { PRIMARY_STORY_MODEL_LABEL } from "@/lib/models";
 import { ValentineFormData } from "@/lib/types";
 import {
   DEFAULT_VALENTINE_TITLE_ID,
@@ -374,12 +373,8 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
             type="button"
             className="fs-icon-link"
             onClick={onOpenSettings}
-            aria-label="AI Settings"
-            title={
-              aiConnected
-                ? `${PRIMARY_STORY_MODEL_LABEL} Connected`
-                : "Preview Mode — click to connect Gemini API key"
-            }
+            aria-label="Studio Settings"
+            title="Studio Settings"
           >
             <span
               className={`status-dot ${aiConnected ? "connected" : ""}`}
@@ -1468,7 +1463,7 @@ export const ValentineWizard: React.FC<ValentineWizardProps> = ({
                           size={12}
                           style={{ display: "inline", marginRight: 4 }}
                         />
-                        {`Connect ${PRIMARY_STORY_MODEL_LABEL} for custom illustrations`}
+                        Add Studio Key for Custom Illustrations
                       </button>
                     </>
                   )}

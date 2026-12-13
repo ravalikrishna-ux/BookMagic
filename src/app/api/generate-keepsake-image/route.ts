@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "No Gemini API key configured. Add GEMINI_API_KEY or enter your key in Settings to generate themed illustrations.",
+            "Live studio features need an API key. Open Settings to add one.",
           code: "MISSING_API_KEY",
         },
         { status: 401 }

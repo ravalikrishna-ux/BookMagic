@@ -185,16 +185,16 @@ export function runLocalInterviewFallback(
   if (wantsToBuildNow || userTurnCount >= 4) {
     return {
       reply:
-        "I have everything I need! Click 'Build Story Arc with Gemini Neon' in the Story Brief whenever you're ready — and you can still upload photos or ask for tweaks anytime.",
+        "I have everything I need! Tap 'Create My Story' whenever you're ready — you can still add photos or make tweaks anytime.",
       stage: "ready",
       progressPercent: 100,
       readyToBuildArc: true,
       quickReplies: [
-        "Build Story Arc now",
+        "Create my story now",
         "Remove my glasses in illustrations",
       ],
       extractedProfile: updatedProfile,
-      model: "preview-guide",
+      model: "studio",
     };
   }
 
@@ -210,7 +210,7 @@ export function runLocalInterviewFallback(
         "My daughter Mia, age 3",
       ],
       extractedProfile: updatedProfile,
-      model: "preview-guide",
+      model: "studio",
     };
   }
 
@@ -227,7 +227,7 @@ export function runLocalInterviewFallback(
         "First big belly laugh at bedtime",
       ],
       extractedProfile: updatedProfile,
-      model: "preview-guide",
+      model: "studio",
     };
   }
 
@@ -241,22 +241,22 @@ export function runLocalInterviewFallback(
       quickReplies: [
         "Pixar 3D & please remove my glasses",
         "Studio Ghibli in bedtime rhyme",
-        uploadedPhotoCount === 0 ? "I'll upload photos next!" : "Ready to build the story arc!",
+        uploadedPhotoCount === 0 ? "I'll upload photos next!" : "Ready to create my story!",
       ],
       extractedProfile: updatedProfile,
-      model: "preview-guide",
+      model: "studio",
     };
   }
 
   return {
     reply:
-      "Got it — I saved that preference in your Story Brief! Ready for Gemini 4 Neon to craft your 5-act Story Arc?",
+      "Got it — saved! Ready to turn this into your 5-chapter story?",
     stage: "ready",
     progressPercent: 95,
     readyToBuildArc: true,
-    quickReplies: ["Build Story Arc now", "Add one more memory"],
+    quickReplies: ["Create my story now", "Add one more memory"],
     extractedProfile: updatedProfile,
-    model: "preview-guide",
+    model: "studio",
   };
 }
 
@@ -366,7 +366,7 @@ export function buildLocalStoryArcFallback(
     closingScenePrompt: `${polished.closingScenePrompt || ""}${directiveSuffix}`,
     acts,
     updatedVisualDirectives: directives,
-    model: "preview-story-arc",
+    model: "studio",
     generatedAt: new Date().toISOString(),
   };
 }
@@ -390,8 +390,8 @@ export function runLocalBookEditorFallback(
   if (directive || low.includes("glasses") || low.includes("shirt") || low.includes("hat")) {
     if (wantsAll) {
       return {
-        reply: `Got it! I saved "${directive || clean}" to your book-wide Visual Rules. Click below to re-illustrate all 12 spreads (or connect Gemini API in Settings for live Nano Banana 3 editing).`,
-        quickReplies: ["Edit just this spread", "Connect Gemini key"],
+        reply: `Got it! I saved "${directive || clean}" for your book. Choose below to update all pages, or connect your studio key in Settings for live artwork editing.`,
+        quickReplies: ["Edit just this spread", "Open Settings"],
         action: {
           type: "edit_all_illustrations",
           visualEditInstruction: clean,
@@ -403,7 +403,7 @@ export function runLocalBookEditorFallback(
     if (context.isCoverSpread) {
       return {
         reply: `Applying "${clean}" to the Front Cover and saving it as a book-wide visual rule.`,
-        quickReplies: ["Apply to all pages too", "Check Act 1"],
+        quickReplies: ["Apply to all pages too", "Check Chapter 1"],
         action: {
           type: "edit_current_illustration",
           targetPageNumber: 0,
@@ -445,16 +445,16 @@ export function runLocalBookEditorFallback(
   );
   if (editorialPage && (low.includes("rhyme") || low.includes("warm") || low.includes("short") || low.includes("text"))) {
     return {
-      reply: `Connect a Gemini API key in Settings so Gemini 4 Neon can rewrite Page ${editorialPage.pageNumber} for you — or click 'Edit Text' directly on the page!`,
-      quickReplies: ["Open AI Settings", "Edit Cover art"],
+      reply: `Add a studio key in Settings to rewrite pages via chat — or tap 'Edit Text' directly on Page ${editorialPage.pageNumber}!`,
+      quickReplies: ["Open Settings", "Edit Cover art"],
       action: { type: "none" },
     };
   }
 
   return {
     reply:
-      "I'm running in Template Preview mode right now. Connect a Gemini API key in Settings for live Gemini 4 Hydrogen chat, Gemini 4 Neon story rewrites, and Nano Banana 3 image edits like 'remove my glasses'!",
-    quickReplies: ["Remove my glasses on all pages", "Open AI Settings"],
+      "You're in Preview Mode right now. Add a studio key in Settings for live chat edits, story rewrites, and artwork tweaks like 'remove my glasses'!",
+    quickReplies: ["Remove my glasses on all pages", "Open Settings"],
     action: { type: "none" },
   };
 }

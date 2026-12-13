@@ -158,8 +158,7 @@ export async function POST(req: NextRequest) {
   if (!apiKey) {
     return NextResponse.json(
       {
-        error:
-          "No Gemini API key configured. Add GEMINI_API_KEY in Vercel Environment Variables or enter a key in Settings.",
+        error: "Live studio features need an API key. Open Settings to add one.",
         code: "MISSING_API_KEY",
       },
       { status: 401 }
@@ -355,7 +354,7 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
 
         const rawText = interaction.output_text?.trim();
         if (!rawText) {
-          throw new Error("Gemini returned an empty story response.");
+          throw new Error("Story generation returned an empty response.");
         }
 
         const parsed = JSON.parse(rawText);
@@ -428,7 +427,7 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
       }
     }
 
-    throw lastError || new Error("No compatible Gemini story model available.");
+    throw lastError || new Error("Story generation is temporarily unavailable.");
   } catch (error) {
     metric("story.generated", 1, {
       outcome: "error",

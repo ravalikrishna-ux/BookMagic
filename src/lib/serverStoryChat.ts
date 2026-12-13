@@ -262,7 +262,7 @@ const BOOK_EDITOR_SCHEMA: Record<string, unknown> = {
         visualEditInstruction: {
           type: "string",
           description:
-            "Concrete visual edit instruction for Nano Banana 3 (e.g. 'Remove the glasses from Dad while keeping his smile and likeness intact').",
+            "Concrete visual edit instruction for the illustrator (e.g. 'Remove the glasses from Dad while keeping his smile and likeness intact').",
         },
         visualDirectiveToSave: {
           type: "string",
@@ -272,7 +272,7 @@ const BOOK_EDITOR_SCHEMA: Record<string, unknown> = {
         storyEditInstruction: {
           type: "string",
           description:
-            "Clear instruction for Gemini 4 Neon to revise the page prose or act.",
+            "Clear instruction for the story editor to revise the page prose or act.",
         },
         illustrationThemeId: {
           type: "string",
@@ -451,10 +451,11 @@ export async function runInterviewChatTurn(
     .map((t) => `${t.id} (${t.name}: ${t.tagline})`)
     .join("; ");
 
-  const systemInstruction = `You are the warm, friendly, enthusiastic BookMagic Story Guide interviewing a parent or gift-giver before Gemini 4 Neon builds their 5-act personalized hardcover storybook arc.
+  const systemInstruction = `You are the warm, friendly, enthusiastic BookMagic Story Guide interviewing a parent or gift-giver before BookMagic crafts their 5-chapter personalized hardcover storybook.
 
 YOUR INTERVIEW STYLE:
 - Keep every reply natural, affectionate, concise (2-3 sentences max), and ask ONLY ONE focused question at a time.
+- NEVER mention internal AI model names or engine names (such as Gemini, Hydrogen, Neon, or Nano Banana) in replies to the user.
 - Cover these beats smoothly across ~4-5 friendly turns (skipping beats the user already answered):
   1. Who the book is for & the occasion or trip ("occasion", e.g., Mother's Day gift, toddler trip memory book, Valentine's/anniversary love story, 1st birthday, or custom).
   2. Names & ages of the stars ("cast", e.g., Mom, Dad, child's name/age, destination if travel).
@@ -464,7 +465,7 @@ YOUR INTERVIEW STYLE:
 - NEVER invent fake memories or names. Preserve everything already captured in CURRENT EXTRACTED BRIEF and add newly shared details cleanly.
 - Whenever the user mentions any visual/appearance tweak (e.g., "remove my glasses", "no glasses on Dad", "draw us without hats", "give Leo a red cape"), record it cleanly inside extractedProfile.visualDirectives!
 - Set readyToBuildArc = true once we have (a) occasion/recipient AND (b) at least 2 concrete story details/memories (or immediately if the user asks to build the story now).
-- Keep quickReplies to 2-4 crisp, helpful options (<45 chars each) that fit your question.
+- Keep quickReplies to 2-4 crisp, helpful options (<45 characters each) that fit your question.
 - Available art theme IDs: ${availableThemesSummary}.
 - Output strictly valid JSON matching the schema.`;
 
@@ -550,14 +551,14 @@ ${params.userMessage}`;
 
       const rawText = interaction.output_text?.trim();
       if (!rawText) {
-        throw new Error("Empty response from Gemini Story Guide.");
+        throw new Error("Empty response from Story Guide.");
       }
 
       let parsed: Partial<InterviewChatResult>;
       try {
         parsed = JSON.parse(rawText) as Partial<InterviewChatResult>;
       } catch {
-        throw new Error("Invalid JSON returned from Gemini Story Guide.");
+        throw new Error("Invalid JSON returned from Story Guide.");
       }
 
       const mergedProfile = mergeProfiles(
@@ -628,7 +629,7 @@ export async function runBookEditorChatTurn(
 
   const systemInstruction = `You are the friendly BookMagic Edit Assistant helping a user polish their 28-page keepsake storybook live in the Spread Preview.
 
-You can interpret natural-language requests for BOTH illustration edits (handled by Nano Banana 3) AND story text/arc edits (handled by Gemini 4 Neon).
+You can interpret natural-language requests for BOTH artwork edits AND story text edits. Never mention internal AI model names (such as Gemini, Hydrogen, Neon, or Nano Banana) in any reply.
 
 DECISION RULES FOR "action":
 1. VISUAL EDITS TO CURRENT SPREAD ("edit_current_illustration"):

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -111,6 +111,7 @@ interface SpreadPreviewStepProps {
 
 interface SpreadPair {
   label: string;
+  shortLabel: string;
   isCoverSpread?: boolean;
   left: BookPageSpec | null;
   right: BookPageSpec | null;
@@ -170,6 +171,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     // Spread 0: Hardcover Front & Back Cover Preview
     list.push({
       label: "Cover",
+      shortLabel: "Cover",
       isCoverSpread: true,
       left: null,
       right: null,
@@ -177,6 +179,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     // Spread 1: Front Endsheet + Page 1 (Title Page)
     list.push({
       label: "Title Page (p.1)",
+      shortLabel: "Title",
       left: null,
       right: byNum.get(1) || null,
     });
@@ -184,9 +187,10 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     for (let p = 2; p <= 26; p += 2) {
       const left = byNum.get(p) || null;
       const right = byNum.get(p + 1) || null;
-      const actTag = left?.actNumber ? `Act ${left.actNumber} · ` : "";
+      const actTag = left?.actNumber ? `Chapter ${left.actNumber} · ` : "";
       list.push({
         label: `${actTag}Pages ${p}–${p + 1}`,
+        shortLabel: `p.${p}–${p + 1}`,
         left,
         right,
       });
@@ -194,6 +198,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     // Final spread: Page 28 (Colophon) + Back Endsheet
     list.push({
       label: "Colophon (p.28)",
+      shortLabel: "p.28",
       left: byNum.get(28) || null,
       right: null,
     });
@@ -227,6 +232,44 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   } | null>(null);
 
   const currentSpread = spreads[Math.min(spreadIdx, spreads.length - 1)];
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        editingPageNum !== null ||
+        showThemeModal ||
+        editChatOpen ||
+        promptTarget !== null ||
+        focalAssetId !== null
+      ) {
+        return;
+      }
+      const active = document.activeElement as HTMLElement | null;
+      const tag = active?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        active?.isContentEditable
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        setSpreadIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === "ArrowRight") {
+        setSpreadIdx((i) => Math.min(spreads.length - 1, i + 1));
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    editingPageNum,
+    showThemeModal,
+    editChatOpen,
+    promptTarget,
+    focalAssetId,
+    spreads.length,
+  ]);
 
   const triggerQuickUpload = (pageNumber: number, slot: PhotoSlotSpec) => {
     pendingSlotRef.current = {
@@ -445,7 +488,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                 }
                 title={`Edit or re-illustrate in ${artTheme.name}`}
               >
-                <Wand2 size={12} /> Edit / Re-illustrate
+                <Wand2 size={12} /> Edit Art
               </button>
               {canToggleOriginal && (
                 <button
@@ -472,7 +515,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                 onClick={() => setFocalAssetId(slot.assetId)}
                 title="Adjust crop focus"
               >
-                <Focus size={12} /> Focus
+                <Focus size={12} /> Crop
               </button>
             </div>
           )}
@@ -711,9 +754,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                     }
                   >
                     <Wand2 size={12} />{" "}
-                    {isCoverGenerated
-                      ? "Edit / Re-illustrate Cover"
-                      : "Illustrate Cover"}
+                    {isCoverGenerated ? "Edit Cover Art" : "Illustrate Cover"}
                   </button>
                 </div>
               )}
@@ -871,17 +912,16 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         />
       )}
 
-      {/* Readiness Bar */}
+      {/* Book Toolbar */}
       <div className="ks-readiness-bar">
         <div className="ks-readiness-stats">
           <span className="ks-stat-pill">
-            <Wand2 size={14} /> Theme: <strong>{artTheme.name}</strong>
+            <Wand2 size={14} /> <strong>{artTheme.name}</strong>
           </span>
           <span className="ks-stat-pill">
-            <CheckCircle2 size={14} /> {preflight.generatedIllustrationCount} AI
-            illustrations
+            <CheckCircle2 size={14} /> {preflight.generatedIllustrationCount}/12
+            {" "}illustrated
           </span>
-          <span className="ks-stat-pill">28 Pages &middot; 8.5&quot; &times; 8.5&quot;</span>
           {preflight.placeholderCount > 0 && (
             <span className="ks-stat-pill tone-warn">
               <AlertTriangle size={14} /> {preflight.placeholderCount} unfilled slot
@@ -927,21 +967,14 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
             className="ks-btn ks-btn-secondary"
             onClick={() => setShowThemeModal(true)}
           >
-            <Palette size={14} /> Switch Art Theme
-          </button>
-          <button
-            type="button"
-            className="ks-btn ks-btn-ghost"
-            onClick={onBackToActs}
-          >
-            <ArrowLeft size={14} /> Edit Acts
+            <Palette size={14} /> Art Style
           </button>
           <button
             type="button"
             className="ks-btn ks-btn-primary"
             onClick={onContinueToExport}
           >
-            <Printer size={15} /> Print-Ready PDF &amp; Checkout
+            <Printer size={15} /> Download &amp; Print <ArrowRight size={14} />
           </button>
         </div>
       </div>
@@ -1006,12 +1039,13 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
             <button
               key={sp.label}
               type="button"
+              title={sp.label}
               className={`ks-strip-pill ${idx === spreadIdx ? "is-active" : ""} ${
                 hasUnfilled ? "has-ph" : ""
               }`}
               onClick={() => setSpreadIdx(idx)}
             >
-              {sp.label}
+              {sp.shortLabel}
             </button>
           );
         })}
@@ -1102,7 +1136,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                   setPromptTarget({ ...promptTarget, activeTab: "edit" })
                 }
               >
-                <Sparkles size={13} /> Suggest a Visual Edit
+                <Sparkles size={13} /> Describe an Edit
               </button>
               <button
                 type="button"
@@ -1115,7 +1149,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                   setPromptTarget({ ...promptTarget, activeTab: "prompt" })
                 }
               >
-                <Wand2 size={13} /> Scene Prompt
+                <Wand2 size={13} /> Scene Direction
               </button>
             </div>
 
@@ -1123,7 +1157,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
               <>
                 <p className="ks-muted" style={{ marginTop: 10 }}>
                   {promptTarget.hasExistingArt
-                    ? `Tell Nano Banana 3 what to adjust in this ${artTheme.name} illustration while preserving the rest of the artwork:`
+                    ? `Tell us what to adjust in this ${artTheme.name} illustration while keeping the rest of the artwork:`
                     : `Describe any appearance or visual tweak to apply when painting this ${artTheme.name} illustration:`}
                 </p>
 
@@ -1405,14 +1439,14 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
 
       <div className="ks-step-footer">
         <button type="button" className="ks-btn ks-btn-ghost" onClick={onBackToActs}>
-          <ArrowLeft size={15} /> Back to 5 Acts
+          <ArrowLeft size={15} /> Back to Story
         </button>
         <button
           type="button"
           className="ks-btn ks-btn-primary ks-btn-lg"
           onClick={onContinueToExport}
         >
-          Proceed to Print-Ready PDF &amp; Checkout <ArrowRight size={16} />
+          Download &amp; Print Book <ArrowRight size={16} />
         </button>
       </div>
 

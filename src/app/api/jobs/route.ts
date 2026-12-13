@@ -24,8 +24,7 @@ export async function POST(req: NextRequest) {
       metric("keepsake.job_created", 1, { outcome: "no_key" });
       return NextResponse.json(
         {
-          error:
-            "No server Gemini API key configured. Add GEMINI_API_KEY in Vercel Environment Variables.",
+          error: "Live studio features need an API key. Open Settings to add one.",
           code: "MISSING_API_KEY",
         },
         { status: 401 }

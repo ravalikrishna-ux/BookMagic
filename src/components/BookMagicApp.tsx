@@ -12,11 +12,6 @@ import {
   buildPreviewFamilyBook,
 } from "@/lib/fallbackGenerator";
 import {
-  PRIMARY_IMAGE_MODEL,
-  PRIMARY_STORY_MODEL,
-  PRIMARY_STORY_MODEL_LABEL,
-} from "@/lib/models";
-import {
   clearWizardDraft,
   deleteBookFromLibrary,
   deletePortraitFromLibrary,
@@ -596,7 +591,7 @@ export const BookMagicApp: React.FC = () => {
     setGenTitle(`Creating ${cleanChildName || "Your"}'s Book`);
     setGenDetail(
       useLiveAi
-        ? `Writing personalized story pages with ${PRIMARY_STORY_MODEL_LABEL}...`
+        ? "Writing personalized story pages..."
         : "Assembling your free Template Preview..."
     );
     setGenProgress(15);
@@ -931,7 +926,7 @@ export const BookMagicApp: React.FC = () => {
     setGenTitle(`Binding "${pubMeta.title}"`);
     setGenDetail(
       useLiveAi
-        ? `Weaving your six true things into 12 heirloom spreads with ${PRIMARY_STORY_MODEL_LABEL}...`
+        ? "Weaving your six true things into 12 heirloom spreads..."
         : "Assembling your 12-spread keepsake preview..."
     );
     setGenProgress(14);
@@ -1002,7 +997,7 @@ export const BookMagicApp: React.FC = () => {
           ...baseBook,
           id: `valentine-${Date.now()}`,
           mode: "gemini",
-          imageModel: detectedImageModel || "Prebuilt + Gemini Hybrid",
+          imageModel: detectedImageModel || undefined,
           coverImageUrl: VALENTINE_PREBUILT_COVER,
           pages: baseBook.pages.map((p) => {
             const custom = customImageMap.get(p.pageNumber);
@@ -1607,9 +1602,7 @@ export const BookMagicApp: React.FC = () => {
                 ? "Six True Things • Customizable Keepsake Hardcovers"
                 : "Personalized AI Storybooks & Family Keepsakes"}
             </span>
-            <span>
-              {`Powered by ${PRIMARY_STORY_MODEL} & ${PRIMARY_IMAGE_MODEL}`}
-            </span>
+            <span>Handcrafted Personalized Hardcovers</span>
           </div>
         </footer>
       )}

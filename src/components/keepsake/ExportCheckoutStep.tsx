@@ -168,7 +168,7 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
         setQuoteResult({
           error:
             data.error ||
-            "Lulu Print API keys not configured — estimated hardcover cost is ~$18–$24 + shipping on Lulu.com.",
+            "Estimated hardcover printing cost is ~$18–$24 + shipping on Lulu.com.",
         });
       } else {
         setQuoteResult({
@@ -179,7 +179,7 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
     } catch {
       setQuoteResult({
         error:
-          "Could not reach Lulu Quote API. Estimated 28-page 8.5\"×8.5\" hardcover print cost: ~$19.50 + shipping.",
+          "Live quote unavailable right now. Estimated 28-page 8.5\"×8.5\" hardcover cost: ~$19.50 + shipping.",
       });
     } finally {
       setQuoteLoading(false);
@@ -194,55 +194,55 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
           className="ks-btn ks-btn-ghost"
           onClick={onBackToPreview}
         >
-          <ArrowLeft size={15} /> Back to Spread Preview
+          <ArrowLeft size={15} /> Back to Preview
         </button>
         <div className="ks-whisper-pill">
-          <ShieldCheck size={14} /> PDFs built 100% in your browser
+          <ShieldCheck size={14} /> Built privately in your browser
         </div>
       </div>
 
       <div className="ks-section-head">
-        <span className="ks-kicker">Step 6 &mdash; Print-Ready PDF Export &amp; Checkout</span>
-        <h2>Ready for the Press</h2>
+        <span className="ks-kicker">Final Step &middot; Download &amp; Print</span>
+        <h2>Your Book is Ready</h2>
         <p>
-          Lulu-compliant <strong>8.5&quot; &times; 8.5&quot; Hardcover Casewrap</strong>{" "}
-          &middot; 28 single interior pages with 0.125&quot; full bleed &middot; zero crop marks.
+          8.5&quot; &times; 8.5&quot; Hardcover &middot; 28 Full-Color Pages
+          &middot; Ready to print or order.
         </p>
       </div>
 
       <div className="ks-export-grid">
-        {/* Left: Preflight Checklist */}
+        {/* Left: Book Summary */}
         <div className="ks-card">
           <h3>
-            <BookCheck size={17} /> Print Preflight Checklist
+            <BookCheck size={17} /> Book Summary
           </h3>
 
           <div className="ks-preflight-summary">
             <div className="ks-pf-row">
-              <span>Trim &amp; Binding</span>
-              <strong>8.5&quot; &times; 8.5&quot; Hardcover Casewrap (CW)</strong>
+              <span>Format</span>
+              <strong>8.5&quot; &times; 8.5&quot; Hardcover</strong>
             </div>
             <div className="ks-pf-row">
-              <span>Interior Pages</span>
-              <strong>28 pages (exceeds 24p hardcover min)</strong>
+              <span>Pages</span>
+              <strong>28 full-color pages</strong>
             </div>
             <div className="ks-pf-row">
-              <span>Cover Wraparound</span>
+              <span>Cover Size</span>
               <strong>
                 {luluSpec.coverWidthIn.toFixed(2)}&quot; &times;{" "}
-                {luluSpec.coverHeightIn.toFixed(2)}&quot; (spine{" "}
-                {luluSpec.spineWidthIn.toFixed(2)}&quot;)
+                {luluSpec.coverHeightIn.toFixed(2)}&quot;
               </strong>
             </div>
             <div className="ks-pf-row">
-              <span>Illustration Theme</span>
+              <span>Art Style</span>
               <strong>
-                {artTheme.name} ({preflight.generatedIllustrationCount} generated artworks)
+                {artTheme.name} ({preflight.generatedIllustrationCount}/12
+                {" "}illustrated)
               </strong>
             </div>
             <div className="ks-pf-row">
-              <span>Acts With Photos / Art</span>
-              <strong>{preflight.actsWithPhotos} of 5 acts</strong>
+              <span>Chapters</span>
+              <strong>{preflight.actsWithPhotos} of 5 with photos</strong>
             </div>
           </div>
 
@@ -250,8 +250,8 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
             <div className="ks-pf-pass">
               <CheckCircle2 size={18} />
               <div>
-                <strong>All preflight checks passed!</strong>
-                <p>No text overflows, crisp artwork, and all story slots filled.</p>
+                <strong>Everything looks great!</strong>
+                <p>No text overflows, crisp artwork, and all chapters filled.</p>
               </div>
             </div>
           ) : (
@@ -272,7 +272,7 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
                       className="ks-btn ks-btn-ghost ks-btn-xs"
                       onClick={() => onJumpToAct(issue.actNumber!)}
                     >
-                      Fix Act {issue.actNumber}
+                      Edit Chapter {issue.actNumber}
                     </button>
                   )}
                 </div>
@@ -281,14 +281,14 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
           )}
         </div>
 
-        {/* Right: PDF Export & Hardcover Fulfillment */}
+        {/* Right: Download Print Files & Hardcover Fulfillment */}
         <div className="ks-card ks-export-actions-card">
           <h3>
-            <Download size={17} /> Export Print-Ready PDFs
+            <Download size={17} /> Download Print Files
           </h3>
           <p className="ks-muted">
-            Your themed <strong>{artTheme.name}</strong> illustrations and 28 pages are
-            cropped and embedded directly inside your browser using <code>pdf-lib</code>.
+            Your <strong>{artTheme.name}</strong> hardcover interior and cover
+            files are prepared privately right in your browser.
           </p>
 
           <button
@@ -300,11 +300,11 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
             {exporting ? (
               <>
                 <Loader2 size={16} className="ks-spin" />
-                Building PDF ({progressPct}%)...
+                Preparing PDF ({progressPct}%)...
               </>
             ) : (
               <>
-                <Download size={16} /> Download Interior + Cover PDFs
+                <Download size={16} /> Download Complete Print Files
               </>
             )}
           </button>
@@ -316,7 +316,7 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
               disabled={exporting !== null || !preflight.ready}
               onClick={handleDownloadInterior}
             >
-              interior.pdf (28p)
+              Interior Pages PDF
             </button>
             <button
               type="button"
@@ -324,7 +324,7 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
               disabled={exporting !== null}
               onClick={handleDownloadCover}
             >
-              cover.pdf (Casewrap)
+              Hardcover Cover PDF
             </button>
           </div>
 
@@ -336,8 +336,8 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
             <Package size={17} /> Order Printed Hardcover (Lulu Direct)
           </h3>
           <p className="ks-muted">
-            Check live printing cost for SKU <code>{luluSpec.podPackageId}</code> or upload
-            your exported PDFs directly to Lulu.
+            Check live hardcover printing cost or upload your print files
+            directly to Lulu.
           </p>
 
           <div className="ks-split-btns">
@@ -349,10 +349,10 @@ export const ExportCheckoutStep: React.FC<ExportCheckoutStepProps> = ({
             >
               {quoteLoading ? (
                 <>
-                  <Loader2 size={14} className="ks-spin" /> Fetching Quote...
+                  <Loader2 size={14} className="ks-spin" /> Checking...
                 </>
               ) : (
-                "Check Live Lulu Quote"
+                "Estimate Print Cost"
               )}
             </button>
             <a

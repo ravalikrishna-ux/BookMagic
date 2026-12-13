@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     if (!apiKey) {
       metric("keepsake.polish", 1, { outcome: "no_key" });
       return NextResponse.json(
-        { error: "No Gemini API key configured. Using local polish." },
+        { error: "Live studio features are not configured. Using local polish." },
         { status: 400 }
       );
     }

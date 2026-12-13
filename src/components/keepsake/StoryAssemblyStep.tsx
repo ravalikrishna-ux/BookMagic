@@ -1,15 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  BookOpen,
   CheckCircle2,
   Clock,
-  Cloud,
   Loader2,
-  Palette,
+  Mail,
   PauseCircle,
   RefreshCw,
   Sparkles,
@@ -19,7 +17,6 @@ import { AsyncSlotKey } from "@/lib/jobTypes";
 import {
   KeepsakeProject,
   LocalMediaAsset,
-  ensureProjectSession,
   getIllustrationTheme,
 } from "@/lib/keepsakeTypes";
 import { AsyncJobUiState } from "@/lib/useAsyncBookGenerator";
@@ -48,14 +45,6 @@ function formatElapsed(sec: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-function formatModelTag(model?: string): string {
-  if (!model) return "";
-  if (model.includes("nano-banana-3")) return "NB3";
-  if (model.includes("nano-banana-2.1")) return "NB2.1";
-  if (model.includes("lite")) return "NB2 Lite";
-  return model;
-}
-
 export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
   project,
   mediaMeta,
@@ -70,8 +59,9 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
   onPauseAndExit,
 }) => {
   const artTheme = getIllustrationTheme(project.cast.illustrationThemeId);
-  const normalized = ensureProjectSession(project);
-  const sessionCode = normalized.session?.sessionCode || "";
+  const [showSaveCard, setShowSaveCard] = useState(
+    Boolean(project.session?.email)
+  );
 
   const isRunning =
     jobState.status === "queued" ||
@@ -101,22 +91,12 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
           )}
         </div>
         <span className="ks-kicker">
-          Step 4 &mdash;{" "}
-          {jobState.mode === "server_workflow" ? (
-            <>
-              <Cloud size={12} style={{ display: "inline", verticalAlign: "text-bottom" }} />{" "}
-              Cloud Async Studio
-            </>
-          ) : (
-            "Illustration Studio"
-          )}{" "}
-          &middot; {artTheme.name}
-          {sessionCode ? ` · Session ${sessionCode}` : ""}
+          Illustrating Your Book &middot; {artTheme.name}
         </span>
         <h2>Creating &ldquo;{project.cast.bookTitle}&rdquo;</h2>
         <p className="ks-muted">
           {jobState.stageMessage ||
-            `Painting your 28-page ${artTheme.name} storybook in parallel — browse or edit pages anytime without waiting.`}
+            `Painting your 28-page ${artTheme.name} storybook — you can preview and edit pages anytime.`}
         </p>
 
         {/* Always-visible overall progress bar across every stage */}
@@ -136,7 +116,7 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
           <div className="ks-progress-meta">
             <span className="ks-progress-label">
               {jobState.status === "polishing"
-                ? `Weaving timeline story & scene prompts (${progressPct}%)`
+                ? `Polishing your story & scene direction (${progressPct}%)`
                 : isDone
                   ? `All 12 / 12 illustrations complete (100%)`
                   : `${jobState.doneCount} / 12 illustrations painted (${progressPct}%)`}
@@ -146,18 +126,6 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
             </span>
           </div>
         </div>
-
-        {/* Non-blocking guidance note while running */}
-        {isRunning && (
-          <div className="ks-slow-note">
-            <Sparkles size={15} />
-            <span>
-              {jobState.mode === "server_workflow"
-                ? "Running durably in the cloud — you don't have to wait here. Open Preview now to read and edit pages, or save your email/link and return anytime."
-                : "Painting 4 illustrations in parallel — open Preview now to read and customize your spreads while remaining scenes finish."}
-            </span>
-          </div>
-        )}
 
         {/* 12-slot live grid */}
         {jobState.slots.length > 0 && (
@@ -174,7 +142,6 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
                     mediaMeta?.[slot.assetId]?.remoteAssetUrl
                   : undefined) ||
                 cloudFallback;
-              const modelTag = formatModelTag(slot.model);
               return (
                 <div
                   key={slot.key}
@@ -231,11 +198,6 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
                     ) : (
                       <Wand2 size={14} />
                     )}
-                    {slot.status === "done" && (modelTag || slot.usedSafeFallback) && (
-                      <span className="ks-slot-tile-model">
-                        {slot.usedSafeFallback ? "Safe Art" : modelTag}
-                      </span>
-                    )}
                   </div>
                   <span className="ks-slot-tile-label">{slot.label}</span>
                 </div>
@@ -244,7 +206,7 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
           </div>
         )}
 
-        {/* Primary zero-wait & fail-safe actions */}
+        {/* Primary zero-wait studio actions */}
         <div className="ks-assembly-actions">
           <button
             type="button"
@@ -252,7 +214,7 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
             onClick={onBrowsePreview}
           >
             {isRunning
-              ? "Browse & Edit Book While Painting"
+              ? "Preview & Edit Your Book"
               : "Open Book Preview"}{" "}
             <ArrowRight size={14} />
           </button>
@@ -291,63 +253,48 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
           )}
         </div>
 
-        {/* Optional Email Session Save Card */}
+        {/* Collapsible Session Save Card */}
         {(!project.session?.emailPromptDismissed ||
           Boolean(project.session?.email)) && (
-          <div style={{ marginTop: 18, textAlign: "left" }}>
-            <SessionSaveCard
-              project={project}
-              variant="inline"
-              headline={
-                project.session?.email
-                  ? "Session saved — return anytime"
-                  : "Want to save your work & pick up later?"
-              }
-              onEmailSaved={onSaveSessionEmail}
-              onDismiss={
-                project.session?.email ? undefined : onDismissEmailPrompt
-              }
-            />
+          <div style={{ marginTop: 16 }}>
+            <button
+              type="button"
+              className="ks-btn ks-btn-ghost ks-btn-xs"
+              aria-expanded={showSaveCard}
+              onClick={() => setShowSaveCard((v) => !v)}
+            >
+              <Mail size={13} />{" "}
+              {project.session?.email
+                ? `Resume link saved (${project.session.email})`
+                : showSaveCard
+                  ? "Hide save & email link"
+                  : "Save or email a resume link"}
+            </button>
+
+            {showSaveCard && (
+              <div style={{ marginTop: 12, textAlign: "left" }}>
+                <SessionSaveCard
+                  project={project}
+                  variant="inline"
+                  headline={
+                    project.session?.email
+                      ? "Session saved — return anytime"
+                      : "Want to save your work & pick up later?"
+                  }
+                  onEmailSaved={onSaveSessionEmail}
+                  onDismiss={
+                    project.session?.email
+                      ? undefined
+                      : () => {
+                          setShowSaveCard(false);
+                          onDismissEmailPrompt();
+                        }
+                  }
+                />
+              </div>
+            )}
           </div>
         )}
-
-        <div className="ks-assembly-checklist">
-          <div
-            className={`ks-check-item ${
-              jobState.storyPolished ? "is-done" : isRunning ? "is-active" : ""
-            }`}
-          >
-            <Sparkles size={16} />
-            <span>Narrative polish &amp; scene direction across all 5 acts</span>
-          </div>
-          <div
-            className={`ks-check-item ${
-              isDone
-                ? "is-done"
-                : isRunning || jobState.doneCount > 0
-                  ? "is-active"
-                  : ""
-            }`}
-          >
-            <Wand2 size={16} />
-            <span>
-              Reimagining your photos with{" "}
-              <strong>Nano Banana 3</strong> in <strong>{artTheme.name}</strong>
-            </span>
-          </div>
-          <div className="ks-check-item is-done">
-            <BookOpen size={16} />
-            <span>
-              Mapping 14 facing spreads (28 pages &middot; 8.5&quot; &times; 8.5&quot;)
-            </span>
-          </div>
-          <div className="ks-check-item is-done">
-            <Palette size={16} />
-            <span>
-              Theme: <strong>{artTheme.name}</strong> ({artTheme.badge})
-            </span>
-          </div>
-        </div>
 
         {jobState.warningNote && (
           <div

@@ -173,7 +173,7 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
             className="ks-btn ks-btn-secondary ks-btn-xs"
             onClick={onSwitchToChat}
           >
-            <MessageCircleHeart size={14} /> Brainstorm With Story Guide
+            <MessageCircleHeart size={14} /> Prefer to chat with our Story Guide?
           </button>
         )}
       </div>
@@ -197,25 +197,6 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
                 : "Add your names and pick an illustration style. You'll add your photos and 5 moments next."}
             </p>
           </div>
-
-          {onSwitchToChat && (
-            <div className="bm-switch-chat-callout">
-              <div>
-                <strong>Want help shaping the story arc first?</strong>
-                <span>
-                  Chat with our friendly Story Guide (Gemini 4 Hydrogen) and
-                  suggest visual rules like &ldquo;remove my glasses&rdquo;.
-                </span>
-              </div>
-              <button
-                type="button"
-                className="ks-btn ks-btn-secondary ks-btn-xs"
-                onClick={onSwitchToChat}
-              >
-                <MessageCircleHeart size={13} /> Open Story Chat
-              </button>
-            </div>
-          )}
 
           {/* Card 1: Essential Details */}
           <div className="bm-panel">
@@ -450,8 +431,8 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
                   <Wand2 size={16} /> Pick Your Illustration Style
                 </h3>
                 <p>
-                  AI converts your uploaded photos into cohesive storybook
-                  artwork in this style.
+                  We turn your uploaded photos into cohesive storybook artwork in
+                  this style.
                 </p>
               </div>
               <span className="ks-count-badge">{activeArtTheme.name}</span>

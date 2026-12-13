@@ -8420,9 +8420,6 @@ a {
 }
 
 @media (max-width: 680px) {
-  .bm-home-nav {
-    display: none;
-  }
   .bm-fields-row,
   .bm-style-grid {
     grid-template-columns: 1fr;
@@ -9176,7 +9173,7 @@ a {
 }
 
 /* ==========================================================================
-   Story Guide Chat Interview (Gemini 4 Hydrogen), Story Arc (Gemini 4 Neon),
+   Story Guide Chat Interview, Story Outline,
    and Book Edit Assistant Drawer
    ========================================================================== */
 
@@ -10206,3 +10203,352 @@ a {
     max-width: 94%;
   }
 }
+
+/* ==========================================================================
+   Streamlined UX, Story Accordion & Mobile Responsive Polish
+   ========================================================================== */
+
+.app-shell,
+.ks-shell {
+  overflow-x: clip;
+}
+
+.ks-header,
+.ks-header.is-storefront,
+.bm-hero-copy,
+.bm-personalize-main,
+.bm-chat-panel,
+.bm-chat-sidebar,
+.bm-arc-shell,
+.ks-card,
+.ks-export-grid > * {
+  min-width: 0;
+}
+
+.bm-resume-badge.is-ready {
+  background: var(--sage-soft);
+  color: #214e3a;
+}
+
+/* Story Chat Readiness Bar & Composer Photo Count */
+.bm-chat-ready-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--sage-soft) 55%, var(--bg-paper));
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bm-composer-photo-btn {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.bm-composer-photo-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.66rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* Collapsible Brief Accordion in Story Interview Sidebar */
+.bm-brief-accordion {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.bm-brief-accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px;
+  background: transparent;
+  border: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.bm-brief-accordion-trigger > span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+
+.bm-brief-accordion-trigger small {
+  font-weight: 500;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.bm-brief-accordion-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+/* Story Outline Clean Chapter Reading & Click-to-Edit Layout */
+.bm-arc-read-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.bm-arc-read-body p {
+  margin: 0;
+}
+
+.bm-arc-quote {
+  padding-left: 12px;
+  border-left: 3px solid var(--accent-soft);
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.bm-arc-edit-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bm-arc-card.is-editing {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+
+.bm-arc-inline-directives {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.bm-arc-extras-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-paper);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bm-arc-extras-toggle:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+/* Slim Single-Row AsyncStudioDock */
+.ks-async-dock {
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+.ks-async-dock-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 220px;
+  flex-wrap: wrap;
+}
+
+.ks-async-dock-status-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.ks-async-dock-inline-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+  max-width: 180px;
+  flex: 1;
+}
+
+.ks-async-dock-inline-progress .ks-progress-track {
+  flex: 1;
+  height: 6px;
+}
+
+.ks-readiness-actions {
+  flex-wrap: wrap;
+}
+
+/* Touch Device Slot Hover Tools (always reachable without hover) */
+@media (hover: none), (max-width: 860px) {
+  .ks-slot-hover-tools {
+    opacity: 1;
+    flex-wrap: wrap;
+    max-width: calc(100% - 16px);
+  }
+  .ks-slot-hover-tools button {
+    min-height: 30px;
+    padding: 6px 10px;
+  }
+}
+
+/* Tablet & Small Desktop Responsive Refinements */
+@media (max-width: 860px) {
+  .ks-header {
+    gap: 10px;
+  }
+  .ks-step-nav {
+    order: 3;
+    flex: 1 1 100%;
+    padding-top: 2px;
+  }
+  .ks-book-page {
+    padding: 20px 18px;
+  }
+  .ks-export-actions-card {
+    order: -1;
+  }
+  .ks-readiness-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ks-readiness-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 768px) {
+  .bm-desktop-only {
+    display: none !important;
+  }
+}
+
+/* Mobile Responsive Refinements (<= 640px) */
+@media (max-width: 640px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .ks-header,
+  .ks-header.is-storefront {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .bm-home-nav {
+    gap: 6px;
+  }
+  .ks-nav-pill {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+  }
+  .bm-chat-ready-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .bm-chat-ready-bar .ks-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .bm-arc-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .bm-arc-footer .ks-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .ks-readiness-actions .ks-btn-primary {
+    width: 100%;
+    justify-content: center;
+  }
+  .ks-step-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .ks-step-footer .ks-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .ks-async-dock-main {
+    min-width: 0;
+    width: 100%;
+  }
+  .ks-async-dock-inline-progress {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .ks-slot-progress-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ks-modal-card,
+  .modal-card {
+    max-height: 90dvh;
+    overflow-y: auto;
+    width: calc(100vw - 24px);
+    padding: 18px 16px;
+  }
+  .sample-grid {
+    grid-template-columns: 1fr;
+  }
+  .ks-split-btns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .bm-brand-sub {
+    display: none;
+  }
+  .bm-hero {
+    padding: 20px 14px 32px;
+  }
+  .bm-book-stage {
+    max-width: 300px;
+    height: 270px;
+  }
+  .bm-book-mockup {
+    width: 184px;
+  }
+  .bm-book-cover-scrim {
+    padding: 18px 12px 12px 18px;
+  }
+  .bm-book-cover-scrim strong {
+    font-size: 0.9rem;
+  }
+}
+

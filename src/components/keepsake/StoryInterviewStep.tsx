@@ -6,8 +6,10 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Check,
   ChevronDown,
   ChevronUp,
+  Edit3,
   ImagePlus,
   Loader2,
   MessageCircleHeart,
@@ -41,10 +43,6 @@ import {
   buildLocalStoryArcFallback,
   runLocalInterviewFallback,
 } from "@/lib/localInterviewFallback";
-import {
-  PRIMARY_CHAT_MODEL_LABEL,
-  PRIMARY_STORY_MODEL_LABEL,
-} from "@/lib/models";
 import type { PhotoUploadProgress } from "./MilestoneActStep";
 
 interface StoryInterviewStepProps {
@@ -71,10 +69,9 @@ interface StoryInterviewStepProps {
 }
 
 const ARC_EDIT_SUGGESTIONS = [
-  "Remove my glasses in all scenes",
-  "Switch to bedtime rhyme",
-  "Make Act 3 funnier",
-  "Make it warmer and more emotional",
+  "Remove my glasses",
+  "Switch to rhyme",
+  "Make it warmer",
 ];
 
 function createChatMessageId(prefix: string): string {
@@ -130,6 +127,12 @@ function buildCastPatchFromProfile(
   };
 }
 
+function formatVoiceLabel(voiceStyle: VoiceStyle): string {
+  if (voiceStyle === "gentle_rhyme") return "Bedtime Rhyme";
+  if (voiceStyle === "conversational") return "Playful";
+  return "Warm & Heartfelt";
+}
+
 export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
   project,
   mediaMeta,
@@ -164,6 +167,11 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
   const [isBuildingArc, setIsBuildingArc] = useState(false);
   const [arcError, setArcError] = useState<string | null>(null);
   const [arcRevisionInput, setArcRevisionInput] = useState("");
+  const [showBriefExtras, setShowBriefExtras] = useState(false);
+  const [showArcExtras, setShowArcExtras] = useState(false);
+  const [expandedEditActs, setExpandedEditActs] = useState<
+    Record<number, boolean>
+  >({});
   const [expandedSceneActs, setExpandedSceneActs] = useState<
     Record<number, boolean>
   >({});
@@ -530,7 +538,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(
-          data?.error || `Story Arc creation failed (HTTP ${res.status}).`
+          data?.error || `Could not write the story outline (HTTP ${res.status}).`
         );
       }
 
@@ -586,7 +594,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
       setArcError(
         err instanceof Error
           ? err.message
-          : "Could not build the Story Arc right now."
+          : "Could not create your story right now."
       );
     } finally {
       setIsBuildingArc(false);
@@ -626,6 +634,14 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
     return -1;
   }, [interview.messages]);
 
+  const starringNames = [
+    project.cast.recipientName || interview.extractedProfile.recipientName,
+    project.cast.childName || interview.extractedProfile.childName,
+    project.cast.creatorName || interview.extractedProfile.creatorName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div className="bm-chat-shell">
       <input
@@ -639,8 +655,8 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
 
       {/* Top Navigation & Mode Bar */}
       <div className="bm-chat-topbar">
-        <button type="button" className="ks-btn ks-btn-ghost" onClick={onBackHome}>
-          <ArrowLeft size={15} /> Back to Books
+        <button type="button" className="ks-btn ks-btn-ghost ks-btn-xs" onClick={onBackHome}>
+          <ArrowLeft size={14} /> Back
         </button>
 
         {interview.storyArc && (
@@ -652,8 +668,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               className={`bm-chat-tab ${activeTab === "chat" ? "is-active" : ""}`}
               onClick={() => setActiveTab("chat")}
             >
-              <MessageCircleHeart size={14} /> 1. Story Chat &middot;{" "}
-              {PRIMARY_CHAT_MODEL_LABEL}
+              <MessageCircleHeart size={14} /> 1. Story Chat
             </button>
             <button
               type="button"
@@ -662,7 +677,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               className={`bm-chat-tab ${activeTab === "arc" ? "is-active" : ""}`}
               onClick={() => setActiveTab("arc")}
             >
-              <Sparkles size={14} /> 2. Story Arc &middot; {PRIMARY_STORY_MODEL_LABEL}
+              <Sparkles size={14} /> 2. Story Outline
             </button>
           </div>
         )}
@@ -672,33 +687,28 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
           className="ks-btn ks-btn-ghost ks-btn-xs"
           onClick={onSwitchToForm}
         >
-          Switch to Classic Form
+          Use quick form
         </button>
       </div>
 
       {!aiConnected && (
         <div className="bm-chat-preview-banner">
-          <div>
-            <strong>Template Preview Mode</strong>
-            <span>
-              Connect a Gemini API key to chat live with{" "}
-              {PRIMARY_CHAT_MODEL_LABEL}, build rich story arcs with{" "}
-              {PRIMARY_STORY_MODEL_LABEL}, and paint custom edits like
-              &ldquo;remove my glasses&rdquo;.
-            </span>
-          </div>
+          <span>
+            <strong>Preview Mode</strong> — Add your studio key in Settings for
+            live writing &amp; custom illustrations.
+          </span>
           <button
             type="button"
             className="ks-btn ks-btn-secondary ks-btn-xs"
             onClick={onOpenSettings}
           >
-            <Settings size={13} /> Connect Gemini Key
+            <Settings size={13} /> Settings
           </button>
         </div>
       )}
 
       {/* =================================================================== */}
-      {/* TAB 1: CONVERSATIONAL STORY GUIDE INTERVIEW (Gemini 4 Hydrogen)     */}
+      {/* TAB 1: CONVERSATIONAL STORY GUIDE                                   */}
       {/* =================================================================== */}
       {activeTab === "chat" && (
         <div className="bm-chat-grid">
@@ -722,14 +732,11 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                 </span>
                 <div>
                   <div className="bm-chat-title-row">
-                    <h2>Story Guide Interview</h2>
-                    <span className="bm-model-pill">
-                      {PRIMARY_CHAT_MODEL_LABEL}
-                    </span>
+                    <h2>Story Guide</h2>
                   </div>
                   <p>
-                    A few quick questions before {PRIMARY_STORY_MODEL_LABEL} crafts
-                    your 5-act story arc.
+                    Share names, memories, and photos — we&apos;ll turn them into
+                    a book.
                   </p>
                 </div>
               </div>
@@ -768,9 +775,6 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                         )}
                       </div>
                     )}
-                    {msg.model && msg.role === "assistant" && (
-                      <span className="bm-chat-msg-meta">{msg.model}</span>
-                    )}
                   </div>
 
                   {msg.role === "assistant" &&
@@ -798,7 +802,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                 <div className="bm-chat-msg-row is-assistant">
                   <div className="bm-chat-bubble is-assistant is-typing">
                     <Loader2 size={15} className="ks-spin" />
-                    <span>Story Guide is thinking...</span>
+                    <span>Thinking...</span>
                   </div>
                 </div>
               )}
@@ -815,6 +819,34 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             {arcError && (
               <div className="ks-inline-alert" style={{ margin: "0 16px 10px" }}>
                 <AlertTriangle size={14} /> <span>{arcError}</span>
+              </div>
+            )}
+
+            {/* Inline Ready Action Bar */}
+            {interview.readyToBuildArc && canBuildArc && (
+              <div className="bm-chat-ready-bar">
+                <span>
+                  <Check size={14} /> Your story details are ready!
+                </span>
+                <button
+                  id="chat-inline-create-story-btn"
+                  type="button"
+                  className="ks-btn ks-btn-primary ks-btn-xs"
+                  disabled={isBuildingArc}
+                  onClick={() => void handleBuildOrReviseStoryArc()}
+                >
+                  {isBuildingArc ? (
+                    <>
+                      <Loader2 size={13} className="ks-spin" /> Writing your
+                      story...
+                    </>
+                  ) : (
+                    <>
+                      {interview.storyArc ? "Update My Story" : "Create My Story"}{" "}
+                      <ArrowRight size={13} />
+                    </>
+                  )}
+                </button>
               </div>
             )}
 
@@ -855,7 +887,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             >
               <button
                 type="button"
-                className="ks-btn ks-btn-ghost ks-btn-icon"
+                className="ks-btn ks-btn-ghost ks-btn-icon bm-composer-photo-btn"
                 title="Upload family photos"
                 aria-label="Upload family photos"
                 disabled={Boolean(uploadProgress?.active)}
@@ -866,13 +898,18 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                 ) : (
                   <ImagePlus size={17} />
                 )}
+                {memoryPhotos.length > 0 && (
+                  <span className="bm-composer-photo-count">
+                    {memoryPhotos.length}
+                  </span>
+                )}
               </button>
 
               <textarea
                 id="story-chat-input"
-                rows={2}
+                rows={1}
                 value={inputText}
-                placeholder="Share names, a favorite memory, or visual tweaks like 'remove my glasses'..."
+                placeholder="Type a reply or upload photos..."
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -885,22 +922,22 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               <button
                 id="story-chat-send-btn"
                 type="submit"
-                className="ks-btn ks-btn-primary"
+                className="ks-btn ks-btn-primary bm-composer-send-btn"
                 disabled={
                   isSending ||
                   (!inputText.trim() && pendingAssetIds.length === 0)
                 }
               >
-                <Send size={15} /> Send
+                <Send size={15} /> <span className="bm-send-label">Send</span>
               </button>
             </form>
           </section>
 
-          {/* Right: Live Story Brief Sidebar */}
-          <aside className="bm-chat-brief" aria-label="Live Story Brief">
+          {/* Right: Calm, Uncluttered Book Summary Sidebar */}
+          <aside className="bm-chat-brief" aria-label="Your Book">
             <div className="bm-brief-head">
               <div>
-                <span className="bm-step-eyebrow">Live Story Brief</span>
+                <span className="bm-step-eyebrow">Your Book</span>
                 <h3>{project.cast.bookTitle || occasionSpec.title}</h3>
               </div>
               <span className="ks-count-badge">{occasionSpec.badge}</span>
@@ -909,23 +946,12 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             <div className="bm-brief-facts">
               <div className="bm-brief-fact">
                 <span>Starring</span>
-                <strong>
-                  {[
-                    project.cast.recipientName ||
-                      interview.extractedProfile.recipientName,
-                    project.cast.childName ||
-                      interview.extractedProfile.childName,
-                    project.cast.creatorName ||
-                      interview.extractedProfile.creatorName,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Share names in chat"}
-                </strong>
+                <strong>{starringNames || "Share names in chat"}</strong>
               </div>
               {(project.cast.tripDestination ||
                 interview.extractedProfile.tripDestination) && (
                 <div className="bm-brief-fact">
-                  <span>Destination / Setting</span>
+                  <span>Setting</span>
                   <strong>
                     {project.cast.tripDestination ||
                       interview.extractedProfile.tripDestination}
@@ -934,131 +960,11 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               )}
             </div>
 
-            {/* Art Style Picker */}
-            <div className="bm-brief-block">
-              <span className="bm-mini-label">
-                Illustration Style ({activeArtTheme.name})
-              </span>
-              <div className="bm-brief-style-row">
-                {ILLUSTRATION_THEMES.slice(0, 6).map((art) => {
-                  const active = activeArtTheme.id === art.id;
-                  return (
-                    <button
-                      key={art.id}
-                      type="button"
-                      className={`bm-brief-style-pill ${
-                        active ? "is-active" : ""
-                      }`}
-                      onClick={() =>
-                        onUpdateCast({
-                          illustrationThemeId: art.id as IllustrationThemeId,
-                        })
-                      }
-                    >
-                      <span
-                        className="bm-inline-dot"
-                        style={{ background: art.swatchColors[0] }}
-                      />
-                      {art.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Voice Tone */}
-            <div className="bm-brief-block">
-              <span className="bm-mini-label">Story Tone</span>
-              <div className="ks-chip-row">
-                {(
-                  [
-                    { id: "gentle_rhyme", label: "Bedtime Rhyme" },
-                    { id: "warm_literary", label: "Warm & Heartfelt" },
-                    { id: "conversational", label: "Playful" },
-                  ] as { id: VoiceStyle; label: string }[]
-                ).map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    className={`ks-chip ${
-                      project.cast.voiceStyle === v.id ? "is-active" : ""
-                    }`}
-                    onClick={() => onUpdateCast({ voiceStyle: v.id })}
-                  >
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Captured Memories */}
-            <div className="bm-brief-block">
-              <span className="bm-mini-label">
-                Captured Memories (
-                {interview.extractedProfile.keyMemories?.length || 0})
-              </span>
-              {interview.extractedProfile.keyMemories &&
-              interview.extractedProfile.keyMemories.length > 0 ? (
-                <ul className="bm-brief-memories">
-                  {interview.extractedProfile.keyMemories.map((mem, idx) => (
-                    <li key={`${mem}-${idx}`}>{mem}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="bm-brief-empty">
-                  Memories you share in chat will collect here automatically.
-                </p>
-              )}
-            </div>
-
-            {/* Visual & Appearance Rules */}
-            <div className="bm-brief-block">
-              <span className="bm-mini-label">
-                Visual &amp; Appearance Rules ({combinedDirectives.length})
-              </span>
-              <div className="bm-directive-list">
-                {combinedDirectives.map((dir) => (
-                  <span key={dir} className="bm-directive-chip">
-                    <span>{dir}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remove rule ${dir}`}
-                      onClick={() => handleRemoveVisualDirective(dir)}
-                    >
-                      <X size={11} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <form
-                className="bm-directive-add-row"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleAddVisualDirective(newDirectiveText);
-                }}
-              >
-                <input
-                  id="add-visual-directive-input"
-                  type="text"
-                  value={newDirectiveText}
-                  placeholder="e.g. Remove my glasses"
-                  onChange={(e) => setNewDirectiveText(e.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="ks-btn ks-btn-ghost ks-btn-xs"
-                  disabled={!newDirectiveText.trim()}
-                >
-                  <Plus size={13} /> Add
-                </button>
-              </form>
-            </div>
-
-            {/* Uploaded Photos */}
+            {/* Photos */}
             <div className="bm-brief-block">
               <div className="bm-brief-row-head">
-                <span className="bm-mini-label">
-                  Uploaded Photos ({memoryPhotos.length})
+                <span className="bm-mini-label" style={{ marginBottom: 0 }}>
+                  Photos ({memoryPhotos.length})
                 </span>
                 <button
                   type="button"
@@ -1090,12 +996,166 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                 </div>
               ) : (
                 <p className="bm-brief-empty">
-                  Optional here — upload photos now or in the next step.
+                  Optional — add photos now or anytime later.
                 </p>
               )}
             </div>
 
-            {/* Primary Build Story Arc CTA */}
+            {/* Active Visual Notes (only visible if user added any) */}
+            {combinedDirectives.length > 0 && (
+              <div className="bm-brief-block">
+                <span className="bm-mini-label" style={{ marginBottom: 0 }}>
+                  Visual Notes ({combinedDirectives.length})
+                </span>
+                <div className="bm-directive-list">
+                  {combinedDirectives.map((dir) => (
+                    <span key={dir} className="bm-directive-chip">
+                      <span>{dir}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove visual note ${dir}`}
+                        onClick={() => handleRemoveVisualDirective(dir)}
+                      >
+                        <X size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Collapsible Customize Style & Details Accordion */}
+            <div className="bm-brief-accordion">
+              <button
+                type="button"
+                className="bm-brief-accordion-trigger"
+                aria-expanded={showBriefExtras}
+                onClick={() => setShowBriefExtras((s) => !s)}
+              >
+                <span>
+                  <strong>Customize style &amp; details</strong>
+                  <small>
+                    {activeArtTheme.name} &middot;{" "}
+                    {formatVoiceLabel(project.cast.voiceStyle)}
+                  </small>
+                </span>
+                {showBriefExtras ? (
+                  <ChevronUp size={16} />
+                ) : (
+                  <ChevronDown size={16} />
+                )}
+              </button>
+
+              {showBriefExtras && (
+                <div className="bm-brief-accordion-body">
+                  {/* Art Style */}
+                  <div className="bm-brief-block">
+                    <span className="bm-mini-label">Illustration Style</span>
+                    <div className="bm-brief-style-row">
+                      {ILLUSTRATION_THEMES.slice(0, 6).map((art) => {
+                        const active = activeArtTheme.id === art.id;
+                        return (
+                          <button
+                            key={art.id}
+                            type="button"
+                            className={`bm-brief-style-pill ${
+                              active ? "is-active" : ""
+                            }`}
+                            onClick={() =>
+                              onUpdateCast({
+                                illustrationThemeId: art.id as IllustrationThemeId,
+                              })
+                            }
+                          >
+                            <span
+                              className="bm-inline-dot"
+                              style={{ background: art.swatchColors[0] }}
+                            />
+                            {art.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Story Tone */}
+                  <div className="bm-brief-block">
+                    <span className="bm-mini-label">Story Tone</span>
+                    <div className="ks-chip-row">
+                      {(
+                        [
+                          { id: "gentle_rhyme", label: "Bedtime Rhyme" },
+                          { id: "warm_literary", label: "Warm & Heartfelt" },
+                          { id: "conversational", label: "Playful" },
+                        ] as { id: VoiceStyle; label: string }[]
+                      ).map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          className={`ks-chip ${
+                            project.cast.voiceStyle === v.id ? "is-active" : ""
+                          }`}
+                          onClick={() => onUpdateCast({ voiceStyle: v.id })}
+                        >
+                          {v.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Captured Memories */}
+                  <div className="bm-brief-block">
+                    <span className="bm-mini-label">
+                      Captured Memories (
+                      {interview.extractedProfile.keyMemories?.length || 0})
+                    </span>
+                    {interview.extractedProfile.keyMemories &&
+                    interview.extractedProfile.keyMemories.length > 0 ? (
+                      <ul className="bm-brief-memories">
+                        {interview.extractedProfile.keyMemories.map(
+                          (mem, idx) => (
+                            <li key={`${mem}-${idx}`}>{mem}</li>
+                          )
+                        )}
+                      </ul>
+                    ) : (
+                      <p className="bm-brief-empty">
+                        Memories you share in chat collect here automatically.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Add Visual Note */}
+                  <div className="bm-brief-block">
+                    <span className="bm-mini-label">Add Visual Note</span>
+                    <form
+                      className="bm-directive-add-row"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleAddVisualDirective(newDirectiveText);
+                      }}
+                    >
+                      <input
+                        id="add-visual-directive-input"
+                        type="text"
+                        value={newDirectiveText}
+                        placeholder="e.g. Remove my glasses"
+                        onChange={(e) => setNewDirectiveText(e.target.value)}
+                      />
+                      <button
+                        type="submit"
+                        className="ks-btn ks-btn-ghost ks-btn-xs"
+                        disabled={!newDirectiveText.trim()}
+                      >
+                        <Plus size={13} /> Add
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Primary CTA */}
             <div className="bm-brief-cta">
               <button
                 id="build-story-arc-btn"
@@ -1108,21 +1168,19 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               >
                 {isBuildingArc ? (
                   <>
-                    <Loader2 size={16} className="ks-spin" /> Crafting Story Arc
-                    with {PRIMARY_STORY_MODEL_LABEL}...
+                    <Loader2 size={16} className="ks-spin" /> Writing your
+                    story...
                   </>
                 ) : (
                   <>
                     <Sparkles size={16} />{" "}
-                    {interview.storyArc
-                      ? `Rebuild Story Arc (${PRIMARY_STORY_MODEL_LABEL})`
-                      : `Build Story Arc (${PRIMARY_STORY_MODEL_LABEL})`}
+                    {interview.storyArc ? "Update My Story" : "Create My Story"}
                   </>
                 )}
               </button>
               {!canBuildArc && (
                 <span className="bm-brief-hint">
-                  Send at least one quick reply above to unlock your Story Arc.
+                  Send one quick reply in chat to create your story.
                 </span>
               )}
             </div>
@@ -1131,15 +1189,14 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: GEMINI 4 NEON STORY ARC BLUEPRINT & REVISION STUDIO          */}
+      {/* TAB 2: CLEAN EDITORIAL STORY OUTLINE & CLICK-TO-EDIT CHAPTERS       */}
       {/* =================================================================== */}
       {activeTab === "arc" && interview.storyArc && (
         <div className="bm-arc-shell">
           <div className="bm-arc-banner">
             <div className="bm-arc-banner-meta">
-              <span className="bm-model-pill is-neon">
-                <Sparkles size={12} /> Crafted by{" "}
-                {interview.storyArc.model || PRIMARY_STORY_MODEL_LABEL}
+              <span className="bm-step-eyebrow" style={{ marginBottom: 0 }}>
+                Your 5-Chapter Story
               </span>
               {interview.storyArc.emotionalTheme && (
                 <span className="bm-arc-theme-pill">
@@ -1175,59 +1232,94 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               </label>
             </div>
 
-            <p className="bm-arc-summary">{interview.storyArc.arcSummary}</p>
+            {interview.storyArc.arcSummary && (
+              <p className="bm-arc-summary">{interview.storyArc.arcSummary}</p>
+            )}
 
-            <label className="ks-field" style={{ marginTop: 10 }}>
-              <span>Dedication Note (Page 3)</span>
-              <textarea
-                rows={2}
-                value={interview.storyArc.dedicationNote}
-                onChange={(e) => {
-                  handlePatchStoryArc({ dedicationNote: e.target.value });
-                  onUpdateCast({ dedicationNote: e.target.value });
-                }}
-              />
-            </label>
-
-            {/* Active Visual Directives */}
-            <div className="bm-arc-directives-box">
-              <span className="bm-mini-label">
-                Visual &amp; Appearance Rules for Illustrations
-              </span>
-              <div className="bm-directive-list">
-                {combinedDirectives.length > 0 ? (
-                  combinedDirectives.map((dir) => (
-                    <span key={dir} className="bm-directive-chip">
+            {combinedDirectives.length > 0 && (
+              <div className="bm-arc-inline-directives">
+                <span className="bm-mini-label" style={{ marginBottom: 0 }}>
+                  Visual notes:
+                </span>
+                <div className="bm-directive-list">
+                  {combinedDirectives.map((dir) => (
+                    <span key={dir} className="bm-directive-chip is-compact">
                       <span>{dir}</span>
                       <button
                         type="button"
-                        aria-label={`Remove rule ${dir}`}
+                        aria-label={`Remove visual note ${dir}`}
                         onClick={() => handleRemoveVisualDirective(dir)}
                       >
                         <X size={11} />
                       </button>
                     </span>
-                  ))
-                ) : (
-                  <span className="bm-brief-empty">
-                    No special visual overrides yet — suggest one below like
-                    &ldquo;Remove my glasses&rdquo;.
-                  </span>
-                )}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+
+            <button
+              type="button"
+              className="bm-arc-extras-toggle"
+              aria-expanded={showArcExtras}
+              onClick={() => setShowArcExtras((s) => !s)}
+            >
+              <span>Dedication &amp; visual notes</span>
+              {showArcExtras ? (
+                <ChevronUp size={15} />
+              ) : (
+                <ChevronDown size={15} />
+              )}
+            </button>
+
+            {showArcExtras && (
+              <div className="bm-arc-directives-box">
+                <label className="ks-field">
+                  <span>Dedication Note (Page 3)</span>
+                  <textarea
+                    rows={2}
+                    value={interview.storyArc.dedicationNote}
+                    onChange={(e) => {
+                      handlePatchStoryArc({ dedicationNote: e.target.value });
+                      onUpdateCast({ dedicationNote: e.target.value });
+                    }}
+                  />
+                </label>
+
+                <div style={{ marginTop: 10 }}>
+                  <span className="bm-mini-label">Add Visual Note</span>
+                  <form
+                    className="bm-directive-add-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleAddVisualDirective(newDirectiveText);
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={newDirectiveText}
+                      placeholder="e.g. Remove my glasses"
+                      onChange={(e) => setNewDirectiveText(e.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className="ks-btn ks-btn-ghost ks-btn-xs"
+                      disabled={!newDirectiveText.trim()}
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Suggest an Edit Bar (Gemini 4 Neon revision) */}
+          {/* Ask for a Change Bar */}
           <div className="bm-arc-edit-bar">
             <div className="bm-arc-edit-head">
               <strong>
-                <Wand2 size={15} /> Suggest an Edit to Your Story Arc or Visuals
+                <Wand2 size={15} /> Want to tweak anything?
               </strong>
-              <span>
-                Ask for any story twist, tone shift, or appearance rule (e.g.
-                &ldquo;remove my glasses&rdquo;).
-              </span>
             </div>
 
             <form
@@ -1243,7 +1335,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                 id="arc-suggest-edit-input"
                 type="text"
                 value={arcRevisionInput}
-                placeholder="e.g. Remove my glasses in all scenes, make Act 3 funnier, or switch to rhyme..."
+                placeholder="e.g. Remove my glasses, make Chapter 3 funnier, switch to rhyme..."
                 onChange={(e) => setArcRevisionInput(e.target.value)}
               />
               <button
@@ -1254,11 +1346,11 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               >
                 {isBuildingArc ? (
                   <>
-                    <Loader2 size={14} className="ks-spin" /> Revising...
+                    <Loader2 size={14} className="ks-spin" /> Updating...
                   </>
                 ) : (
                   <>
-                    <Sparkles size={14} /> Apply Edit ({PRIMARY_STORY_MODEL_LABEL})
+                    <Sparkles size={14} /> Apply
                   </>
                 )}
               </button>
@@ -1285,119 +1377,155 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             )}
           </div>
 
-          {/* 5-Act Blueprint Cards */}
+          {/* 5 Readable Chapter Cards with Click-to-Edit */}
           <div className="bm-arc-acts-grid">
             {interview.storyArc.acts.map((act) => {
+              const isEditing = Boolean(expandedEditActs[act.actNumber]);
               const showScenes = Boolean(expandedSceneActs[act.actNumber]);
               return (
-                <article key={act.actNumber} className="bm-arc-card">
+                <article
+                  key={act.actNumber}
+                  className={`bm-arc-card ${isEditing ? "is-editing" : ""}`}
+                >
                   <div className="bm-arc-card-head">
                     <span className="bm-arc-act-badge">
-                      Act {act.actNumber} &middot; {act.arcRole}
+                      Chapter {act.actNumber} &middot; {act.arcRole}
                     </span>
                     <button
                       type="button"
                       className="ks-btn ks-btn-ghost ks-btn-xs"
                       onClick={() =>
-                        setExpandedSceneActs((prev) => ({
+                        setExpandedEditActs((prev) => ({
                           ...prev,
                           [act.actNumber]: !prev[act.actNumber],
                         }))
                       }
                     >
-                      {showScenes ? (
+                      {isEditing ? (
                         <>
-                          Hide Art Prompts <ChevronUp size={13} />
+                          <Check size={13} /> Done
                         </>
                       ) : (
                         <>
-                          Art Prompts <ChevronDown size={13} />
+                          <Edit3 size={13} /> Edit
                         </>
                       )}
                     </button>
                   </div>
 
-                  <label className="ks-field">
-                    <span>Chapter Title</span>
-                    <input
-                      type="text"
-                      value={act.chapterTitle}
-                      onChange={(e) =>
-                        handlePatchArcAct(act.actNumber, {
-                          chapterTitle: e.target.value,
-                        })
-                      }
-                    />
-                  </label>
-
-                  <p className="bm-arc-beat-summary">{act.beatSummary}</p>
-
-                  <div className="bm-arc-beats-row">
-                    <label className="ks-field">
-                      <span>Opening Spread Prose</span>
-                      <textarea
-                        rows={4}
-                        value={act.polishedBeat1}
-                        onChange={(e) =>
-                          handlePatchArcAct(act.actNumber, {
-                            polishedBeat1: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="ks-field">
-                      <span>Closing Spread Prose</span>
-                      <textarea
-                        rows={4}
-                        value={act.polishedBeat2}
-                        onChange={(e) =>
-                          handlePatchArcAct(act.actNumber, {
-                            polishedBeat2: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-
-                  <label className="ks-field" style={{ marginTop: 8 }}>
-                    <span>Pull Quote</span>
-                    <input
-                      type="text"
-                      value={act.pullQuote}
-                      onChange={(e) =>
-                        handlePatchArcAct(act.actNumber, {
-                          pullQuote: e.target.value,
-                        })
-                      }
-                    />
-                  </label>
-
-                  {showScenes && (
-                    <div className="bm-arc-scene-prompts">
+                  {!isEditing ? (
+                    <div className="bm-arc-read-body">
+                      <h4>{act.chapterTitle}</h4>
+                      <p>{act.polishedBeat1}</p>
+                      <p>{act.polishedBeat2}</p>
+                      {act.pullQuote && <blockquote>{act.pullQuote}</blockquote>}
+                    </div>
+                  ) : (
+                    <div className="bm-arc-edit-fields">
                       <label className="ks-field">
-                        <span>Hero Illustration Direction</span>
-                        <textarea
-                          rows={2}
-                          value={act.heroScenePrompt}
+                        <span>Chapter Title</span>
+                        <input
+                          type="text"
+                          value={act.chapterTitle}
                           onChange={(e) =>
                             handlePatchArcAct(act.actNumber, {
-                              heroScenePrompt: e.target.value,
+                              chapterTitle: e.target.value,
                             })
                           }
                         />
                       </label>
+
+                      <div className="bm-arc-beats-row">
+                        <label className="ks-field">
+                          <span>Opening Page</span>
+                          <textarea
+                            rows={4}
+                            value={act.polishedBeat1}
+                            onChange={(e) =>
+                              handlePatchArcAct(act.actNumber, {
+                                polishedBeat1: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="ks-field">
+                          <span>Closing Page</span>
+                          <textarea
+                            rows={4}
+                            value={act.polishedBeat2}
+                            onChange={(e) =>
+                              handlePatchArcAct(act.actNumber, {
+                                polishedBeat2: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+
                       <label className="ks-field">
-                        <span>Companion Illustration Direction</span>
-                        <textarea
-                          rows={2}
-                          value={act.companionScenePrompt}
+                        <span>Pull Quote</span>
+                        <input
+                          type="text"
+                          value={act.pullQuote}
                           onChange={(e) =>
                             handlePatchArcAct(act.actNumber, {
-                              companionScenePrompt: e.target.value,
+                              pullQuote: e.target.value,
                             })
                           }
                         />
                       </label>
+
+                      <div>
+                        <button
+                          type="button"
+                          className="ks-btn ks-btn-ghost ks-btn-xs"
+                          onClick={() =>
+                            setExpandedSceneActs((prev) => ({
+                              ...prev,
+                              [act.actNumber]: !prev[act.actNumber],
+                            }))
+                          }
+                        >
+                          {showScenes ? (
+                            <>
+                              Hide Artwork Direction <ChevronUp size={13} />
+                            </>
+                          ) : (
+                            <>
+                              Artwork Direction <ChevronDown size={13} />
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {showScenes && (
+                        <div className="bm-arc-scene-prompts">
+                          <label className="ks-field">
+                            <span>Main Scene Direction</span>
+                            <textarea
+                              rows={2}
+                              value={act.heroScenePrompt}
+                              onChange={(e) =>
+                                handlePatchArcAct(act.actNumber, {
+                                  heroScenePrompt: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="ks-field">
+                            <span>Companion Scene Direction</span>
+                            <textarea
+                              rows={2}
+                              value={act.companionScenePrompt}
+                              onChange={(e) =>
+                                handlePatchArcAct(act.actNumber, {
+                                  companionScenePrompt: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                      )}
                     </div>
                   )}
                 </article>
@@ -1408,13 +1536,9 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
           {/* Compact Photo Strip before Illustrating */}
           <div className="bm-arc-photo-strip">
             <div>
-              <strong>
-                Family Inspiration Photos ({memoryPhotos.length})
-              </strong>
+              <strong>Inspiration Photos ({memoryPhotos.length})</strong>
               <p>
-                We weave your uploaded photos into {activeArtTheme.name}{" "}
-                illustrations while honoring your visual rules (
-                {combinedDirectives.length}).
+                Used to inspire your {activeArtTheme.name} illustrations.
               </p>
             </div>
             <div className="bm-arc-photo-actions">
@@ -1438,14 +1562,14 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             </div>
           </div>
 
-          {/* Sticky Approval Footer */}
+          {/* Footer */}
           <div className="bm-arc-footer">
             <button
               type="button"
               className="ks-btn ks-btn-ghost"
               onClick={() => setActiveTab("chat")}
             >
-              <ArrowLeft size={15} /> Back to Story Chat
+              <ArrowLeft size={15} /> Back to Chat
             </button>
 
             <button
@@ -1457,7 +1581,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
                 onApproveStoryArcAndIllustrate(interview.storyArc!)
               }
             >
-              <BookOpen size={16} /> Illustrate &amp; Build My 28-Page Book{" "}
+              <BookOpen size={16} /> Illustrate My Book{" "}
               <ArrowRight size={16} />
             </button>
           </div>

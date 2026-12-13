@@ -119,23 +119,21 @@ function formatStageMessage(
 ): string {
   switch (status) {
     case "queued":
-      return `Preparing cloud illustration studio (${themeName})...`;
+      return `Getting your ${themeName} studio ready...`;
     case "polishing":
-      return `Weaving your photo timeline & GPS places into your ${themeName} story...`;
+      return `Writing your personalized ${themeName} story...`;
     case "illustrating":
-      return `Painting ${doneCount}/12 ${themeName} illustrations${
-        generatingCount > 0 ? ` (${generatingCount} active in parallel)` : ""
-      } — feel free to read & edit now!`;
+      return `Illustrating ${doneCount} of 12 pages${
+        generatingCount > 0 ? ` (${generatingCount} painting now)` : ""
+      } — feel free to browse & edit now!`;
     case "recovering":
-      return `Auto-recovering remaining slots with fast fail-safe fallback (${doneCount}/12 done)...`;
+      return `Finishing remaining illustrations (${doneCount} of 12 ready)...`;
     case "completed":
-      return `All 12 custom ${themeName} illustrations are ready!`;
+      return `All 12 ${themeName} illustrations are ready!`;
     case "partial":
-      return `${doneCount}/12 custom illustrations finished; ${failedCount} slot${
-        failedCount === 1 ? " uses" : "s use"
-      } your photo fallback (tap Retry anytime).`;
+      return `${doneCount} of 12 illustrations ready (${failedCount} using your original photo — tap Retry anytime).`;
     case "failed":
-      return "Could not finish custom illustrations right now — tap Retry to try again.";
+      return "Couldn't finish illustrations right now — tap Retry to try again.";
     default:
       return "";
   }
@@ -874,7 +872,9 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
             msg.includes("Free Tier") ||
             msg.includes("FreeTier") ||
             msg.includes("MISSING_API_KEY") ||
-            msg.includes("No Gemini API key")
+            msg.includes("No Gemini API key") ||
+            msg.includes("need an API key") ||
+            msg.includes("not configured")
           ) {
             fatalBillingErr = msg;
           }
@@ -936,9 +936,9 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
         true,
         fatalBillingErr ||
           (failedCount > 0
-            ? `${failedCount} slot${
+            ? `${failedCount} page${
                 failedCount === 1 ? "" : "s"
-              } kept your uploaded photo fallback — tap Retry anytime.`
+              } kept your original photo — tap Retry anytime.`
             : null)
       );
       onFinalizeSessionStatusRef.current(finalStatus, doneCount, failedCount);
@@ -1004,8 +1004,7 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
           bannerDismissed: false,
           mode: "client_parallel",
           status: "partial",
-          stageMessage:
-            "Preview ready with local prose & your uploaded photos (no Gemini API key active).",
+          stageMessage: "Preview ready with your story and photos.",
           slots: uiSlots,
           doneCount: 12 - pendingSlots.length,
           failedCount: 0,
@@ -1014,7 +1013,7 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
           elapsedSec: 0,
           storyPolished: true,
           warningNote:
-            "Add GEMINI_API_KEY in Settings (or on Vercel) to paint custom Nano Banana 3 illustrations in the background.",
+            "Open Settings to add a studio key for custom illustrations.",
         });
         return;
       }
@@ -1131,10 +1130,10 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
           setJobState((prev) => ({
             ...prev,
             status: "failed",
-            stageMessage: "Gemini API key needed for AI illustrations.",
+            stageMessage: "Studio key needed for custom illustrations.",
             warningNote:
               data?.error ||
-              "No Gemini API key detected. Open Settings (gear icon) to add your key, then tap Retry.",
+              "Open Settings to add a studio key, then tap Retry.",
           }));
           onFinalizeSessionStatusRef.current(
             "failed",
@@ -1329,7 +1328,7 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
               ...prev,
               status: "failed",
               warningNote:
-                "No Gemini API key configured. Open Settings to add a key and retry.",
+                "Open Settings to add a studio key, then tap Retry.",
             }));
             return;
           }

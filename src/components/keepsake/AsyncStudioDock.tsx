@@ -1,16 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
-  Cloud,
-  LayoutGrid,
   Loader2,
   Mail,
   RefreshCw,
-  Sparkles,
   Wand2,
   X,
 } from "lucide-react";
@@ -28,16 +27,10 @@ interface AsyncStudioDockProps {
     slotKey?: AsyncSlotKey
   ) => string | undefined;
   onJumpToSlot: (slotKey: AsyncSlotKey) => void;
-  onOpenStudio: () => void;
+  onOpenStudio?: () => void;
   onRetryFailed: () => void;
   onOpenSaveModal: () => void;
   onDismiss: () => void;
-}
-
-function formatElapsed(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
@@ -47,11 +40,12 @@ export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
   previewUrls,
   getFallbackSlotUrl,
   onJumpToSlot,
-  onOpenStudio,
   onRetryFailed,
   onOpenSaveModal,
   onDismiss,
 }) => {
+  const [expanded, setExpanded] = useState(false);
+
   if (!jobState.active || jobState.bannerDismissed) {
     return null;
   }
@@ -69,75 +63,77 @@ export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
     <section
       className={`ks-async-dock ${
         isDone ? "is-complete" : isRunning ? "is-running" : "is-partial"
-      }`}
-      aria-label="Live background illustration status"
+      } ${expanded ? "is-expanded" : ""}`}
+      aria-label="Illustration status"
     >
       <div className="ks-async-dock-top">
-        <div className="ks-async-dock-title">
-          <span className="ks-async-engine-pill">
-            {jobState.mode === "server_workflow" ? (
-              <>
-                <Cloud size={13} /> Cloud Async &middot; Nano Banana 3
-              </>
+        <div className="ks-async-dock-main">
+          <span className="ks-async-dock-status-icon" aria-hidden="true">
+            {isDone ? (
+              <CheckCircle2 size={15} className="ks-text-sage" />
+            ) : isRunning ? (
+              <Loader2 size={15} className="ks-spin" />
             ) : (
-              <>
-                <Sparkles size={13} /> Background Studio &middot; Nano Banana 3
-              </>
+              <Clock size={14} />
             )}
           </span>
           <strong className="ks-async-dock-heading">
-            {isDone ? (
-              <>
-                <CheckCircle2 size={15} className="ks-text-sage" />{" "}
-                {jobState.stageMessage}
-              </>
-            ) : (
-              <>
-                {isRunning && <Loader2 size={15} className="ks-spin" />}{" "}
-                {jobState.stageMessage}
-              </>
-            )}
+            {jobState.stageMessage}
           </strong>
-          {isRunning && (
-            <p className="ks-async-dock-sub">
-              {jobState.mode === "server_workflow"
-                ? "No need to wait — flip through spreads or edit text now, or save your resume link and close this tab anytime."
-                : "No need to wait — illustrations paint in parallel while you browse and customize pages."}
-            </p>
-          )}
+          <div className="ks-async-dock-inline-progress">
+            <div
+              className="ks-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={jobState.progressPct}
+            >
+              <div
+                className="ks-progress-fill"
+                style={{ width: `${Math.max(4, jobState.progressPct)}%` }}
+              />
+            </div>
+            <span className="ks-async-dock-pct">
+              {jobState.doneCount}/12
+            </span>
+          </div>
         </div>
 
         <div className="ks-async-dock-controls">
-          {isRunning && (
-            <span className="ks-elapsed-pill">
-              <Clock size={12} /> {formatElapsed(jobState.elapsedSec)}
-            </span>
-          )}
-          {!project.session?.email && (
+          {isRunning && !project.session?.email && (
             <button
               type="button"
               className="ks-btn ks-btn-secondary ks-btn-xs"
               onClick={onOpenSaveModal}
             >
-              <Mail size={12} /> Save / Email Link
+              <Mail size={12} /> Save link
             </button>
           )}
-          <button
-            type="button"
-            className="ks-btn ks-btn-ghost ks-btn-xs"
-            onClick={onOpenStudio}
-          >
-            <LayoutGrid size={12} /> 12-Slot View
-          </button>
           {hasFailures && (
             <button
               type="button"
               className="ks-btn ks-btn-secondary ks-btn-xs"
               onClick={onRetryFailed}
             >
-              <RefreshCw size={12} /> Retry {jobState.failedCount} Failed
+              <RefreshCw size={12} /> Retry
             </button>
           )}
+          <button
+            type="button"
+            className="ks-btn ks-btn-ghost ks-btn-xs"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? (
+              <>
+                Hide <ChevronUp size={13} />
+              </>
+            ) : (
+              <>
+                Pages <ChevronDown size={13} />
+              </>
+            )}
+          </button>
           {!isRunning && (
             <button
               type="button"
@@ -151,28 +147,10 @@ export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
         </div>
       </div>
 
-      {/* Live progress bar */}
-      <div className="ks-async-dock-progress">
-        <div
-          className="ks-progress-track"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={jobState.progressPct}
-        >
-          <div
-            className="ks-progress-fill"
-            style={{ width: `${Math.max(4, jobState.progressPct)}%` }}
-          />
-        </div>
-        <span className="ks-async-dock-pct">
-          {jobState.doneCount}/12 ({jobState.progressPct}%)
-        </span>
-      </div>
-
-      {/* Interactive 12-tile jump strip */}
-      <div className="ks-async-dock-strip" aria-label="Jump to spread by slot">
-        {jobState.slots.map((slot) => {
+      {/* Collapsible 12-tile jump strip */}
+      {expanded && (
+        <div className="ks-async-dock-strip" aria-label="Jump to spread by slot">
+          {jobState.slots.map((slot) => {
           const cloudFallback =
             slot.status === "done"
               ? getFallbackSlotUrl?.(slot.assetId, slot.key)
@@ -225,7 +203,8 @@ export const AsyncStudioDock: React.FC<AsyncStudioDockProps> = ({
             </button>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {jobState.warningNote && (
         <p className="ks-async-dock-warn">{jobState.warningNote}</p>

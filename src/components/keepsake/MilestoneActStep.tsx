@@ -297,15 +297,13 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
 
         <div className="bm-form-header">
           <span className="bm-step-eyebrow">
-            Step 2 of 4 &middot; Photos, Timeline &amp; Places
+            Step 2 of 4 &middot; Add Your Photos
           </span>
           <h1>Drop your photos from {destination}</h1>
           <p>
             Select up to {MAX_MEMORY_PHOTOS} photos at once. We automatically
-            read each photo&apos;s <strong>timeline &amp; GPS location</strong>{" "}
-            to map your trip, weave a cohesive story, and paint custom{" "}
-            <strong>{artTheme.name}</strong> illustrations inspired by your
-            photos.
+            organize your trip timeline and paint custom{" "}
+            <strong>{artTheme.name}</strong> illustrations.
           </p>
         </div>
 
@@ -357,8 +355,8 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
               <strong>
                 {isBusyUploading
                   ? uploadProgress?.phase === "geocoding"
-                    ? "Pinpointing GPS locations from your photos..."
-                    : `Processing photo ${Math.min(
+                    ? "Finding trip locations..."
+                    : `Adding photo ${Math.min(
                         (uploadProgress?.processed ?? 0) + 1,
                         uploadProgress?.total ?? 1
                       )} of ${uploadProgress?.total ?? 1}...`
@@ -368,10 +366,10 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
               </strong>
               <span>
                 {isBusyUploading
-                  ? uploadProgress?.currentFileName || "Reading timeline & GPS signals..."
+                  ? uploadProgress?.currentFileName || "Organizing your photos..."
                   : `Pick up to ${
                       MAX_MEMORY_PHOTOS - memoryPhotos.length
-                    } more · JPG, PNG, WEBP · Auto-reads timeline & GPS`}
+                    } more · JPG, PNG, WEBP`}
               </span>
             </div>
             {!isBusyUploading && (
@@ -403,8 +401,8 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
                 <strong>
                   {uploadProgress.active
                     ? uploadProgress.phase === "geocoding"
-                      ? "Mapping your trip locations from GPS signals..."
-                      : `Uploading & reading EXIF metadata (${uploadProgress.processed} / ${uploadProgress.total} · ${uploadPct}%)`
+                      ? "Finding trip locations..."
+                      : `Adding photo ${uploadProgress.processed} of ${uploadProgress.total} (${uploadPct}%)`
                     : `Added ${uploadProgress.succeeded} ${
                         uploadProgress.succeeded === 1 ? "photo" : "photos"
                       }${
@@ -477,7 +475,7 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
           </div>
         )}
 
-        {/* Detected Trip Timeline & GPS Locations Summary Bar */}
+        {/* Detected Trip Timeline & Locations Summary Bar */}
         {memoryPhotos.length > 0 &&
           (tripTimelineInfo.dateRange || tripTimelineInfo.stops.length > 0) && (
             <div className="bm-timeline-summary">
@@ -492,13 +490,15 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
                     <span className="bm-signal-pill is-location">
                       <MapPin size={13} /> {tripTimelineInfo.stops.length}{" "}
                       {tripTimelineInfo.stops.length === 1
-                        ? "location detected"
-                        : "locations detected"}
+                        ? "location found"
+                        : "locations found"}
                     </span>
                   ) : tripTimelineInfo.gpsCount > 0 ? (
                     <span className="bm-signal-pill is-location">
-                      <MapPin size={13} /> {tripTimelineInfo.gpsCount} GPS-tagged{" "}
-                      {tripTimelineInfo.gpsCount === 1 ? "photo" : "photos"}
+                      <MapPin size={13} /> {tripTimelineInfo.gpsCount}{" "}
+                      {tripTimelineInfo.gpsCount === 1
+                        ? "location found"
+                        : "locations found"}
                     </span>
                   ) : null}
                 </div>
@@ -728,7 +728,7 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
         <h1>Add photos &amp; short notes for {momName}</h1>
         <p>
           For each chapter, drop a favorite photo and write 1–2 sentences (or
-          tap a starter line). AI will illustrate each chapter in{" "}
+          tap a starter line). We&apos;ll illustrate each chapter in{" "}
           <strong>{artTheme.name}</strong> style.
         </p>
       </div>

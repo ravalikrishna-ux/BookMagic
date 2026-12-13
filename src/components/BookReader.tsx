@@ -179,7 +179,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
 
   const handleTriggerRedrawCover = async () => {
     if (!canRedrawArt) {
-      showToast("Upload a face photo first to redraw art with Gemini.", "info");
+      showToast("Upload a photo first to redraw this illustration.", "info");
       return;
     }
     const err = await onRegenerateCoverArt();
@@ -192,7 +192,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
 
   const handleTriggerRedrawPage = async (pageNumber: number) => {
     if (!canRedrawArt) {
-      showToast("Upload a face photo first to redraw art with Gemini.", "info");
+      showToast("Upload a photo first to redraw this illustration.", "info");
       return;
     }
     const err = await onRegeneratePageArt(pageNumber);
@@ -209,11 +209,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
     book.subtitle,
     pub.imprintPublisher ? pub.imprintPublisher : null,
     book.artStyle,
-    book.imageModel
-      ? book.imageModel
-      : isTemplatePreview
-        ? "Template Preview"
-        : null,
+    isTemplatePreview ? "Template Preview" : null,
   ].filter(Boolean);
 
   const renderSlot = (slot: SpreadSlot) => {
@@ -504,7 +500,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                   <strong>Illustration couldn&apos;t load</strong>
                   <span>
                     {page.imageError ||
-                      "Tap Retry below to generate this page with Gemini."}
+                      "Tap Retry below to generate this page."}
                   </span>
                   {aiConnected && (
                     <button
@@ -537,7 +533,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                   onClick={() => handleTriggerRedrawPage(page.pageNumber)}
                   title={
                     !canRedrawArt
-                      ? "Upload a face photo first to redraw art with Gemini"
+                      ? "Upload a face photo first to redraw artwork"
                       : "Redraw this page illustration with your uploaded face"
                   }
                 >
@@ -736,7 +732,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                               title={
                                 !canRedrawArt
                                   ? "Upload a face photo first to redraw cover art"
-                                  : "Redraw cover with Gemini"
+                                  : "Redraw cover"
                               }
                             >
                               <RefreshCw size={12} />
@@ -764,7 +760,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                     <strong>Cover illustration didn&apos;t complete</strong>
                     <span>
                       {book.coverImageError ||
-                        "Tap below to generate the cover with Gemini."}
+                        "Tap below to generate the cover."}
                     </span>
                     {aiConnected && (
                       <button
