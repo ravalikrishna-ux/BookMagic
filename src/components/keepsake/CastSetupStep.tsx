@@ -138,13 +138,24 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
     cast.bookTitle.trim() || titlePresets[0].title;
   const coverSubtitle =
     cast.subtitle.trim() || titlePresets[0].subtitle;
+  const cleanChild = cast.childName.trim();
+  const cleanRecipient = cast.recipientName.trim();
+  const cleanCreator = cast.creatorName.trim();
   const coverByline = isMemoryBook
-    ? `Saved for ${cast.childName.trim() || "Our Little Explorer"} by ${
-        cast.creatorName.trim() || "Mom & Dad"
-      }`
-    : `For ${cast.recipientName.trim() || "Mom"} · Love, ${
-        cast.creatorName.trim() || "Dad"
-      }`;
+    ? cleanChild && cleanCreator
+      ? `Saved for ${cleanChild} by ${cleanCreator}`
+      : cleanChild
+        ? `A Keepsake Story for ${cleanChild}`
+        : cleanCreator
+          ? `A Keepsake Adventure by ${cleanCreator}`
+          : "Personalized with your names & story"
+    : cleanRecipient && cleanCreator
+      ? `For ${cleanRecipient} · Love, ${cleanCreator}`
+      : cleanRecipient
+        ? `Crafted for ${cleanRecipient}`
+        : cleanCreator
+          ? `By ${cleanCreator}`
+          : "Personalized with your names & story";
 
   const coverPreviewImg = isMemoryBook
     ? "/images/cover-adventure.jpg"

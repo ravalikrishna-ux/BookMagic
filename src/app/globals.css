@@ -9224,7 +9224,7 @@ a {
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 18px 24px 64px;
+  padding: 18px 24px 116px;
 }
 
 .bm-chat-topbar {
@@ -10189,7 +10189,7 @@ a {
 
 @media (max-width: 640px) {
   .bm-chat-shell {
-    padding: 12px 14px 48px;
+    padding: 12px 14px 104px;
   }
   .bm-chat-panel-head {
     flex-direction: column;
@@ -10899,6 +10899,39 @@ a {
 
 .bm-chat-quick-replies.is-artist-chips {
   padding-left: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.bm-artist-reply-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-subtle);
+  letter-spacing: 0.01em;
+}
+
+.bm-artist-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ks-chip.is-type-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent-soft) 35%, var(--bg-card));
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
+.ks-chip.is-type-option:hover {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .bm-artist-panel .bm-chat-ready-bar {
@@ -10908,8 +10941,39 @@ a {
 }
 
 .bm-chat-composer.is-compact {
-  padding: 6px 12px 12px;
-  gap: 6px;
+  padding: 8px 12px 12px;
+  gap: 7px;
+  align-items: flex-end;
+}
+
+.bm-chat-composer.is-compact textarea {
+  min-height: 38px;
+  max-height: 96px;
+  padding: 8px 11px;
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 0.88rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-paper);
+  color: var(--ink);
+  overflow-y: auto;
+  scrollbar-width: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bm-chat-composer.is-compact textarea::-webkit-scrollbar {
+  display: none;
+}
+
+.bm-chat-composer.is-compact textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.bm-artist-panel .bm-chat-ready-bar .ks-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .bm-composer-photo-btn {

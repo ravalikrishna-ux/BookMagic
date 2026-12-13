@@ -340,19 +340,32 @@ ${JSON.stringify(params.currentStoryArc, null, 2)}
 `
       : "";
 
+  const confirmedRecipient =
+    params.extractedProfile.recipientName?.trim() ||
+    params.cast.recipientName?.trim() ||
+    "";
+  const confirmedCreator =
+    params.extractedProfile.creatorName?.trim() ||
+    params.cast.creatorName?.trim() ||
+    "";
+  const confirmedChild =
+    params.extractedProfile.childName?.trim() ||
+    params.cast.childName?.trim() ||
+    "";
+  const confirmedChildAge =
+    params.extractedProfile.childAgeOnTrip?.trim() ||
+    params.cast.childAgeOnTrip?.trim() ||
+    "";
+
   const prompt = `
 Craft a cohesive 5-act keepsake storybook arc (28-page print layout) for "${spec.badge}".
 
-CAST & PREFERENCES:
+CAST & PREFERENCES (ONLY INCLUDE CONFIRMED PEOPLE — NEVER INVENT NAMES OR ASSUME UNCONFIRMED FAMILY MEMBERS):
 - Occasion: ${params.extractedProfile.occasionLabel || params.cast.occasionLabel || spec.badge}
-- Recipient: ${params.extractedProfile.recipientName || params.cast.recipientName || spec.defaultRecipientRole} (${params.extractedProfile.recipientRole || params.cast.recipientRole})
-- Author/Creator: ${params.extractedProfile.creatorName || params.cast.creatorName || (isVacation ? "Mom & Dad" : "Dad")}
-- Child / Hero: ${params.extractedProfile.childName || params.cast.childName || "our little one"}${
-    params.extractedProfile.childAgeOnTrip || params.cast.childAgeOnTrip
-      ? ` (age ${params.extractedProfile.childAgeOnTrip || params.cast.childAgeOnTrip})`
-      : ""
-  }
-- Destination / Setting: ${params.extractedProfile.tripDestination || params.cast.tripDestination || "family home & favorite places"}
+- Recipient: ${confirmedRecipient || "Not specified — do NOT invent or assume a name or role"}
+- Author/Creator: ${confirmedCreator || "Not specified — do NOT invent or assume Mom, Dad, partner, or a name"}
+- Child: ${confirmedChild ? `${confirmedChild}${confirmedChildAge ? ` (age ${confirmedChildAge})` : ""}` : "Not specified — do NOT invent a child or assume kids unless confirmed in the interview below"}
+- Destination / Setting: ${params.extractedProfile.tripDestination || params.cast.tripDestination || "Not specified yet"}
 - Preferred Title (if provided): ${params.extractedProfile.suggestedTitle || params.cast.bookTitle}
 - Art Direction: ${artTheme.promptLabel}
 - Tone & Voice Notes: ${params.extractedProfile.toneNotes || "Heartfelt, authentic, specific"}
@@ -382,8 +395,8 @@ VOICE & CRAFT RULES:
 2. Return EXACTLY 5 acts (actNumber 1..5) forming a complete emotional arc (Opening Spark -> Rising Wonder -> Heart of the Story -> Turning Point / Quiet Closeness -> Warm Resolution).
 3. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly in an 8.5" x 8.5" print safe zone.
 4. Keep pullQuote under 16 words, wrapped in quotation marks.
-5. Ground every detail in the user's real answers, names, jokes, places, and attached photos — NEVER invent fake facts that contradict the interview.
-6. Every coverScenePrompt, closingScenePrompt, heroScenePrompt, and companionScenePrompt must be vivid, wholesome, front/three-quarter facing so faces are clear, free of text/words/watermarks, and MUST explicitly enforce every visual directive (e.g., if user asked to remove glasses, explicitly state "without glasses" in scene prompts).
+5. STRICT CAST & GROUNDING RULE: ONLY include people, names, and family roles (such as Mom, Dad, partner, child, sibling, grandparent, pet) that the customer explicitly confirmed in CAST or the INTERVIEW CONVERSATION. NEVER invent names, NEVER insert unconfirmed family members, and NEVER contradict the interview.
+6. Every coverScenePrompt, closingScenePrompt, heroScenePrompt, and companionScenePrompt must describe ONLY the confirmed people from the story, be vivid and front/three-quarter facing so faces are clear, free of text/words/watermarks, and MUST explicitly enforce every visual directive (e.g., if user asked to remove glasses, explicitly state "without glasses" in scene prompts).
 7. Output strictly valid JSON matching the schema.`;
 
   const inputBlocks: InputBlock[] = [];

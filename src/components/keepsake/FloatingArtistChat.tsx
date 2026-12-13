@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ImagePlus,
   Loader2,
+  PenLine,
   RotateCcw,
   Send,
   Settings,
@@ -230,6 +231,7 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
   const undoHandlersRef = useRef<Record<string, () => void>>({});
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const knownPhotoIdsRef = useRef<Set<string>>(
     new Set((project.memoryPhotos || []).map((m) => m.assetId))
   );
@@ -274,14 +276,35 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
     [project.cast.visualDirectives, interview.extractedProfile.visualDirectives]
   );
 
-  const hasUserSpoken = messages.some((m) => m.role === "user");
+  const userTurns = messages.filter((m) => m.role === "user").length;
+  const hasUserSpoken = userTurns > 0;
+  const hasCastDetails = Boolean(
+    project.cast.recipientName.trim() ||
+      project.cast.childName.trim() ||
+      project.cast.creatorName.trim() ||
+      interview.extractedProfile.recipientName?.trim() ||
+      interview.extractedProfile.childName?.trim() ||
+      interview.extractedProfile.creatorName?.trim() ||
+      interview.extractedProfile.travelBuddy?.trim()
+  );
   const canBuildArc = Boolean(
-    hasUserSpoken ||
-      interview.readyToBuildArc ||
+    interview.readyToBuildArc ||
       (interview.extractedProfile.keyMemories &&
         interview.extractedProfile.keyMemories.length > 0) ||
+      (hasCastDetails && userTurns >= 2) ||
       memoryPhotos.length > 0
   );
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+  }, [inputText, isOpen]);
+
+  const focusComposer = () => {
+    inputRef.current?.focus();
+  };
 
   const whisperText = useMemo(
     () =>
@@ -318,7 +341,7 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
   }, [memoryPhotos]);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && (messages.length > 1 || Boolean(executingLabel))) {
       chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [isOpen, messages.length, executingLabel]);
@@ -1218,20 +1241,34 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
 
                   {msg.role === "assistant" &&
                     isLast &&
-                    msg.quickReplies &&
-                    msg.quickReplies.length > 0 &&
-                    !isSending && (
+                    !isSending &&
+                    ((msg.quickReplies && msg.quickReplies.length > 0) ||
+                      !isPreviewStep) && (
                       <div className="bm-chat-quick-replies is-artist-chips">
-                        {msg.quickReplies.map((qr) => (
+                        <span className="bm-artist-reply-hint">
+                          {msg.quickReplies && msg.quickReplies.length > 0
+                            ? "Pick an option or type your own reply:"
+                            : "Type your answer below:"}
+                        </span>
+                        <div className="bm-artist-chip-list">
+                          {(msg.quickReplies || []).map((qr) => (
+                            <button
+                              key={qr}
+                              type="button"
+                              className="ks-chip"
+                              onClick={() => void handleSend(qr)}
+                            >
+                              {qr}
+                            </button>
+                          ))}
                           <button
-                            key={qr}
                             type="button"
-                            className="ks-chip"
-                            onClick={() => void handleSend(qr)}
+                            className="ks-chip is-type-option"
+                            onClick={focusComposer}
                           >
-                            {qr}
+                            <PenLine size={12} /> Type my own response
                           </button>
-                        ))}
+                        </div>
                       </div>
                     )}
                 </div>
@@ -1379,15 +1416,26 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
                 )}
               </button>
 
-              <input
+              <textarea
                 id="story-chat-input"
-                type="text"
+                ref={inputRef}
+                rows={1}
                 value={inputText}
                 placeholder={
                   isPreviewStep
-                    ? "e.g. Remove glasses, warmer light, make this rhyme..."
-                    : `Tell ${ARTIST_NAME} a name, memory, or detail...`
+                    ? "Type a light, look, or text edit..."
+                    : interview.stage === "cast"
+                      ? "Type names, ages & details..."
+                      : interview.stage === "memories"
+                        ? "Share a favorite memory..."
+                        : "Type your own reply..."
                 }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
                 onChange={(e) => setInputText(e.target.value)}
               />
 

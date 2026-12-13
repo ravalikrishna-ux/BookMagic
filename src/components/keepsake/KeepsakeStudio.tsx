@@ -45,12 +45,14 @@ import {
   KeepsakeSessionInfo,
   LocalMediaAsset,
   MemoryPhotoItem,
+  OCCASION_SPECS,
   OccasionId,
   StoryInterviewState,
   countGeneratedIllustrations,
   createDefaultKeepsakeProject,
   createInitialInterviewState,
   ensureProjectSession,
+  getOccasionSpec,
   isVacationOccasion,
 } from "@/lib/keepsakeTypes";
 import {
@@ -639,8 +641,11 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     occasion?: OccasionId,
     initialCast?: Partial<CastMetadata>
   ) => {
-    const fresh = createDefaultKeepsakeProject(occasion || "mothers_day");
+    const fresh = createDefaultKeepsakeProject(occasion || "custom");
     fresh.creationMode = "chat";
+    if (!occasion && !initialCast?.recipientRole) {
+      fresh.cast.recipientRole = "";
+    }
     if (initialCast) {
       fresh.cast = { ...fresh.cast, ...initialCast };
     }
@@ -777,14 +782,102 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           );
         const nextInterview = updater(currentInterview);
         const nextOccasion = castAndOccasionSync?.occasion || prev.occasion;
-        const nextCast = castAndOccasionSync?.castPatch
-          ? { ...prev.cast, ...castAndOccasionSync.castPatch }
+        const castPatch = castAndOccasionSync?.castPatch;
+        const mergedCast: CastMetadata = castPatch
+          ? { ...prev.cast, ...castPatch }
           : prev.cast;
+
+        const nextSpec = getOccasionSpec(nextOccasion);
+        const otherSpecs = OCCASION_SPECS.filter((s) => s.id !== nextOccasion);
+
+        const staleTitleFromOther =
+          !mergedCast.bookTitle.trim() ||
+          otherSpecs.some((s) =>
+            s.titlePresets.some((p) => p.title === mergedCast.bookTitle)
+          );
+        const isGenericPresetTitle =
+          !mergedCast.bookTitle.trim() ||
+          OCCASION_SPECS.some((s) =>
+            s.titlePresets.some((p) => p.title === mergedCast.bookTitle)
+          );
+        const staleSubtitleFromOther =
+          !mergedCast.subtitle.trim() ||
+          otherSpecs.some((s) =>
+            s.titlePresets.some((p) => p.subtitle === mergedCast.subtitle)
+          );
+        const staleRoleFromOther =
+          !mergedCast.recipientRole.trim() ||
+          otherSpecs.some(
+            (s) => s.defaultRecipientRole === mergedCast.recipientRole
+          );
+        const staleLabelFromOther =
+          !mergedCast.occasionLabel?.trim() ||
+          otherSpecs.some((s) => s.title === mergedCast.occasionLabel);
+
+        const destinationRaw = mergedCast.tripDestination?.trim() || "";
+        const destinationTitle = destinationRaw
+          ? destinationRaw
+              .replace(/^(the|a|an)\s+/i, "")
+              .replace(/\b\w/g, (c) => c.toUpperCase())
+          : "";
+        const childFirst = mergedCast.childName?.trim() || "";
+        const hasChildAndDest =
+          nextOccasion === "family_vacation" &&
+          Boolean(childFirst) &&
+          Boolean(destinationTitle);
+
+        let nextCast = mergedCast;
+        let nextActs = prev.acts;
+
+        if (
+          nextOccasion !== prev.occasion ||
+          Boolean(castAndOccasionSync?.occasion) ||
+          (hasChildAndDest && isGenericPresetTitle)
+        ) {
+          const defaultTitle = hasChildAndDest
+            ? `${childFirst}'s ${destinationTitle} Adventure`
+            : nextSpec.titlePresets[0].title;
+
+          nextCast = {
+            ...mergedCast,
+            bookTitle:
+              !castPatch?.bookTitle &&
+              (staleTitleFromOther || (hasChildAndDest && isGenericPresetTitle))
+                ? defaultTitle
+                : mergedCast.bookTitle,
+            subtitle:
+              !castPatch?.subtitle && staleSubtitleFromOther
+                ? nextSpec.titlePresets[0].subtitle
+                : mergedCast.subtitle,
+            recipientRole:
+              !castPatch?.recipientRole &&
+              nextOccasion !== prev.occasion &&
+              staleRoleFromOther
+                ? nextSpec.defaultRecipientRole
+                : mergedCast.recipientRole,
+            occasionLabel:
+              !castPatch?.occasionLabel && staleLabelFromOther
+                ? nextSpec.title
+                : mergedCast.occasionLabel,
+          };
+
+          if (nextOccasion !== prev.occasion) {
+            nextActs = prev.acts.map((act, idx) => {
+              const staleChapter =
+                !act.chapterTitle.trim() ||
+                otherSpecs.some((s) => s.acts[idx]?.title === act.chapterTitle);
+              return staleChapter && nextSpec.acts[idx]
+                ? { ...act, chapterTitle: nextSpec.acts[idx].title }
+                : act;
+            }) as KeepsakeProject["acts"];
+          }
+        }
 
         return {
           ...prev,
           occasion: nextOccasion,
           cast: nextCast,
+          acts: nextActs,
           interview: nextInterview,
         };
       });

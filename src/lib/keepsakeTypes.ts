@@ -1317,7 +1317,7 @@ export function createDefaultKeepsakeProject(
     cast: {
       recipientName: "",
       recipientRole: spec.defaultRecipientRole,
-      creatorName: occasion === "family_vacation" ? "Mom & Dad" : "",
+      creatorName: "",
       childName: "",
       childBirthdate: "",
       tripDestination: "",
@@ -1365,52 +1365,53 @@ export function createInitialInterviewState(
 ): StoryInterviewState {
   const nowIso = new Date().toISOString();
   let greeting =
-    "Hi, I'm Maren — your book artist here at BookMagic. Tell me who you're celebrating or what moment you want to preserve, and I'll help you choose the right edition, art style, and visual details.";
+    "Hey! I'm Maren, your book artist. I'd love to help bring your book to life — who are we making this for?";
   let quickReplies: string[] = [
-    "A Mother's Day gift for Mom",
+    "A book for my child",
+    "A gift for Mom",
     "A family trip memory book",
-    "Help me pick the right edition",
-    "Our love story / Anniversary",
+    "A partner / anniversary gift",
+    "Help me pick an edition",
   ];
 
   if (occasion === "family_vacation") {
     greeting =
-      "Hi, I'm Maren. A trip book is one of the most rewarding keepsakes to illustrate — it keeps the small in-between details alive. Who was on the trip, how old are your kids, and where did you go?";
+      "Hey! I'm Maren, your book artist. Trip books are so much fun to illustrate! Before we plan any pages, tell me who's in this book — your child's name and age (if kids are part of it), anyone else joining the story, and where you went.";
     quickReplies = [
-      "We took Leo (age 3) to Disney!",
-      "Our family trip to Japan",
-      "A coastal beach week together",
+      "Just me and my child",
+      "Whole family trip",
+      "Help me pick an art style",
     ];
   } else if (occasion === "mothers_day") {
     greeting =
-      "Hi, I'm Maren. When I art-direct a book for Mom, it shines when we capture real rituals instead of clichés. Who is starring in this gift (Mom's name, your name, and your kids)?";
+      "Hey! I'm Maren, your book artist. I'd love to make this feel genuinely personal. First, who's in the book — what do you call Mom (or her name), who is it from, and are any kids part of the story?";
     quickReplies = [
-      "Mom is Maya, I'm Sam, baby Leo",
-      "Her very first Mother's Day",
-      "Help me pick an art style",
+      "From me to Mom",
+      "From me & the kids",
+      "Her first Mother's Day",
     ];
   } else if (occasion === "valentines") {
     greeting =
-      "Hi, I'm Maren. When I illustrate a love story, it's the quiet, true details that give the pages soul. What are your names, and what's one small habit or memory that always makes you both smile?";
+      "Hey! I'm Maren, your book artist. Let's start with the people at the heart of the story — what are your names, and is anyone else (like children or a pet) part of the book?";
     quickReplies = [
-      "Maya & Jordan, Sunday coffee runs",
-      "Our story plus our baby",
-      "Warm literary tone, not cheesy",
+      "Just the two of us",
+      "Us plus our child(ren)",
+      "Help me pick an art style",
     ];
   } else if (occasion === "first_birthday") {
     greeting =
-      "Hi, I'm Maren. First-year books feel timeless when we focus on personality over generic milestones. What's the birthday star's name, and what's something they're totally obsessed with right now?";
+      "Hey! I'm Maren, your book artist. First-year books are the sweetest to illustrate! Tell me about the birthday star — their name, personality, and who else should appear in the book.";
     quickReplies = [
-      "Our baby Maya is turning one!",
-      "First belly laughs & bedtime songs",
-      "Help me choose an art style",
+      "Just the birthday star",
+      "With parents & family",
+      "Help me pick an art style",
     ];
   } else if (occasion === "custom") {
     greeting =
-      "Hi, I'm Maren. Tell me who you're making this book for and what matters most to represent — I'll help shape the edition, pacing, and illustration direction around them.";
+      "Hey! I'm Maren, your book artist. Before we sketch anything out, tell me who this book is for and who should appear in it (names, ages if children are involved, or pets!).";
     quickReplies = [
-      "Our family's favorite traditions",
-      "A special milestone gift",
+      "A milestone gift",
+      "Family traditions",
       "Help me pick an art style",
     ];
   }

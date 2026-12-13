@@ -169,12 +169,20 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
   const userMessagesCount = interview.messages.filter(
     (m) => m.role === "user"
   ).length;
+  const hasCastDetails = Boolean(
+    project.cast.recipientName.trim() ||
+      project.cast.childName.trim() ||
+      project.cast.creatorName.trim() ||
+      interview.extractedProfile.recipientName?.trim() ||
+      interview.extractedProfile.childName?.trim() ||
+      interview.extractedProfile.creatorName?.trim() ||
+      interview.extractedProfile.travelBuddy?.trim()
+  );
   const canBuildArc =
-    userMessagesCount >= 1 ||
+    Boolean(interview.readyToBuildArc) ||
+    userMessagesCount >= 2 ||
     (interview.extractedProfile.keyMemories?.length || 0) > 0 ||
-    Boolean(
-      project.cast.recipientName.trim() || project.cast.childName.trim()
-    ) ||
+    hasCastDetails ||
     memoryPhotos.length > 0;
 
   const handleUploadPhotos = async (files: FileList | null) => {
@@ -248,13 +256,22 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
     if (rev === undefined && clean) setArcRevisionInput("");
   };
 
-  const starringNames = [
-    project.cast.recipientName || interview.extractedProfile.recipientName,
-    project.cast.childName || interview.extractedProfile.childName,
-    project.cast.creatorName || interview.extractedProfile.creatorName,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const cleanChild = (
+    project.cast.childName || interview.extractedProfile.childName || ""
+  ).trim();
+  const cleanRecipient = (
+    project.cast.recipientName || interview.extractedProfile.recipientName || ""
+  ).trim();
+  const cleanCreator = (
+    project.cast.creatorName || interview.extractedProfile.creatorName || ""
+  ).trim();
+  const cleanBuddy = (
+    project.cast.travelBuddy || interview.extractedProfile.travelBuddy || ""
+  ).trim();
+
+  const starringNames = Array.from(
+    new Set([cleanRecipient, cleanChild, cleanCreator, cleanBuddy].filter(Boolean))
+  ).join(" · ");
 
   const firstUploadedPhotoUrl =
     memoryPhotos.length > 0 ? previewUrls[memoryPhotos[0].assetId] : undefined;
@@ -263,12 +280,20 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
     (isMemoryBook ? "/images/cover-adventure.jpg" : "/images/valentine/cover.jpg");
 
   const coverByline = isMemoryBook
-    ? `Saved for ${project.cast.childName.trim() || "Our Little Explorer"} by ${
-        project.cast.creatorName.trim() || "Mom & Dad"
-      }`
-    : `For ${project.cast.recipientName.trim() || "Mom"} · Love, ${
-        project.cast.creatorName.trim() || "Us"
-      }`;
+    ? cleanChild && cleanCreator
+      ? `Saved for ${cleanChild} by ${cleanCreator}`
+      : cleanChild
+        ? `A Keepsake Story for ${cleanChild}`
+        : cleanCreator
+          ? `A Keepsake Adventure by ${cleanCreator}`
+          : "Personalized with your names & story"
+    : cleanRecipient && cleanCreator
+      ? `For ${cleanRecipient} · Love, ${cleanCreator}`
+      : cleanRecipient
+        ? `Crafted for ${cleanRecipient}`
+        : cleanCreator
+          ? `By ${cleanCreator}`
+          : "Personalized with your names & story";
 
   return (
     <div
@@ -456,7 +481,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
             <div className="bm-brief-facts">
               <div className="bm-brief-fact">
                 <span>Starring</span>
-                <strong>{starringNames || `Share names with ${ARTIST_NAME}`}</strong>
+                <strong>{starringNames || `Tell ${ARTIST_NAME} who's in your book`}</strong>
               </div>
               {(project.cast.tripDestination ||
                 interview.extractedProfile.tripDestination) && (
@@ -705,7 +730,7 @@ export const StoryInterviewStep: React.FC<StoryInterviewStepProps> = ({
               </button>
               {!canBuildArc && (
                 <span className="bm-brief-hint">
-                  Share one note with {ARTIST_NAME} to create your story.
+                  Tell {ARTIST_NAME} who&apos;s in your book first to create your story.
                 </span>
               )}
             </div>

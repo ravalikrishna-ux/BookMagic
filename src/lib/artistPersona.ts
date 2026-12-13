@@ -1,11 +1,11 @@
 import { CastMetadata, OccasionId } from "@/lib/keepsakeTypes";
 
 export const ARTIST_NAME = "Maren";
-export const ARTIST_ROLE = "Book Artist & Art Director";
+export const ARTIST_ROLE = "Your Book Artist";
 export const ARTIST_AVATAR_SRC = "/images/maren-artist.jpg";
 
 export const ARTIST_PREVIEW_QUICK_CHIPS = [
-  "Remove my glasses",
+  "Remove glasses",
   "Warmer golden light",
   "Make this page rhyme",
 ];
@@ -27,27 +27,27 @@ export function getStepWhisper(
   }
   if (step === 5) {
     return options.spreadLabel
-      ? `Looking at ${options.spreadLabel} — want to adjust the light, likeness, or words?`
-      : "Want to refine a face detail, lighting, or page text together?";
+      ? `Looking at ${options.spreadLabel} — want to adjust the light, look, or wording?`
+      : "Want to refine a detail, lighting, or page text together?";
   }
   if (step === 4) {
     return options.isAsyncRunning
-      ? "I'm painting your spreads — feel free to open Preview while I finish."
-      : "Every illustration is shaping up — want to tweak anything?";
+      ? "I'm painting your spreads now — feel free to open Preview while I finish."
+      : "Everything is shaping up nicely — want to tweak anything?";
   }
   if (step === 3) {
-    return "Drop favorite photos right here — I can help pace your chapters and captions.";
+    return "Drop your favorite photos right here — I'll help pace your chapters.";
   }
   if (step === 2) {
     if (options.creationMode === "form") {
-      return "Want title ideas or advice on which art style flatters your photos?";
+      return "Want title ideas or help choosing an illustration style?";
     }
     if (options.hasOutline) {
-      return "Your 5-chapter outline is ready — tell me if you want to shift the tone or pacing.";
+      return "Your 5-chapter outline is ready — let me know if you'd like to adjust tone or details.";
     }
-    return "Share a real memory or drop photos — I'll shape your book live.";
+    return "Tell me who's in your book first — I'll help bring the story together.";
   }
-  return "Not sure which book fits the moment? Tell me who it's for.";
+  return "Hi! Tell me who you're making a book for and I'll help you get started.";
 }
 
 export function getInitialArtistGreeting(
@@ -60,12 +60,12 @@ export function getInitialArtistGreeting(
   if (occasion === "family_vacation") {
     return {
       content: child
-        ? `Hi, I'm ${ARTIST_NAME}. I love illustrating trips with ${child} — the best books hold onto the quirky little moments before they fade. Where did you go, and what's one detail that shouldn't get forgotten?`
-        : `Hi, I'm ${ARTIST_NAME}. A trip book is one of the most rewarding keepsakes to illustrate — it keeps the small in-between details alive. Who was on the trip, how old are your kids, and where did you go?`,
+        ? `Hey! I'm ${ARTIST_NAME}, your book artist. I'm excited to help illustrate this trip for ${child}! Before we plan pages, tell me ${child}'s age, anyone else joining the story, and where you went.`
+        : `Hey! I'm ${ARTIST_NAME}, your book artist. Trip books are so much fun to illustrate! Before we plan any pages, tell me who's in this book — your child's name and age (if kids are part of it), anyone else joining the story, and where you went.`,
       quickReplies: [
-        "We took Leo (age 3) to Disney!",
-        "Our family trip to Japan",
-        "A coastal beach week together",
+        "Just me and my child",
+        "Whole family trip",
+        "Help me pick an art style",
       ],
     };
   }
@@ -73,23 +73,23 @@ export function getInitialArtistGreeting(
   if (occasion === "mothers_day") {
     return {
       content: recipient
-        ? `Hi, I'm ${ARTIST_NAME}. Let's make something for ${recipient} that feels deeply personal — never like a generic template card. Who else is in her story, and what's a small everyday moment that sums her up?`
-        : `Hi, I'm ${ARTIST_NAME}. When I art-direct a book for Mom, it shines when we capture real rituals instead of clichés. Who is starring in this gift (Mom's name, your name, and your kids)?`,
+        ? `Hey! I'm ${ARTIST_NAME}, your book artist. I'd love to make ${recipient}'s book feel deeply personal. First, who else is appearing in the book (you, children, or family)?`
+        : `Hey! I'm ${ARTIST_NAME}, your book artist. I'd love to make this feel genuinely personal. First, who's in the book — what do you call Mom (or her name), who is it from, and are any kids part of the story?`,
       quickReplies: [
-        "Mom is Maya, I'm Sam, baby Leo",
-        "Her very first Mother's Day",
-        "Help me pick an art style",
+        "From me to Mom",
+        "From me & the kids",
+        "Her first Mother's Day",
       ],
     };
   }
 
   if (occasion === "valentines") {
     return {
-      content: `Hi, I'm ${ARTIST_NAME}. When I illustrate a love story, it's the quiet, true details that give the pages soul. What are your names, and what's one small habit or memory that always makes you both smile?`,
+      content: `Hey! I'm ${ARTIST_NAME}, your book artist. Let's start with the people at the heart of the story — what are your names, and is anyone else (like children or a pet) part of the book?`,
       quickReplies: [
-        "Maya & Jordan, Sunday coffee runs",
-        "Our story plus our baby",
-        "Warm literary tone, not cheesy",
+        "Just the two of us",
+        "Us plus our child(ren)",
+        "Help me pick an art style",
       ],
     };
   }
@@ -97,23 +97,35 @@ export function getInitialArtistGreeting(
   if (occasion === "first_birthday") {
     return {
       content: child
-        ? `Hi, I'm ${ARTIST_NAME}. Illustrating ${child}'s first year is such a treat — let's gather the little milestones and quirks while they're still fresh. What were ${child}'s biggest obsessions or funniest faces this year?`
-        : `Hi, I'm ${ARTIST_NAME}. First-year books feel timeless when we focus on personality over generic milestones. What's the birthday star's name, and what's something they're totally obsessed with right now?`,
+        ? `Hey! I'm ${ARTIST_NAME}, your book artist. Celebrating ${child}'s first year is going to be special! Before we plan scenes, tell me a bit about ${child}'s personality and who else should appear in the book.`
+        : `Hey! I'm ${ARTIST_NAME}, your book artist. First-year books are the sweetest to illustrate! Tell me about the birthday star — their name, personality, and who else should appear in the book.`,
       quickReplies: [
-        "Our son Leo turns 1 this month",
-        "Obsessed with puppies and wooden spoons",
-        "Help me choose an art style",
+        "Just the birthday star",
+        "With parents & family",
+        "Help me pick an art style",
+      ],
+    };
+  }
+
+  if (occasion === "custom") {
+    return {
+      content: `Hey! I'm ${ARTIST_NAME}, your book artist. Before we sketch anything out, tell me who this book is for and who should appear in it (names, ages if children are involved, or pets!).`,
+      quickReplies: [
+        "A milestone gift",
+        "Family traditions",
+        "Help me pick an art style",
       ],
     };
   }
 
   return {
-    content: `Hi, I'm ${ARTIST_NAME} — your book artist here at BookMagic. Tell me who you're celebrating or what moment you want to preserve, and I'll help you choose the right edition, art style, and visual details.`,
+    content: `Hey! I'm ${ARTIST_NAME}, your book artist. I'd love to help bring your book to life — who are we making this for?`,
     quickReplies: [
-      "A Mother's Day gift for Mom",
+      "A book for my child",
+      "A gift for Mom",
       "A family trip memory book",
-      "Help me pick the right edition",
-      "Our love story / Anniversary",
+      "A partner / anniversary gift",
+      "Help me pick an edition",
     ],
   };
 }

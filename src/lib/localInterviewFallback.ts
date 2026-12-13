@@ -9,6 +9,7 @@ import {
   InterviewExtractedProfile,
   InterviewStage,
   KeepsakeProject,
+  OCCASION_SPECS,
   OccasionId,
   StoryArcActPlan,
   getOccasionSpec,
@@ -66,11 +67,89 @@ function extractVisualDirective(text: string): string | null {
   return null;
 }
 
+function cleanExtractedName(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const word = raw.trim().replace(/[^a-zA-Z'-]/g, "");
+  if (word.length < 2 || word.length > 22) return undefined;
+  const stopWords = new Set([
+    "a",
+    "an",
+    "the",
+    "my",
+    "our",
+    "your",
+    "his",
+    "her",
+    "their",
+    "this",
+    "that",
+    "is",
+    "was",
+    "are",
+    "be",
+    "am",
+    "me",
+    "you",
+    "we",
+    "us",
+    "they",
+    "them",
+    "it",
+    "he",
+    "she",
+    "who",
+    "turning",
+    "turns",
+    "turn",
+    "age",
+    "old",
+    "years",
+    "year",
+    "child",
+    "children",
+    "kid",
+    "kids",
+    "son",
+    "daughter",
+    "baby",
+    "toddler",
+    "little",
+    "mom",
+    "dad",
+    "parent",
+    "parents",
+    "family",
+    "book",
+    "gift",
+    "trip",
+    "story",
+    "memory",
+    "home",
+    "and",
+    "or",
+    "for",
+    "with",
+    "from",
+    "to",
+    "in",
+    "at",
+    "on",
+    "plus",
+    "just",
+    "only",
+    "one",
+    "two",
+  ]);
+  if (stopWords.has(word.toLowerCase())) return undefined;
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 function detectOccasion(text: string, current?: OccasionId): OccasionId | undefined {
   const low = text.toLowerCase();
   if (
     low.includes("mother") ||
-    low.includes("mom") ||
+    low.includes("for mom") ||
+    low.includes("to mom") ||
     low.includes("mama")
   ) {
     return "mothers_day";
@@ -83,15 +162,24 @@ function detectOccasion(text: string, current?: OccasionId): OccasionId | undefi
     low.includes("beach") ||
     low.includes("travel") ||
     low.includes("hawaii") ||
-    low.includes("paris")
+    low.includes("paris") ||
+    low.includes("aquarium")
   ) {
     return "family_vacation";
   }
-  if (low.includes("valentine") || low.includes("love story") || low.includes("anniversary")) {
+  if (
+    low.includes("valentine") ||
+    low.includes("love story") ||
+    low.includes("anniversary") ||
+    low.includes("partner")
+  ) {
     return "valentines";
   }
   if (low.includes("first birthday") || low.includes("1st birthday") || low.includes("turning one")) {
     return "first_birthday";
+  }
+  if (low.includes("for my child") || low.includes("milestone gift")) {
+    return current || "custom";
   }
   return current;
 }
@@ -139,39 +227,94 @@ export function runLocalInterviewFallback(
     detectedDirective || undefined,
   ]);
 
-  // Capture names if formatted simply (e.g. "Mom is Maya, I'm Sam, baby is Leo")
-  const recipientMatch = clean.match(/mom\s*(?:is|named|:)\s*([A-Z][a-z]+)/i);
-  const creatorMatch = clean.match(/(?:i'm|i am|dad is|from)\s+([A-Z][a-z]+)/i);
-  const childMatch = clean.match(
-    /(?:baby|child|son|daughter|kid|took)\s+(?:is\s+|named\s+)?([A-Z][a-z]+)/i
+  // Natural freeform extraction for child name, age, recipient, creator, and companions
+  const recipientMatch =
+    clean.match(/mom\s*(?:is|named|:)\s*([a-zA-Z'-]+)/i) ||
+    clean.match(/\bfor\s+(?:my\s+)?(?:partner|wife|husband|mom|friend)\s+([a-zA-Z'-]+)/i);
+  const creatorMatch =
+    clean.match(/(?:i'm|i am|my name is)\s+([a-zA-Z'-]+)/i) ||
+    clean.match(/\bfrom\s+([a-zA-Z'-]+)/i);
+  const childMatch =
+    clean.match(
+      /(?:daughter|son|child|kid|baby|toddler|nephew|niece|grandchild)\s+(?:named\s+|is\s+)?([a-zA-Z'-]+)/i
+    ) ||
+    clean.match(/\b(?:took|for)\s+([A-Z][a-zA-Z'-]+)\s*\(?\s*(?:age|is\s+\d|,?\s*\d)/i);
+  const ageMatch =
+    clean.match(/\bage\s*(\d{1,2})\b/i) ||
+    clean.match(/(\d{1,2})\s*(?:-?\s*years?\s*old|\s*yr\s*old|\s*yo\b)/i) ||
+    clean.match(
+      /(?:daughter|son|child|kid|baby)\s+[a-zA-Z'-]+(?:\s+is|,)?\s+(\d{1,2})\b/i
+    );
+  const companionMatch = clean.match(
+    /\bwith\s+(?:(?:my|our|her|his)\s+)?((?:grandma|grandmother|grandpa|grandfather|nana|papa|aunt|auntie|uncle|sister|brother)\s+[a-zA-Z'-]+)/i
   );
-  const destMatch = clean.match(/(?:to|in|at)\s+(Disney(?:\s+World)?|Japan|Hawaii|Paris|the beach|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/);
+  const destMatch = clean.match(
+    /\b(?:to|in|at|visited)\s+(Disney(?:\s+World)?|Japan|Hawaii|Paris|the aquarium|the beach|the zoo|the mountains|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/
+  );
+
+  const parsedRecipient =
+    cleanExtractedName(recipientMatch?.[1]) ||
+    (/\bfrom me to mom\b|\bgift for mom\b/i.test(clean) && !currentProfile.recipientName
+      ? "Mom"
+      : undefined);
+  const parsedCreator = cleanExtractedName(creatorMatch?.[1]);
+  const parsedChild = cleanExtractedName(childMatch?.[1]);
+  const parsedAge = ageMatch
+    ? (ageMatch[1] || ageMatch[2] || ageMatch[3] || "").trim()
+    : undefined;
+  const parsedBuddy = companionMatch?.[1]?.trim();
+
+  const isMenuButton =
+    low === "a book for my child" ||
+    low === "a gift for mom" ||
+    low === "a family trip memory book" ||
+    low === "a partner / anniversary gift" ||
+    low === "help me pick an edition" ||
+    low === "help me pick an art style" ||
+    low === "just me and my child" ||
+    low === "whole family trip" ||
+    low === "from me to mom" ||
+    low === "from me & the kids" ||
+    low === "her first mother's day" ||
+    low === "just the two of us" ||
+    low === "us plus our child(ren)" ||
+    low === "just the birthday star" ||
+    low === "with parents & family";
 
   const shouldRecordMemory =
-    userTurnCount >= 2 ||
-    clean.length > 35 ||
-    low.includes("remember") ||
-    low.includes("favorite") ||
-    low.includes("always") ||
-    low.includes("laughed");
+    !isMenuButton &&
+    !detectedDirective &&
+    (userTurnCount >= 2 ||
+      clean.length > 35 ||
+      low.includes("remember") ||
+      low.includes("favorite") ||
+      low.includes("always") ||
+      low.includes("loved") ||
+      low.includes("laughed"));
 
   const nextMemories = dedupeList([
     ...(currentProfile.keyMemories || []),
-    shouldRecordMemory && !detectedDirective ? clean : undefined,
+    shouldRecordMemory ? clean : undefined,
   ]);
+
+  const rawDest = destMatch?.[1]?.trim();
+  const validDest =
+    rawDest &&
+    !/^(Mom|Dad|My|Me|Us|The|A|Home)$/i.test(rawDest)
+      ? rawDest.replace(/^the\s+/i, "")
+      : undefined;
 
   const updatedProfile: InterviewExtractedProfile = {
     ...currentProfile,
     occasion: nextOccasion,
     illustrationThemeId: nextTheme,
     voiceStyle: nextVoice,
-    recipientName: recipientMatch?.[1] || currentProfile.recipientName,
-    creatorName: creatorMatch?.[1] || currentProfile.creatorName,
-    childName: childMatch?.[1] || currentProfile.childName,
-    tripDestination:
-      destMatch?.[1] && !["Mom", "Dad"].includes(destMatch[1])
-        ? destMatch[1]
-        : currentProfile.tripDestination,
+    recipientName: parsedRecipient || currentProfile.recipientName,
+    creatorName: parsedCreator || currentProfile.creatorName,
+    childName: parsedChild || currentProfile.childName,
+    childAgeOnTrip: parsedAge || currentProfile.childAgeOnTrip,
+    travelBuddy: parsedBuddy || currentProfile.travelBuddy,
+    tripDestination: validDest || currentProfile.tripDestination,
     keyMemories: nextMemories,
     visualDirectives: nextDirectives,
   };
@@ -186,14 +329,14 @@ export function runLocalInterviewFallback(
   if (low.includes("help me pick") && low.includes("edition")) {
     return {
       reply:
-        "If this celebrates Mom or a relationship, choose 'A Keepsake Book for Mom' for tender daily rituals. If it's a family trip or milestone with kids, choose 'Lock Down a Big Memory' so it reads like a shared heirloom adventure.",
+        "If this book celebrates Mom or your partner, start with the Keepsake Book for Mom edition. If you want to capture a trip or childhood season for your child, go with Memory Book so it feels like a story made just for them!",
       stage: "occasion",
-      progressPercent: 25,
+      progressPercent: 20,
       readyToBuildArc: false,
       quickReplies: [
-        "A Mother's Day gift for Mom",
+        "A book for my child",
+        "A gift for Mom",
         "A family trip memory book",
-        "Our love story / Anniversary",
       ],
       extractedProfile: updatedProfile,
       model: "studio",
@@ -203,63 +346,90 @@ export function runLocalInterviewFallback(
   if (low.includes("pick an art style") || low.includes("choose an art style")) {
     return {
       reply:
-        "For heirloom gifts, Warm Watercolor or Storybook Gouache gives portraits an editorial, painted warmth. If your photos have bright playful outdoor light, Pixar Realistic or Studio Ghibli keeps expressions crisp and vivid.",
+        "Warm Watercolor or Storybook Gouache gives portraits an airy, hand-painted keepsake warmth. Pixar Realistic or Studio Ghibli works wonderfully if you want crisp expressions and glowing outdoor color!",
       stage: "style_and_details",
-      progressPercent: 45,
+      progressPercent: 50,
       readyToBuildArc: false,
       quickReplies: [
-        "Warm Watercolor sounds timeless",
-        "Pixar Realistic for crisp portraits",
-        "Studio Ghibli in soft golden light",
+        "Warm Watercolor",
+        "Pixar Realistic",
+        "Studio Ghibli",
       ],
       extractedProfile: updatedProfile,
       model: "studio",
     };
   }
 
-  if (wantsToBuildNow || userTurnCount >= 4) {
+  const hasConfirmedPeople = Boolean(
+    updatedProfile.childName ||
+      updatedProfile.recipientName ||
+      updatedProfile.creatorName ||
+      updatedProfile.travelBuddy
+  );
+
+  if (!hasConfirmedPeople && !wantsToBuildNow) {
+    let castQuestion =
+      "I'd love to help craft this! Before we sketch any pages, tell me who's actually in the book — names, your child's age (if children are in it), and anyone else joining the story.";
+    if (low.includes("child") || nextOccasion === "family_vacation" || nextOccasion === "first_birthday") {
+      castQuestion =
+        "I'd love to illustrate a book for your child! First, tell me a bit about them — what's their name, how old are they, and is anyone else joining them in the story?";
+    } else if (nextOccasion === "mothers_day") {
+      castQuestion =
+        "Let's make Mom's book feel unmistakably personal! Before we plan pages, tell me what you call Mom (or her name), who the book is from, and if any children are included.";
+    } else if (nextOccasion === "valentines") {
+      castQuestion =
+        "Let's start with the people in the story! Tell me your names, and whether anyone else (like children or a pet) should be included.";
+    }
+
+    return {
+      reply: castQuestion,
+      stage: "cast",
+      progressPercent: 30,
+      readyToBuildArc: false,
+      quickReplies: [],
+      extractedProfile: updatedProfile,
+      model: "studio",
+    };
+  }
+
+  if (wantsToBuildNow || (userTurnCount >= 4 && hasConfirmedPeople)) {
     return {
       reply:
-        "We have rich material to work with. Tap 'Create My Story' and I'll arrange your 5 chapters — we can still adjust photos, likeness details, or wording after you preview it.",
+        "I have everything I need to put your 5-chapter draft together! Hit 'Create My Story' whenever you're ready, and you can still tweak every line, photo, or detail afterwards.",
       stage: "ready",
       progressPercent: 100,
       readyToBuildArc: true,
       quickReplies: [
         "Create my story now",
-        "Remove my glasses in illustrations",
+        "Remove glasses in illustrations",
       ],
       extractedProfile: updatedProfile,
       model: "studio",
     };
   }
 
-  if (userTurnCount <= 1 && !updatedProfile.childName && !updatedProfile.recipientName) {
-    return {
-      reply:
-        "Wonderful choice — knowing who the book is honoring sets the entire visual direction. Could you tell me the names of the people starring in it (and children's ages, if they're part of the story)?",
-      stage: "cast",
-      progressPercent: 35,
-      readyToBuildArc: false,
-      quickReplies: [
-        "Mom is Maya, I'm Sam, baby Leo (age 2)",
-        "My daughter Mia, age 3",
-      ],
-      extractedProfile: updatedProfile,
-      model: "studio",
-    };
-  }
+  const starringSummary = dedupeList([
+    updatedProfile.childName
+      ? `${updatedProfile.childName}${updatedProfile.childAgeOnTrip ? ` (${updatedProfile.childAgeOnTrip})` : ""}`
+      : undefined,
+    updatedProfile.recipientName,
+    updatedProfile.creatorName,
+    updatedProfile.travelBuddy,
+  ]).join(", ");
 
-  if (userTurnCount <= 2) {
+  if (userTurnCount <= 2 || nextMemories.length === 0) {
+    const promptSubject =
+      updatedProfile.childName || updatedProfile.recipientName || starringSummary || "everyone";
     return {
-      reply:
-        "Thank you — noted. Now share 1 or 2 real everyday moments, small rituals, or things they always say that will make the pages unmistakably theirs.",
+      reply: `Got it — ${starringSummary || "your cast"} ${
+        updatedProfile.tripDestination ? `in ${updatedProfile.tripDestination}` : ""
+      } is on the canvas! Now tell me 1 or 2 real moments, quirky habits, or favorite memories with ${promptSubject} so the scenes feel genuinely theirs.`,
       stage: "memories",
       progressPercent: 60,
       readyToBuildArc: false,
       quickReplies: [
-        "Sunday pancakes & kitchen dancing",
-        "Obsessed with hotel elevators & ice cream",
-        "Evening walks & bedtime stories",
+        "A funny everyday moment",
+        "Something they always say",
       ],
       extractedProfile: updatedProfile,
       model: "studio",
@@ -269,14 +439,14 @@ export function runLocalInterviewFallback(
   if (userTurnCount === 3) {
     return {
       reply:
-        "Those real-life details are what give illustrations heart. Which art style suits your photos best, and is there anything specific I should watch for in how someone looks — like removing glasses or keeping a favorite outfit?",
+        "Those details are going to make the illustrations come alive! Which art style fits best, and are there any visual notes I should keep in mind (like removing glasses or keeping a favorite outfit)?",
       stage: "style_and_details",
       progressPercent: 85,
       readyToBuildArc: true,
       quickReplies: [
-        "Warm Watercolor & please remove my glasses",
-        "Pixar Realistic, warm literary tone",
-        uploadedPhotoCount === 0 ? "I'll add photos next!" : "Create my story now",
+        "Warm Watercolor",
+        "Pixar Realistic",
+        uploadedPhotoCount === 0 ? "I'll add photos next" : "Create my story now",
       ],
       extractedProfile: updatedProfile,
       model: "studio",
@@ -285,11 +455,11 @@ export function runLocalInterviewFallback(
 
   return {
     reply:
-      "Got it — noted on your blueprint. Ready for me to pull these pieces together into your 5-chapter story outline?",
+      "I've saved all of that to your blueprint! Ready for me to weave these details into your 5-chapter story outline?",
     stage: "ready",
     progressPercent: 95,
     readyToBuildArc: true,
-    quickReplies: ["Create my story now", "Add one more memory"],
+    quickReplies: ["Create my story now", "Add one more detail"],
     extractedProfile: updatedProfile,
     model: "studio",
   };
@@ -320,14 +490,56 @@ export function buildLocalStoryArcFallback(
     };
   }) as KeepsakeProject["acts"];
 
+  const otherSpecs = OCCASION_SPECS.filter((s) => s.id !== occasion);
+
+  const staleTitle =
+    !project.cast.bookTitle.trim() ||
+    otherSpecs.some((s) =>
+      s.titlePresets.some((p) => p.title === project.cast.bookTitle)
+    );
+  const staleSubtitle =
+    !project.cast.subtitle.trim() ||
+    otherSpecs.some((s) =>
+      s.titlePresets.some((p) => p.subtitle === project.cast.subtitle)
+    );
+  const staleRole =
+    !project.cast.recipientRole.trim() ||
+    otherSpecs.some((s) => s.defaultRecipientRole === project.cast.recipientRole);
+  const staleOccasionLabel =
+    !project.cast.occasionLabel?.trim() ||
+    otherSpecs.some((s) => s.title === project.cast.occasionLabel);
+
+  const destinationTitle = profile.tripDestination
+    ? profile.tripDestination
+        .replace(/^(the|a|an)\s+/i, "")
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+    : "";
+  const personalizedDefaultTitle =
+    occasion === "family_vacation" && profile.childName && destinationTitle
+      ? `${profile.childName}'s ${destinationTitle} Adventure`
+      : spec.titlePresets[0].title;
+
+  const normalizedActs = seededActs.map((act, idx) => {
+    const staleChapter =
+      !act.chapterTitle.trim() ||
+      otherSpecs.some((s) => s.acts[idx]?.title === act.chapterTitle);
+    return staleChapter && spec.acts[idx]
+      ? { ...act, chapterTitle: spec.acts[idx].title }
+      : act;
+  }) as typeof seededActs;
+
   const seededProject: KeepsakeProject = {
     ...project,
     occasion,
     cast: {
       ...project.cast,
-      occasionLabel: profile.occasionLabel || project.cast.occasionLabel,
+      occasionLabel:
+        profile.occasionLabel ||
+        (staleOccasionLabel ? spec.title : project.cast.occasionLabel),
       recipientName: profile.recipientName || project.cast.recipientName,
-      recipientRole: profile.recipientRole || project.cast.recipientRole,
+      recipientRole:
+        profile.recipientRole ||
+        (staleRole ? spec.defaultRecipientRole : project.cast.recipientRole),
       creatorName: profile.creatorName || project.cast.creatorName,
       childName: profile.childName || project.cast.childName,
       childAgeOnTrip: profile.childAgeOnTrip || project.cast.childAgeOnTrip,
@@ -336,18 +548,16 @@ export function buildLocalStoryArcFallback(
       travelBuddy: profile.travelBuddy || project.cast.travelBuddy,
       bookTitle:
         profile.suggestedTitle ||
-        project.cast.bookTitle ||
-        spec.titlePresets[0].title,
+        (staleTitle ? personalizedDefaultTitle : project.cast.bookTitle),
       subtitle:
         profile.suggestedSubtitle ||
-        project.cast.subtitle ||
-        spec.titlePresets[0].subtitle,
+        (staleSubtitle ? spec.titlePresets[0].subtitle : project.cast.subtitle),
       illustrationThemeId:
         profile.illustrationThemeId || project.cast.illustrationThemeId,
       voiceStyle: profile.voiceStyle || project.cast.voiceStyle,
       visualDirectives: directives,
     },
-    acts: seededActs,
+    acts: normalizedActs,
   };
 
   const polished = polishProjectLocally(seededProject);
@@ -386,7 +596,7 @@ export function buildLocalStoryArcFallback(
     bookTitle: polished.cast.bookTitle,
     subtitle: polished.cast.subtitle,
     arcSummary: `A 5-act keepsake crafted from your interview for ${
-      polished.cast.recipientName || polished.cast.childName || "your family"
+      polished.cast.recipientName || polished.cast.childName || "the people you love"
     }.${revNote ? ` Latest edit applied: "${revNote}".` : ""}`,
     emotionalTheme:
       occasion === "family_vacation"

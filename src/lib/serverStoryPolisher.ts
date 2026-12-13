@@ -212,32 +212,36 @@ export async function polishStoryWithGemini(
       ? `\n- Mandatory Visual / Appearance Rules (WEAVE INTO ALL SCENE PROMPTS): ${visualDirectives.join("; ")}`
       : "";
 
+  const confirmedRecipient = params.cast.recipientName?.trim() || "";
+  const confirmedCreator = params.cast.creatorName?.trim() || "";
+  const confirmedChild = params.cast.childName?.trim() || "";
+
   const castBlock = isVacation
-    ? `CAST & TRIP:
-- Child (Book Hero & Recipient): ${params.cast.childName || params.cast.recipientName || "our little explorer"}${params.cast.childAgeOnTrip ? ` (${params.cast.childAgeOnTrip} on this trip)` : ""}
-- Destination: ${params.cast.tripDestination || (params.tripStops?.[0] ?? "our family vacation")}${tripDatesLine}${tripRouteLine}
-- Travel Crew / Authors: ${params.cast.creatorName || "Mom & Dad"}${params.cast.travelBuddy ? ` + ${params.cast.travelBuddy}` : ""}
+    ? `CAST & TRIP (ONLY INCLUDE CONFIRMED PEOPLE — DO NOT ASSUME OR INVENT UNLISTED FAMILY MEMBERS):
+- Child (Book Hero & Recipient): ${confirmedChild || confirmedRecipient || "Not specified — address warmly as \"you\" unless a child is confirmed in notes"}${params.cast.childAgeOnTrip ? ` (${params.cast.childAgeOnTrip} on this trip)` : ""}
+- Destination: ${params.cast.tripDestination || (params.tripStops?.[0] ?? "shared family trip")}${tripDatesLine}${tripRouteLine}
+- Author / Travel Companion(s): ${confirmedCreator || "Not specified — do NOT invent Mom, Dad, or a partner unless confirmed"}${params.cast.travelBuddy ? ` + ${params.cast.travelBuddy}` : ""}
 - Book Title: ${params.cast.bookTitle}
 - Book Visual Direction: ${artTheme.promptLabel}${visualDirectiveBlock}`
-    : `CAST:
-- Recipient: ${params.cast.recipientName || params.cast.recipientRole} (${params.cast.recipientRole})
-- Author/Creator: ${params.cast.creatorName || "Dad"}
-- Baby/Child: ${params.cast.childName || "our little one"}${params.cast.childBirthdate ? ` (born ${params.cast.childBirthdate})` : ""}
+    : `CAST (ONLY INCLUDE CONFIRMED PEOPLE — DO NOT ASSUME OR INVENT UNLISTED FAMILY MEMBERS):
+- Recipient: ${confirmedRecipient || "Not specified — do NOT invent a name"}
+- Author/Creator: ${confirmedCreator || "Not specified — do NOT invent Mom, Dad, or a name"}
+- Child: ${confirmedChild || "Not specified — do NOT invent or include a child unless confirmed in captions/notes"}${params.cast.childBirthdate ? ` (born ${params.cast.childBirthdate})` : ""}
 - Book Title: ${params.cast.bookTitle}
 - Book Visual Direction: ${artTheme.promptLabel}${visualDirectiveBlock}`;
 
   const vacationGuidance = isVacation
     ? `\nVACATION TIME-CAPSULE & TIMELINE GOAL:
-- This book turns a real family trip into a beloved bedtime storybook so a young child never forgets where they went.
+- This book turns a real trip into a beloved keepsake storybook.
 - Use the chronological timeline, GPS-detected places, time-of-day light, and visual details from the attached reference photos to weave a cohesive beginning-to-end travel narrative across all 5 chapters.
 - Give each act a memorable, location-aware chapterTitle (e.g. "First Morning in Shibuya" or "Golden Hour at Waikiki") when real places are detected.
-- Address the child warmly in second person ("you").
-- Make the dedication note explain why we made this book ("You were too little to keep this trip in your head, so we kept it in these pages until you go back someday").
+- Address the recipient warmly in second person ("you").
+- Make the dedication note explain why you made this book without inventing names or roles not provided above.
 - Ground every heroScenePrompt and companionScenePrompt in the real detected location, scenery, time-of-day lighting, and what you observe in the photos — describe custom illustrated storybook scenes, never raw photo snapshots.`
     : "";
 
   const prompt = `
-Polish these 5 personal family memory acts into a cohesive 28-page illustrated hardcover keepsake book for ${spec.badge}.
+Polish these 5 personal memory acts into a cohesive 28-page illustrated hardcover keepsake book for ${spec.badge}.
 
 ${castBlock}
 
@@ -245,12 +249,13 @@ VOICE & STYLE:
 ${voiceGuide}${vacationGuidance}
 
 STRICT RULES:
-1. Ground the story in the real detected GPS locations, timestamps, attached photos, and parent captions — NEVER invent fake cities or events that contradict the signals.
-2. Preserve all exact names, funny quotes, and sentimental phrases from the notes.
-3. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly inside an 8.5" x 8.5" print safe zone.
-4. Keep pullQuote under 16 words.
-5. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, write vivid, visual, wholesome storybook scene descriptions grounded in the family's real memories, detected locations, and attached reference photos (honor all Mandatory Visual / Appearance Rules explicitly; no text/words in scenes; do not name an art medium or trademarked studio — the image generator applies "${artTheme.promptLabel}").
-6. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
+1. Ground the story in the real detected GPS locations, timestamps, attached photos, and captions — NEVER invent fake cities or events that contradict the signals.
+2. NEVER invent names or assume unconfirmed people (do not add Mom, Dad, spouse, children, siblings, or pets unless confirmed in CAST or captions/notes).
+3. Preserve all exact names, funny quotes, and sentimental phrases from the notes.
+4. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly inside an 8.5" x 8.5" print safe zone.
+5. Keep pullQuote under 16 words.
+6. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, describe ONLY the confirmed people, write vivid wholesome storybook scenes grounded in the real memories and attached photos (honor all Mandatory Visual / Appearance Rules explicitly; no text/words in scenes; do not name an art medium or trademarked studio — the image generator applies "${artTheme.promptLabel}").
+7. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
 
 RAW MEMORIES & PHOTO SIGNALS:
 ${actsSummary}
