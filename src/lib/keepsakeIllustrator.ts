@@ -25,6 +25,10 @@ export interface GenerateKeepsakeSlotParams {
   >;
   sourceAssetIds: string[];
   styleAnchorAssetId?: string | null;
+  visualDirectives?: string[];
+  editInstruction?: string;
+  baseImageAssetId?: string | null;
+  baseImageFallbackUrl?: string | null;
   customApiKey?: string;
   base64Cache?: Map<string, { base64: string; mimeType: string } | null>;
   signal?: AbortSignal;
@@ -49,6 +53,39 @@ async function loadCachedBase64(
   const result = await getAssetBase64ForAi(assetId, 512);
   cache?.set(assetId, result);
   return result;
+}
+
+async function loadBaseImageForEdit(
+  baseImageAssetId?: string | null,
+  baseImageFallbackUrl?: string | null
+): Promise<{ base64: string; mimeType: string } | null> {
+  if (baseImageAssetId) {
+    const local = await getAssetBase64ForAi(baseImageAssetId, 1024).catch(
+      () => null
+    );
+    if (local) return local;
+  }
+  if (!baseImageFallbackUrl) return null;
+  try {
+    const res = await fetch(baseImageFallbackUrl);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error("Read failed"));
+      reader.readAsDataURL(blob);
+    });
+    const commaIdx = dataUrl.indexOf(",");
+    if (commaIdx < 0) return null;
+    const mimeMatch = dataUrl.slice(0, commaIdx).match(/data:([^;]+);/);
+    return {
+      base64: dataUrl.slice(commaIdx + 1),
+      mimeType: mimeMatch?.[1] || blob.type || "image/jpeg",
+    };
+  } catch {
+    return null;
+  }
 }
 
 function isRetryableStatus(status: number): boolean {
@@ -109,6 +146,15 @@ export async function generateKeepsakeIllustration(
       ? await loadCachedBase64(params.styleAnchorAssetId, params.base64Cache)
       : null;
 
+  const baseImage =
+    params.editInstruction?.trim() &&
+    (params.baseImageAssetId || params.baseImageFallbackUrl)
+      ? await loadBaseImageForEdit(
+          params.baseImageAssetId,
+          params.baseImageFallbackUrl
+        )
+      : null;
+
   if (params.signal?.aborted) {
     throw new DOMException("Aborted", "AbortError");
   }
@@ -131,6 +177,9 @@ export async function generateKeepsakeIllustration(
     cast: params.cast,
     inspirationPhotos,
     styleAnchor,
+    visualDirectives: params.visualDirectives,
+    editInstruction: params.editInstruction,
+    baseImage,
     recoveryPass: params.recoveryPass,
     apiKey: params.customApiKey?.trim() || undefined,
   });

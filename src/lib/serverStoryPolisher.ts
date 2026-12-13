@@ -204,19 +204,27 @@ export async function polishStoryWithGemini(
       ? ` (${params.tripDateRange || params.cast.tripDates})`
       : "";
 
+  const visualDirectives = (params.cast.visualDirectives || [])
+    .map((d) => d.trim())
+    .filter(Boolean);
+  const visualDirectiveBlock =
+    visualDirectives.length > 0
+      ? `\n- Mandatory Visual / Appearance Rules (WEAVE INTO ALL SCENE PROMPTS): ${visualDirectives.join("; ")}`
+      : "";
+
   const castBlock = isVacation
     ? `CAST & TRIP:
 - Child (Book Hero & Recipient): ${params.cast.childName || params.cast.recipientName || "our little explorer"}${params.cast.childAgeOnTrip ? ` (${params.cast.childAgeOnTrip} on this trip)` : ""}
 - Destination: ${params.cast.tripDestination || (params.tripStops?.[0] ?? "our family vacation")}${tripDatesLine}${tripRouteLine}
 - Travel Crew / Authors: ${params.cast.creatorName || "Mom & Dad"}${params.cast.travelBuddy ? ` + ${params.cast.travelBuddy}` : ""}
 - Book Title: ${params.cast.bookTitle}
-- Book Visual Direction: ${artTheme.promptLabel}`
+- Book Visual Direction: ${artTheme.promptLabel}${visualDirectiveBlock}`
     : `CAST:
 - Recipient: ${params.cast.recipientName || params.cast.recipientRole} (${params.cast.recipientRole})
 - Author/Creator: ${params.cast.creatorName || "Dad"}
 - Baby/Child: ${params.cast.childName || "our little one"}${params.cast.childBirthdate ? ` (born ${params.cast.childBirthdate})` : ""}
 - Book Title: ${params.cast.bookTitle}
-- Book Visual Direction: ${artTheme.promptLabel}`;
+- Book Visual Direction: ${artTheme.promptLabel}${visualDirectiveBlock}`;
 
   const vacationGuidance = isVacation
     ? `\nVACATION TIME-CAPSULE & TIMELINE GOAL:
@@ -241,7 +249,7 @@ STRICT RULES:
 2. Preserve all exact names, funny quotes, and sentimental phrases from the notes.
 3. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly inside an 8.5" x 8.5" print safe zone.
 4. Keep pullQuote under 16 words.
-5. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, write vivid, visual, wholesome storybook scene descriptions grounded in the family's real memories, detected locations, and attached reference photos (no text/words in scenes; do not name an art medium or trademarked studio — the image generator applies "${artTheme.promptLabel}").
+5. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, write vivid, visual, wholesome storybook scene descriptions grounded in the family's real memories, detected locations, and attached reference photos (honor all Mandatory Visual / Appearance Rules explicitly; no text/words in scenes; do not name an art medium or trademarked studio — the image generator applies "${artTheme.promptLabel}").
 6. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
 
 RAW MEMORIES & PHOTO SIGNALS:
@@ -275,7 +283,7 @@ ${actsSummary}
       lastErr = new Error("Story polish timed out within time budget.");
       break;
     }
-    const maxPerModelMs = model === STORY_MODELS[0] ? 35_000 : 28_000;
+    const maxPerModelMs = model === STORY_MODELS[0] ? 45_000 : 28_000;
     const attemptTimeoutMs = Math.min(
       maxPerModelMs,
       Math.max(8_000, Math.floor(remainingMs - 1_500))
@@ -296,7 +304,7 @@ ${actsSummary}
             schema: POLISH_SCHEMA,
           },
           generation_config: {
-            thinking_level: isGemini4 ? "low" : "minimal",
+            thinking_level: isGemini4 ? "medium" : "minimal",
           },
         },
         { timeout: attemptTimeoutMs, maxRetries: 0 }

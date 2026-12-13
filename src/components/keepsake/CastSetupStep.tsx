@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  MessageCircleHeart,
   Sparkles,
   Wand2,
 } from "lucide-react";
@@ -31,6 +32,7 @@ interface CastSetupStepProps {
   onUpdateCast: (patch: Partial<CastMetadata>) => void;
   onBack: () => void;
   onContinue: () => void;
+  onSwitchToChat?: () => void;
 }
 
 const MOM_OCCASION_CHIPS = [
@@ -120,6 +122,7 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
   onUpdateCast,
   onBack,
   onContinue,
+  onSwitchToChat,
 }) => {
   const isMemoryBook = isVacationOccasion(project.occasion);
   const { cast } = project;
@@ -164,6 +167,15 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
         <button type="button" className="ks-btn ks-btn-ghost" onClick={onBack}>
           <ArrowLeft size={15} /> Back to Books
         </button>
+        {onSwitchToChat && (
+          <button
+            type="button"
+            className="ks-btn ks-btn-secondary ks-btn-xs"
+            onClick={onSwitchToChat}
+          >
+            <MessageCircleHeart size={14} /> Brainstorm With Story Guide
+          </button>
+        )}
       </div>
 
       <div className="bm-personalize-grid">
@@ -185,6 +197,25 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
                 : "Add your names and pick an illustration style. You'll add your photos and 5 moments next."}
             </p>
           </div>
+
+          {onSwitchToChat && (
+            <div className="bm-switch-chat-callout">
+              <div>
+                <strong>Want help shaping the story arc first?</strong>
+                <span>
+                  Chat with our friendly Story Guide (Gemini 4 Hydrogen) and
+                  suggest visual rules like &ldquo;remove my glasses&rdquo;.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ks-btn ks-btn-secondary ks-btn-xs"
+                onClick={onSwitchToChat}
+              >
+                <MessageCircleHeart size={13} /> Open Story Chat
+              </button>
+            </div>
+          )}
 
           {/* Card 1: Essential Details */}
           <div className="bm-panel">

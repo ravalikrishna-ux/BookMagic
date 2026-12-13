@@ -29,6 +29,9 @@ export interface ServerImageGenerationParams {
   };
   inspirationPhotos?: ServerInspirationPhoto[];
   styleAnchor?: ServerInspirationPhoto | null;
+  visualDirectives?: string[];
+  editInstruction?: string;
+  baseImage?: ServerInspirationPhoto | null;
   recoveryPass?: boolean;
   totalBudgetMs?: number;
 }
@@ -175,12 +178,62 @@ function buildInputBlocks(
   const requestedMode = params.mode || "page";
   const inputBlocks: InputBlock[] = [];
   const omitRawPhotos = options.textOnlyFallback || Boolean(options.stylizedOnly);
+  const cleanEdit = params.editInstruction?.trim() || "";
+  const hasBaseImageForEdit = Boolean(
+    !options.textOnlyFallback &&
+      cleanEdit &&
+      params.baseImage?.base64 &&
+      params.baseImage?.mimeType
+  );
+  const directives = (params.visualDirectives || [])
+    .map((d) => d.trim())
+    .filter(Boolean);
 
   const validPhotos = omitRawPhotos
     ? []
     : (params.inspirationPhotos || [])
         .filter((p) => p?.base64 && p?.mimeType)
         .slice(0, options.maxPhotos);
+
+  if (hasBaseImageForEdit && params.baseImage) {
+    inputBlocks.push({
+      type: "text",
+      text: `CURRENT ILLUSTRATION TO EDIT — Preserve this exact artwork's composition, "${artTheme.promptLabel}" style, palette, poses, lighting, and setting, applying ONLY the requested edit below:`,
+    });
+    inputBlocks.push({
+      type: "image",
+      data: params.baseImage.base64,
+      mime_type: params.baseImage.mimeType,
+    });
+
+    if (validPhotos.length > 0) {
+      inputBlocks.push({
+        type: "text",
+        text: "ORIGINAL FAMILY REFERENCE PHOTO — Use only to keep facial features natural when revealing occluded areas (e.g. eyes behind removed glasses):",
+      });
+      inputBlocks.push({
+        type: "image",
+        data: validPhotos[0].base64,
+        mime_type: validPhotos[0].mimeType,
+      });
+    }
+
+    const directivesLine =
+      directives.length > 0
+        ? `\nAlso honor these persistent visual directives: ${directives.join("; ")}.`
+        : "";
+
+    const editPrompt = `Edit the CURRENT ILLUSTRATION TO EDIT above in "${artTheme.promptLabel}" style.
+REQUESTED EDIT: ${cleanEdit}.${directivesLine}
+
+CRITICAL EDIT RULES:
+- Keep the exact same composition, character identities, outfits, poses, lighting, background, and "${artTheme.promptLabel}" art style — change ONLY what is requested in REQUESTED EDIT above.
+- If removing glasses or accessories, render natural, warm, anatomically clean eyes and face matching the character.
+- NEVER include any text, letters, titles, captions, borders, frames, or watermarks inside the artwork.`;
+
+    inputBlocks.push({ type: "text", text: editPrompt });
+    return inputBlocks;
+  }
 
   validPhotos.forEach((photo, idx) => {
     inputBlocks.push({
@@ -193,6 +246,15 @@ function buildInputBlocks(
       mime_type: photo.mimeType,
     });
   });
+
+  if (directives.length > 0) {
+    inputBlocks.push({
+      type: "text",
+      text: `MANDATORY USER VISUAL & APPEARANCE OVERRIDES (HIGHEST PRIORITY — STRICTLY OVERRIDE REFERENCE PHOTOS WHERE SPECIFIED):\n${directives
+        .map((d) => `- ${d}`)
+        .join("\n")}`,
+    });
+  }
 
   if (
     !options.textOnlyFallback &&
@@ -243,19 +305,28 @@ function buildInputBlocks(
       ? "- Keep the family members' faces, smiles, hair, skin tones, and ages warmly recognizable from the Inspiration Photo(s) above, gracefully translated into the chosen art style."
       : "- Depict the family with warm, expressive, consistent storybook character designs.";
 
+  const overrideRuleLine =
+    directives.length > 0
+      ? `\n- STRICTLY HONOR ALL VISUAL OVERRIDES ABOVE (even if an inspiration photo shows glasses, hats, or different accessories/clothing, follow the user's override literally): ${directives.join("; ")}.`
+      : "";
+
+  const editLine = cleanEdit
+    ? `\nADDITIONAL EDIT REQUEST: ${cleanEdit}`
+    : "";
+
   const finalPrompt = `${compositionHint}
 ${params.chapterTitle ? `Chapter: ${params.chapterTitle}\n` : ""}${
     settingLine ? `${settingLine}\n` : ""
   }${
     castParts.length > 0 ? `Family Cast: ${castParts.join(", ")}\n` : ""
-  }Scene Direction: ${params.scenePrompt}
+  }Scene Direction: ${params.scenePrompt}${editLine}
 
 ART THEME: ${artTheme.promptLabel}
 Art Direction: ${artTheme.promptStyle}.${monoColorNote}
 
 CRITICAL QUALITY RULES:
 - Create a BRAND-NEW, richly composed custom storybook illustration in "${artTheme.promptLabel}" style — reimagine the environment, architecture, foliage, lighting, atmosphere, and storybook composition.
-${safeSubjectNote}
+${safeSubjectNote}${overrideRuleLine}
 - Frame faces cleanly and well-lit (never cropped at the edges, ideal for 8.5" x 8.5" hardcover print bleed).
 - NEVER include any text, letters, titles, captions, borders, frames, or watermarks inside the artwork.`;
 
@@ -372,12 +443,20 @@ export async function generateKeepsakeSlotImage(
             image_size: "1K",
           } as const);
 
+      const isDirectEdit = Boolean(
+        !opts.textOnlyFallback &&
+          params.editInstruction?.trim() &&
+          params.baseImage?.base64
+      );
       return await ai.interactions.create(
         {
           model: opts.model,
           input: inputBlocks,
           generation_config: {
-            thinking_level: "minimal",
+            thinking_level:
+              isDirectEdit && opts.model === IMAGE_MODELS[0]
+                ? "medium"
+                : "minimal",
           },
           response_format: responseFormat,
         },

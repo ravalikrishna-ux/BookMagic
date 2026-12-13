@@ -248,6 +248,7 @@ async function generateSlotStep(
       cast: manifest.cast,
       inspirationPhotos,
       styleAnchor,
+      visualDirectives: manifest.cast.visualDirectives,
       recoveryPass,
       totalBudgetMs: 115_000,
     });

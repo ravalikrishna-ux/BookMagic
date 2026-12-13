@@ -3,8 +3,11 @@
 import React, { useState } from "react";
 import { CheckCircle2, KeyRound, ShieldCheck, X } from "lucide-react";
 import {
+  FALLBACK_CHAT_MODELS_LABEL,
   FALLBACK_IMAGE_MODELS_LABEL,
   FALLBACK_STORY_MODELS_LABEL,
+  PRIMARY_CHAT_MODEL,
+  PRIMARY_CHAT_MODEL_LABEL,
   PRIMARY_IMAGE_MODEL,
   PRIMARY_IMAGE_MODEL_LABEL,
   PRIMARY_STORY_MODEL,
@@ -59,13 +62,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", marginTop: 0 }}>
-          BookMagic uses <strong>{PRIMARY_STORY_MODEL_LABEL}</strong> (
+          BookMagic uses <strong>{PRIMARY_CHAT_MODEL_LABEL}</strong> (
+          <code>{PRIMARY_CHAT_MODEL}</code>, fallback:{" "}
+          <code>{FALLBACK_CHAT_MODELS_LABEL}</code>) for friendly story interview
+          chat &amp; edits, <strong>{PRIMARY_STORY_MODEL_LABEL}</strong> (
           <code>{PRIMARY_STORY_MODEL}</code>, fallback:{" "}
-          <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for frontier literary story
-          writing and <strong>{PRIMARY_IMAGE_MODEL_LABEL}</strong> (
+          <code>{FALLBACK_STORY_MODELS_LABEL}</code>) for crafting your story
+          arc and prose, and <strong>{PRIMARY_IMAGE_MODEL_LABEL}</strong> (
           <code>{PRIMARY_IMAGE_MODEL}</code>, fallback:{" "}
           <code>{FALLBACK_IMAGE_MODELS_LABEL}</code>) for face-personalized
-          illustrations.
+          illustrations and visual edits.
         </p>
 
         {hasServerKey ? (

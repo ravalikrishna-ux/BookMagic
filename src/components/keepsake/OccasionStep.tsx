@@ -11,6 +11,7 @@ import {
   Compass,
   Heart,
   Mail,
+  MessageCircleHeart,
   Sparkles,
   Trash2,
   Wand2,
@@ -28,6 +29,10 @@ interface OccasionStepProps {
   savedProjects: KeepsakeProject[];
   sessionNotice?: string | null;
   onDismissSessionNotice?: () => void;
+  onStartStoryChat: (
+    occasion?: OccasionId,
+    initialCast?: Partial<CastMetadata>
+  ) => void;
   onSelectOccasion: (
     occasion: OccasionId,
     initialCast?: Partial<CastMetadata>
@@ -40,6 +45,7 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
   savedProjects,
   sessionNotice,
   onDismissSessionNotice,
+  onStartStoryChat,
   onSelectOccasion,
   onResumeProject,
   onDeleteProject,
@@ -89,39 +95,41 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
             forever.
           </h1>
           <p className="bm-hero-sub">
-            Upload real photos, add a few short captions, and watch AI transform
-            them into a cohesive, illustrated 28-page hardcover — made in
-            minutes, kept for a lifetime.
+            Chat with our friendly Story Guide for a minute, drop in your real
+            photos, and watch AI craft your story arc and paint a 28-page
+            illustrated hardcover — plus tweak any detail like &ldquo;remove my
+            glasses&rdquo; anytime.
           </p>
 
           <div className="bm-hero-actions">
             <button
-              id="hero-choose-book-btn"
+              id="hero-story-chat-btn"
               type="button"
               className="ks-btn ks-btn-primary ks-btn-lg"
-              onClick={() => scrollTo("mvp-editions")}
+              onClick={() => onStartStoryChat()}
             >
-              Choose Your Book <ArrowRight size={16} />
+              <MessageCircleHeart size={17} /> Chat With Story Guide{" "}
+              <ArrowRight size={16} />
             </button>
             <button
-              id="hero-how-it-works-btn"
+              id="hero-choose-book-btn"
               type="button"
               className="ks-btn ks-btn-secondary ks-btn-lg"
-              onClick={() => scrollTo("how-it-works")}
+              onClick={() => scrollTo("mvp-editions")}
             >
-              How It Works
+              Explore Book Editions
             </button>
           </div>
 
           <div className="bm-trust-strip">
             <span>
-              <Check size={14} /> 8.5&quot; &times; 8.5&quot; Hardcover
+              <Check size={14} /> Friendly Story Interview
             </span>
             <span>
               <Check size={14} /> AI-Illustrated from Your Photos
             </span>
             <span>
-              <Check size={14} /> Preview Every Page First
+              <Check size={14} /> Conversational Visual &amp; Story Edits
             </span>
           </div>
         </div>
@@ -281,12 +289,25 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                 type="button"
                 className="ks-btn ks-btn-primary ks-btn-lg bm-edition-cta"
                 onClick={() =>
+                  onStartStoryChat("mothers_day", {
+                    occasionLabel: "Mother's Day",
+                  })
+                }
+              >
+                <MessageCircleHeart size={16} /> Start With Story Chat{" "}
+                <ArrowRight size={16} />
+              </button>
+              <button
+                id="start-for-mom-form-btn"
+                type="button"
+                className="bm-manual-link"
+                onClick={() =>
                   onSelectOccasion("mothers_day", {
                     occasionLabel: "Mother's Day",
                   })
                 }
               >
-                Personalize for Mom <ArrowRight size={16} />
+                Or fill out the quick form manually
               </button>
             </div>
           </article>
@@ -335,12 +356,25 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                 type="button"
                 className="ks-btn ks-btn-primary ks-btn-lg bm-edition-cta"
                 onClick={() =>
+                  onStartStoryChat("family_vacation", {
+                    occasionLabel: "Memory Imprint",
+                  })
+                }
+              >
+                <MessageCircleHeart size={16} /> Start With Story Chat{" "}
+                <ArrowRight size={16} />
+              </button>
+              <button
+                id="start-memory-form-btn"
+                type="button"
+                className="bm-manual-link"
+                onClick={() =>
                   onSelectOccasion("family_vacation", {
                     occasionLabel: "Memory Imprint",
                   })
                 }
               >
-                Create Memory Book <ArrowRight size={16} />
+                Or fill out the quick form manually
               </button>
             </div>
           </article>
@@ -351,20 +385,20 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
       <section id="how-it-works" className="bm-how-section">
         <div className="bm-section-header">
           <p className="bm-eyebrow">Simple 3-Step Studio</p>
-          <h2>From camera roll to hardcover in minutes</h2>
+          <h2>From friendly chat &amp; camera roll to hardcover</h2>
         </div>
 
         <div className="bm-how-grid">
           <div className="bm-how-card">
             <span className="bm-how-icon">
-              <BookOpen size={20} />
+              <MessageCircleHeart size={20} />
             </span>
             <span className="bm-how-num">Step 1</span>
-            <h3>Personalize &amp; Pick a Style</h3>
+            <h3>Chat With Our Story Guide</h3>
             <p>
-              Add names, choose your book title, and pick an art style like
-              Pixar 3D, Studio Ghibli, or Warm Watercolor with a live cover
-              preview.
+              Answer a few warm questions with Gemini 4 Hydrogen so Gemini 4
+              Neon can shape your 5-act story arc — or drop your photos right
+              into the chat.
             </p>
           </div>
 
@@ -373,11 +407,10 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
               <Camera size={20} />
             </span>
             <span className="bm-how-num">Step 2</span>
-            <h3>Drop Photos &amp; Captions</h3>
+            <h3>Review Arc &amp; Add Photos</h3>
             <p>
-              Pick your favorite photos right from your phone or computer and
-              jot a short caption for each page — no blank-page writer&apos;s
-              block.
+              Tweak any chapter or line in your Story Arc blueprint, pick your
+              favorite family photos, and set visual rules before painting.
             </p>
           </div>
 
@@ -386,11 +419,11 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
               <Wand2 size={20} />
             </span>
             <span className="bm-how-num">Step 3</span>
-            <h3>AI Illustrates &amp; You Print</h3>
+            <h3>Suggest Any Edit &amp; Print</h3>
             <p>
-              AI transforms your photos into matching storybook illustrations.
-              Flip through every spread, tweak any word, and export your
-              hardcover PDF.
+              Flip through every illustrated spread and chat naturally to adjust
+              artwork or prose — like &ldquo;remove my glasses&rdquo; — before
+              exporting your hardcover PDF.
             </p>
           </div>
         </div>

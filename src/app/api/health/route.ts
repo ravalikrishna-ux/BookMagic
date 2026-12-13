@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import {
+  CHAT_MODELS,
   IMAGE_MODELS,
+  PRIMARY_CHAT_MODEL,
   PRIMARY_IMAGE_MODEL,
   PRIMARY_STORY_MODEL,
   STORY_MODELS,
@@ -15,8 +17,10 @@ export async function GET() {
     status: "ok",
     hasServerKey,
     models: {
+      chat: PRIMARY_CHAT_MODEL,
       story: PRIMARY_STORY_MODEL,
       image: PRIMARY_IMAGE_MODEL,
+      chatFallbacks: CHAT_MODELS.slice(1),
       storyFallbacks: STORY_MODELS.slice(1),
       imageFallbacks: IMAGE_MODELS.slice(1),
     },

@@ -37,6 +37,9 @@ interface KeepsakeImageRequest {
   };
   inspirationPhotos?: InspirationPhoto[];
   styleAnchor?: InspirationPhoto | null;
+  visualDirectives?: string[];
+  editInstruction?: string;
+  baseImage?: InspirationPhoto | null;
   recoveryPass?: boolean;
   apiKey?: string;
 }
@@ -52,13 +55,15 @@ export async function POST(req: NextRequest) {
   const startedAt = performance.now();
   let requestedMode: "cover" | "page" = "page";
   let requestedTheme = "pixar_realistic";
+  let isEdit = "false";
 
   try {
     const body = (await req.json()) as KeepsakeImageRequest;
     const apiKey = resolveApiKey(req, body.apiKey);
+    isEdit = body.editInstruction?.trim() ? "true" : "false";
 
     if (!apiKey) {
-      metric("keepsake.image", 1, { outcome: "no_key" });
+      metric("keepsake.image", 1, { outcome: "no_key", edit: isEdit });
       return NextResponse.json(
         {
           error:
@@ -85,6 +90,9 @@ export async function POST(req: NextRequest) {
       cast: body.cast,
       inspirationPhotos: body.inspirationPhotos,
       styleAnchor: body.styleAnchor,
+      visualDirectives: body.visualDirectives,
+      editInstruction: body.editInstruction,
+      baseImage: body.baseImage,
       recoveryPass: body.recoveryPass,
       totalBudgetMs: 52_000,
     });
@@ -94,12 +102,14 @@ export async function POST(req: NextRequest) {
       mode: requestedMode,
       theme: requestedTheme,
       model: result.model,
+      edit: isEdit,
     });
     metric("keepsake.image_ms", performance.now() - startedAt, {
       outcome: "success",
       mode: requestedMode,
       theme: requestedTheme,
       model: result.model,
+      edit: isEdit,
     });
 
     return NextResponse.json({
@@ -114,6 +124,7 @@ export async function POST(req: NextRequest) {
       mode: requestedMode,
       theme: requestedTheme,
       model: IMAGE_MODELS[0],
+      edit: isEdit,
     });
     const attached = (error as Error & { errors?: string[] })?.errors;
     const raw =

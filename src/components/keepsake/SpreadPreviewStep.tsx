@@ -15,6 +15,7 @@ import {
   Focus,
   ImagePlus,
   Loader2,
+  MessageCircleHeart,
   Palette,
   Printer,
   RefreshCw,
@@ -28,9 +29,12 @@ import {
 } from "@/lib/jobTypes";
 import { runPreflightChecks } from "@/lib/keepsakePaginator";
 import {
+  ActInput,
   BookPageSpec,
+  CastMetadata,
   ILLUSTRATION_THEMES,
   IllustrationThemeId,
+  InterviewChatMessage,
   KeepsakeProject,
   LocalMediaAsset,
   PhotoSlotSpec,
@@ -39,14 +43,35 @@ import {
 } from "@/lib/keepsakeTypes";
 import { AsyncJobUiState } from "@/lib/useAsyncBookGenerator";
 import { AsyncStudioDock } from "./AsyncStudioDock";
+import { BookEditAssistant } from "./BookEditAssistant";
+
+export interface SlotEditOptions {
+  customScenePrompt?: string;
+  editInstruction?: string;
+  saveAsGlobalDirective?: boolean;
+}
 
 interface SpreadPreviewStepProps {
   project: KeepsakeProject;
   mediaMeta: Record<string, LocalMediaAsset>;
   previewUrls: Record<string, string>;
   aiConnected: boolean;
+  customApiKey?: string;
   asyncJobState?: AsyncJobUiState;
   onUpdatePage: (pageNumber: number, patch: Partial<BookPageSpec>) => void;
+  onUpdateCast?: (patch: Partial<CastMetadata>) => void;
+  onApplyActEdit?: (
+    actNumber: 1 | 2 | 3 | 4 | 5,
+    patch: Partial<ActInput>
+  ) => void;
+  onApplyVisualDirectiveGlobally?: (
+    directive: string,
+    reillustrateNow: boolean
+  ) => void;
+  onUpdateInterviewEditChat?: (
+    messages: InterviewChatMessage[],
+    interactionId?: string | null
+  ) => void;
   onQuickFillSlot: (
     pageNumber: number,
     slotId: string,
@@ -56,9 +81,9 @@ interface SpreadPreviewStepProps {
   onRegenerateSlot: (
     pageNumber: number,
     slotId: string,
-    customScenePrompt?: string
+    options?: SlotEditOptions
   ) => Promise<void>;
-  onRegenerateCover: (customScenePrompt?: string) => Promise<void>;
+  onRegenerateCover: (options?: SlotEditOptions) => Promise<void>;
   onToggleSlotOriginal: (pageNumber: number, slotId: string) => void;
   onReillustrateWithTheme: (themeId: IllustrationThemeId) => void;
   onResumeMissingIllustrations?: () => void;
@@ -92,14 +117,25 @@ interface SpreadPair {
 }
 
 const MAX_SAFE_CHARS = 460;
+const VISUAL_EDIT_QUICK_CHIPS = [
+  "Remove my glasses",
+  "Warmer golden light",
+  "Bigger smiles",
+  "Simpler background",
+];
 
 export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   project,
   mediaMeta,
   previewUrls,
   aiConnected,
+  customApiKey,
   asyncJobState,
   onUpdatePage,
+  onUpdateCast,
+  onApplyActEdit,
+  onApplyVisualDirectiveGlobally,
+  onUpdateInterviewEditChat,
   onQuickFillSlot,
   onRegenerateSlot,
   onRegenerateCover,
@@ -170,12 +206,17 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   const [busySlotKey, setBusySlotKey] = useState<string | null>(null);
   const [regenError, setRegenError] = useState<string | null>(null);
   const [showThemeModal, setShowThemeModal] = useState(false);
+  const [editChatOpen, setEditChatOpen] = useState(false);
   const [promptTarget, setPromptTarget] = useState<{
     kind: "cover" | "slot";
     pageNumber?: number;
     slotId?: string;
     label: string;
     scenePrompt: string;
+    hasExistingArt: boolean;
+    activeTab: "edit" | "prompt";
+    editInstruction: string;
+    saveAsGlobalDirective: boolean;
   } | null>(null);
 
   const quickFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -215,7 +256,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
   const runRegenerateSlot = async (
     pageNumber: number,
     slotId: string,
-    customPrompt?: string
+    options?: SlotEditOptions
   ) => {
     if (!aiConnected) {
       onOpenSettings();
@@ -225,7 +266,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     setBusySlotKey(key);
     setRegenError(null);
     try {
-      await onRegenerateSlot(pageNumber, slotId, customPrompt);
+      await onRegenerateSlot(pageNumber, slotId, options);
     } catch (err) {
       setRegenError(
         err instanceof Error ? err.message : "Could not generate illustration."
@@ -235,7 +276,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     }
   };
 
-  const runRegenerateCover = async (customPrompt?: string) => {
+  const runRegenerateCover = async (options?: SlotEditOptions) => {
     if (!aiConnected) {
       onOpenSettings();
       return;
@@ -243,7 +284,7 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
     setBusySlotKey("cover");
     setRegenError(null);
     try {
-      await onRegenerateCover(customPrompt);
+      await onRegenerateCover(options);
     } catch (err) {
       setRegenError(
         err instanceof Error ? err.message : "Could not generate cover art."
@@ -396,11 +437,15 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                     slotId: slot.slotId,
                     label: slot.placeholderLabel || `Page ${page.pageNumber}`,
                     scenePrompt: slot.scenePrompt || page.kicker || "",
+                    hasExistingArt: true,
+                    activeTab: "edit",
+                    editInstruction: "",
+                    saveAsGlobalDirective: true,
                   })
                 }
-                title={`Re-illustrate in ${artTheme.name}`}
+                title={`Edit or re-illustrate in ${artTheme.name}`}
               >
-                <Wand2 size={12} /> Re-illustrate
+                <Wand2 size={12} /> Edit / Re-illustrate
               </button>
               {canToggleOriginal && (
                 <button
@@ -658,11 +703,17 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
                         kind: "cover",
                         label: "Front Cover Illustration",
                         scenePrompt: project.coverScenePrompt || "",
+                        hasExistingArt: Boolean(coverUrl),
+                        activeTab: coverUrl ? "edit" : "prompt",
+                        editInstruction: "",
+                        saveAsGlobalDirective: true,
                       })
                     }
                   >
                     <Wand2 size={12} />{" "}
-                    {isCoverGenerated ? "Re-illustrate Cover" : "Illustrate Cover"}
+                    {isCoverGenerated
+                      ? "Edit / Re-illustrate Cover"
+                      : "Illustrate Cover"}
                   </button>
                 </div>
               )}
@@ -845,6 +896,19 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         </div>
 
         <div className="ks-readiness-actions">
+          <button
+            id="open-book-edit-chat-btn"
+            type="button"
+            className="ks-btn ks-btn-secondary"
+            onClick={() => setEditChatOpen(true)}
+          >
+            <MessageCircleHeart size={14} /> Chat to Edit
+            {(project.cast.visualDirectives?.length || 0) > 0 && (
+              <span className="bm-count-dot">
+                {project.cast.visualDirectives!.length}
+              </span>
+            )}
+          </button>
           {aiConnected &&
             !isAsyncRunning &&
             preflight.generatedIllustrationCount < 12 &&
@@ -1015,59 +1079,187 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
         </div>
       )}
 
-      {/* Re-illustrate Scene Prompt Modal */}
+      {/* Re-illustrate / Suggest Visual Edit Modal */}
       {promptTarget && (
         <div
           className="ks-modal-backdrop"
           onClick={() => setPromptTarget(null)}
         >
           <div className="ks-modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Re-illustrate: {promptTarget.label}</h3>
-            <p className="ks-muted">
-              Generates a brand-new <strong>{artTheme.name}</strong> illustration
-              inspired by your uploaded photos. Tweak the scene direction if you like:
-            </p>
-            <label className="ks-field" style={{ marginTop: 12 }}>
-              <span>Scene Direction</span>
-              <textarea
-                rows={4}
-                value={promptTarget.scenePrompt}
-                onChange={(e) =>
-                  setPromptTarget({
-                    ...promptTarget,
-                    scenePrompt: e.target.value,
-                  })
-                }
-              />
-            </label>
-            <div className="ks-modal-actions">
+            <div className="ks-card-head" style={{ marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>{promptTarget.label}</h3>
+            </div>
+
+            <div className="bm-modal-tabs" role="tablist">
               <button
                 type="button"
-                className="ks-btn ks-btn-ghost"
-                onClick={() => setPromptTarget(null)}
+                role="tab"
+                aria-selected={promptTarget.activeTab === "edit"}
+                className={`bm-modal-tab ${
+                  promptTarget.activeTab === "edit" ? "is-active" : ""
+                }`}
+                onClick={() =>
+                  setPromptTarget({ ...promptTarget, activeTab: "edit" })
+                }
               >
-                Cancel
+                <Sparkles size={13} /> Suggest a Visual Edit
               </button>
               <button
                 type="button"
-                className="ks-btn ks-btn-primary"
-                onClick={() => {
-                  const target = promptTarget;
-                  setPromptTarget(null);
-                  if (target.kind === "cover") {
-                    runRegenerateCover(target.scenePrompt);
-                  } else if (target.pageNumber && target.slotId) {
-                    runRegenerateSlot(
-                      target.pageNumber,
-                      target.slotId,
-                      target.scenePrompt
-                    );
-                  }
-                }}
+                role="tab"
+                aria-selected={promptTarget.activeTab === "prompt"}
+                className={`bm-modal-tab ${
+                  promptTarget.activeTab === "prompt" ? "is-active" : ""
+                }`}
+                onClick={() =>
+                  setPromptTarget({ ...promptTarget, activeTab: "prompt" })
+                }
               >
-                <Wand2 size={14} /> Paint New {artTheme.name} Art
+                <Wand2 size={13} /> Scene Prompt
               </button>
             </div>
+
+            {promptTarget.activeTab === "edit" ? (
+              <>
+                <p className="ks-muted" style={{ marginTop: 10 }}>
+                  {promptTarget.hasExistingArt
+                    ? `Tell Nano Banana 3 what to adjust in this ${artTheme.name} illustration while preserving the rest of the artwork:`
+                    : `Describe any appearance or visual tweak to apply when painting this ${artTheme.name} illustration:`}
+                </p>
+
+                <label className="ks-field" style={{ marginTop: 10 }}>
+                  <span>Visual Edit Request</span>
+                  <textarea
+                    id="slot-visual-edit-input"
+                    rows={3}
+                    value={promptTarget.editInstruction}
+                    placeholder="e.g. Remove my glasses, make the sky sunset gold, change shirt to blue..."
+                    onChange={(e) =>
+                      setPromptTarget({
+                        ...promptTarget,
+                        editInstruction: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <div className="ks-chip-row" style={{ marginTop: 8 }}>
+                  {VISUAL_EDIT_QUICK_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className={`ks-chip ${
+                        promptTarget.editInstruction === chip ? "is-active" : ""
+                      }`}
+                      onClick={() =>
+                        setPromptTarget({
+                          ...promptTarget,
+                          editInstruction: chip,
+                        })
+                      }
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="bm-checkbox-row" style={{ marginTop: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={promptTarget.saveAsGlobalDirective}
+                    onChange={(e) =>
+                      setPromptTarget({
+                        ...promptTarget,
+                        saveAsGlobalDirective: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>
+                    Save as a visual rule for all future illustrations
+                  </span>
+                </label>
+
+                <div className="ks-modal-actions">
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-ghost"
+                    onClick={() => setPromptTarget(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    id="apply-slot-visual-edit-btn"
+                    type="button"
+                    className="ks-btn ks-btn-primary"
+                    disabled={!promptTarget.editInstruction.trim()}
+                    onClick={() => {
+                      const target = promptTarget;
+                      setPromptTarget(null);
+                      const opts: SlotEditOptions = {
+                        editInstruction: target.editInstruction.trim(),
+                        saveAsGlobalDirective: target.saveAsGlobalDirective,
+                      };
+                      if (target.kind === "cover") {
+                        runRegenerateCover(opts);
+                      } else if (target.pageNumber && target.slotId) {
+                        runRegenerateSlot(target.pageNumber, target.slotId, opts);
+                      }
+                    }}
+                  >
+                    <Sparkles size={14} /> Apply Visual Edit
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="ks-muted" style={{ marginTop: 10 }}>
+                  Generates a brand-new <strong>{artTheme.name}</strong>{" "}
+                  illustration inspired by your uploaded photos. Tweak the scene
+                  direction if you like:
+                </p>
+                <label className="ks-field" style={{ marginTop: 10 }}>
+                  <span>Scene Direction</span>
+                  <textarea
+                    rows={4}
+                    value={promptTarget.scenePrompt}
+                    onChange={(e) =>
+                      setPromptTarget({
+                        ...promptTarget,
+                        scenePrompt: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <div className="ks-modal-actions">
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-ghost"
+                    onClick={() => setPromptTarget(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-primary"
+                    onClick={() => {
+                      const target = promptTarget;
+                      setPromptTarget(null);
+                      if (target.kind === "cover") {
+                        runRegenerateCover({
+                          customScenePrompt: target.scenePrompt,
+                        });
+                      } else if (target.pageNumber && target.slotId) {
+                        runRegenerateSlot(target.pageNumber, target.slotId, {
+                          customScenePrompt: target.scenePrompt,
+                        });
+                      }
+                    }}
+                  >
+                    <Wand2 size={14} /> Paint New {artTheme.name} Art
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1223,6 +1415,35 @@ export const SpreadPreviewStep: React.FC<SpreadPreviewStepProps> = ({
           Proceed to Print-Ready PDF &amp; Checkout <ArrowRight size={16} />
         </button>
       </div>
+
+      <BookEditAssistant
+        isOpen={editChatOpen}
+        onClose={() => setEditChatOpen(false)}
+        project={project}
+        currentSpreadLabel={currentSpread.label}
+        isCoverSpread={Boolean(currentSpread.isCoverSpread)}
+        hasCoverImage={Boolean(project.coverAssetId)}
+        visiblePages={[currentSpread.left, currentSpread.right].filter(
+          (p): p is BookPageSpec => Boolean(p)
+        )}
+        mediaMeta={mediaMeta}
+        previewUrls={previewUrls}
+        aiConnected={aiConnected}
+        customApiKey={customApiKey}
+        onOpenSettings={onOpenSettings}
+        onUpdateInterviewEditChat={
+          onUpdateInterviewEditChat || (() => {})
+        }
+        onEditCover={runRegenerateCover}
+        onEditSlot={runRegenerateSlot}
+        onApplyVisualDirectiveGlobally={
+          onApplyVisualDirectiveGlobally || (() => {})
+        }
+        onUpdatePage={onUpdatePage}
+        onApplyActEdit={onApplyActEdit || (() => {})}
+        onUpdateCast={onUpdateCast || (() => {})}
+        onReillustrateWithTheme={onReillustrateWithTheme}
+      />
     </div>
   );
 };

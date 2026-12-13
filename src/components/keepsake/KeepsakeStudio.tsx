@@ -39,14 +39,18 @@ import {
   AsyncJobReference,
   BookPageSpec,
   CastMetadata,
+  GeneratedStoryArc,
   IllustrationThemeId,
+  InterviewChatMessage,
   KeepsakeProject,
   KeepsakeSessionInfo,
   LocalMediaAsset,
   MemoryPhotoItem,
   OccasionId,
+  StoryInterviewState,
   countGeneratedIllustrations,
   createDefaultKeepsakeProject,
+  createInitialInterviewState,
   ensureProjectSession,
   isVacationOccasion,
 } from "@/lib/keepsakeTypes";
@@ -65,8 +69,9 @@ import { KeepsakeErrorBoundary } from "./KeepsakeErrorBoundary";
 import { MilestoneActStep, PhotoUploadProgress } from "./MilestoneActStep";
 import { OccasionStep } from "./OccasionStep";
 import { SessionSaveCard } from "./SessionSaveCard";
-import { SpreadPreviewStep } from "./SpreadPreviewStep";
+import { SlotEditOptions, SpreadPreviewStep } from "./SpreadPreviewStep";
 import { StoryAssemblyStep } from "./StoryAssemblyStep";
+import { StoryInterviewStep } from "./StoryInterviewStep";
 
 interface KeepsakeStudioProps {
   aiConnected: boolean;
@@ -87,6 +92,17 @@ const BUILDER_STEPS: {
   { id: 2, label: "Photos & Captions", targetStep: 3 },
   { id: 3, label: "Illustrate", targetStep: 4 },
   { id: 4, label: "Preview & Print", targetStep: 5 },
+];
+
+const CHAT_BUILDER_STEPS: {
+  id: number;
+  label: string;
+  targetStep: 2 | 3 | 4 | 5;
+}[] = [
+  { id: 1, label: "Story Chat & Arc", targetStep: 2 },
+  { id: 2, label: "Photos & Moments", targetStep: 3 },
+  { id: 3, label: "Illustrate", targetStep: 4 },
+  { id: 4, label: "Preview & Edit", targetStep: 5 },
 ];
 
 function reconstructProjectFromServerSnapshot(
@@ -595,6 +611,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     initialCast?: Partial<CastMetadata>
   ) => {
     const fresh = createDefaultKeepsakeProject(occasion);
+    fresh.creationMode = "form";
     if (initialCast) {
       fresh.cast = { ...fresh.cast, ...initialCast };
     }
@@ -606,6 +623,67 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       window.scrollTo({ top: 0, behavior: "instant" });
     }
   };
+
+  const handleStartStoryChat = (
+    occasion?: OccasionId,
+    initialCast?: Partial<CastMetadata>
+  ) => {
+    const fresh = createDefaultKeepsakeProject(occasion || "mothers_day");
+    fresh.creationMode = "chat";
+    if (initialCast) {
+      fresh.cast = { ...fresh.cast, ...initialCast };
+    }
+    fresh.interview = createInitialInterviewState(occasion || null, initialCast);
+    fresh.currentStep = 2;
+    setReturnToPreviewAfterAct(false);
+    setSessionNotice(null);
+    setProject(fresh);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  };
+
+  const handleSwitchCreationMode = (mode: "chat" | "form") => {
+    setProject((prev) => ({
+      ...prev,
+      creationMode: mode,
+      interview:
+        mode === "chat"
+          ? prev.interview ||
+            createInitialInterviewState(prev.occasion, prev.cast)
+          : prev.interview,
+    }));
+  };
+
+  const handleUpdateInterview = useCallback(
+    (
+      updater: (prev: StoryInterviewState) => StoryInterviewState,
+      castAndOccasionSync?: {
+        occasion?: OccasionId;
+        castPatch?: Partial<CastMetadata>;
+      }
+    ) => {
+      setProject((prev) => {
+        const currentInterview =
+          prev.interview ||
+          createInitialInterviewState(prev.occasion, prev.cast);
+        const nextInterview = updater(currentInterview);
+        const nextOccasion = castAndOccasionSync?.occasion || prev.occasion;
+        const nextCast = castAndOccasionSync?.castPatch
+          ? { ...prev.cast, ...castAndOccasionSync.castPatch }
+          : prev.cast;
+
+        return {
+          ...prev,
+          occasion: nextOccasion,
+          cast: nextCast,
+          interview: nextInterview,
+        };
+      });
+    },
+    []
+  );
+
 
   const rebuildPagesPreservingEdits = (
     prevProject: KeepsakeProject,
@@ -778,6 +856,114 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     reconnectJobFnRef.current = asyncGen.reconnectJob;
   }, [asyncGen.reconnectJob]);
 
+  const handleApproveStoryArcAndIllustrate = useCallback(
+    (arc: GeneratedStoryArc) => {
+      setReturnToPreviewAfterAct(false);
+      const prev = projectRef.current;
+      const normalized = ensureProjectSession(prev);
+      const targetOccasion =
+        prev.interview?.extractedProfile.occasion || prev.occasion;
+      const mergedDirectives = Array.from(
+        new Set(
+          [
+            ...(prev.cast.visualDirectives || []),
+            ...(prev.interview?.extractedProfile.visualDirectives || []),
+          ]
+            .map((d) => d.trim())
+            .filter(Boolean)
+        )
+      );
+
+      const photos = prev.memoryPhotos || [];
+      const metaMap = mediaMetaRef.current;
+      const buckets =
+        photos.length > 0 ? partitionPhotosIntoFiveActs(photos, metaMap) : null;
+
+      const nextActs = prev.acts.map((act, idx) => {
+        const arcAct =
+          arc.acts.find((a) => a.actNumber === act.actNumber) ||
+          arc.acts[idx];
+        const group = buckets ? buckets[idx] || [] : [];
+        const actPhotoIds =
+          group.length > 0 ? group.map((g) => g.assetId) : act.photoIds;
+        const locations = Array.from(
+          new Set(
+            group
+              .map((g) => metaMap[g.assetId]?.locationName?.trim())
+              .filter((v): v is string => Boolean(v))
+          )
+        );
+        const dateRange =
+          group.length > 0
+            ? formatTripDateRange(
+                group.map((g) => metaMap[g.assetId]?.capturedAt)
+              )
+            : act.dateSummary;
+
+        return {
+          ...act,
+          status: "complete" as const,
+          photoIds: actPhotoIds,
+          locationSummary:
+            locations.length > 0 ? locations.join(" → ") : act.locationSummary,
+          dateSummary: dateRange || act.dateSummary,
+          chapterTitle: arcAct?.chapterTitle || act.chapterTitle,
+          polishedBeat1: arcAct?.polishedBeat1 || act.polishedBeat1,
+          polishedBeat2: arcAct?.polishedBeat2 || act.polishedBeat2,
+          pullQuote: arcAct?.pullQuote || act.pullQuote,
+          heroScenePrompt: arcAct?.heroScenePrompt || act.heroScenePrompt,
+          companionScenePrompt:
+            arcAct?.companionScenePrompt || act.companionScenePrompt,
+          generatedHeroAssetId: null,
+          generatedCompanionAssetId: null,
+        };
+      }) as KeepsakeProject["acts"];
+
+      const base: KeepsakeProject = {
+        ...normalized,
+        occasion: targetOccasion,
+        cast: {
+          ...normalized.cast,
+          bookTitle: arc.bookTitle || normalized.cast.bookTitle,
+          subtitle: arc.subtitle || normalized.cast.subtitle,
+          dedicationNote: arc.dedicationNote || normalized.cast.dedicationNote,
+          visualDirectives: mergedDirectives,
+        },
+        acts: nextActs,
+        coverAssetId: null,
+        coverScenePrompt: arc.coverScenePrompt || normalized.coverScenePrompt,
+        closingAssetId: null,
+        closingScenePrompt:
+          arc.closingScenePrompt || normalized.closingScenePrompt,
+        interview: normalized.interview
+          ? {
+              ...normalized.interview,
+              storyArc: arc,
+            }
+          : normalized.interview,
+        session: {
+          ...normalized.session!,
+          asyncJob: null,
+          editedPageNumbers: [],
+          generationStatus: "idle",
+          generationProgress: {
+            done: 0,
+            total: 12,
+            failed: 0,
+            storyPolished: true,
+          },
+        },
+      };
+
+      const assembled = assemble28Pages(polishProjectLocally(base));
+      const ready: KeepsakeProject = { ...assembled, currentStep: 5 };
+      setProject(ready);
+      void asyncGen.startGeneration(ready, metaMap);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [asyncGen.startGeneration]
+  );
+
   const handleResumeProject = (draft: KeepsakeProject) => {
     setReturnToPreviewAfterAct(false);
     setSessionNotice(null);
@@ -875,10 +1061,37 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   }, [project, asyncGen.retryFailed, asyncGen.startGeneration, asyncGen.jobState.failedCount]);
 
   const handleUpdateCast = (patch: Partial<CastMetadata>) => {
-    setProject((prev) => ({
-      ...prev,
-      cast: { ...prev.cast, ...patch },
-    }));
+    setProject((prev) => {
+      const nextCast = { ...prev.cast, ...patch };
+      const shouldSyncFrontMatter =
+        prev.pages.length === 28 &&
+        (patch.bookTitle !== undefined ||
+          patch.subtitle !== undefined ||
+          patch.dedicationNote !== undefined);
+      const nextPages = shouldSyncFrontMatter
+        ? prev.pages.map((p) => {
+            if (p.pageNumber === 1) {
+              return {
+                ...p,
+                headline: nextCast.bookTitle || p.headline,
+                bodyText: nextCast.subtitle || p.bodyText,
+              };
+            }
+            if (p.pageNumber === 3 && patch.dedicationNote !== undefined) {
+              return {
+                ...p,
+                bodyText: patch.dedicationNote || p.bodyText,
+              };
+            }
+            return p;
+          })
+        : prev.pages;
+      return {
+        ...prev,
+        cast: nextCast,
+        pages: nextPages,
+      };
+    });
   };
 
   const handleUpdateAct = (
@@ -1441,10 +1654,31 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     saveMediaMeta(updated).catch(() => {});
   };
 
+  const mergeVisualDirective = (
+    existing: string[] | undefined,
+    addition?: string
+  ): string[] => {
+    const cleanAdd = addition?.trim();
+    const list = [...(existing || [])];
+    if (cleanAdd) list.push(cleanAdd);
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of list) {
+      const clean = item.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+    return out;
+  };
+
   const handleRegenerateSlotIllustration = async (
     pageNumber: number,
     slotId: string,
-    customScenePrompt?: string
+    options?: SlotEditOptions
   ) => {
     const page = project.pages.find((p) => p.pageNumber === pageNumber);
     const slot = page?.photoSlots.find((s) => s.slotId === slotId);
@@ -1460,10 +1694,24 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           : allUploadedIds.slice(0, 2);
 
     const promptToUse =
-      customScenePrompt?.trim() ||
+      options?.customScenePrompt?.trim() ||
       slot.scenePrompt?.trim() ||
       page.kicker ||
       `Heartwarming family storybook illustration for "${project.cast.bookTitle}"`;
+
+    const editInstruction = options?.editInstruction?.trim() || undefined;
+    const nextDirectives = options?.saveAsGlobalDirective
+      ? mergeVisualDirective(project.cast.visualDirectives, editInstruction)
+      : project.cast.visualDirectives || [];
+
+    const slotKey: AsyncSlotKey | undefined =
+      slot.slotId === "cover" || slot.slotId === "closing-portrait"
+        ? (slot.slotId as AsyncSlotKey)
+        : /^act-[1-5]-(hero|companion)$/.test(slot.slotId)
+          ? (slot.slotId as AsyncSlotKey)
+          : slot.actNumber
+            ? (`act-${slot.actNumber}-companion` as AsyncSlotKey)
+            : undefined;
 
     const res = await generateKeepsakeIllustration({
       scenePrompt: promptToUse,
@@ -1478,6 +1726,13 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       styleAnchorAssetId:
         project.coverAssetId && project.coverAssetId.startsWith("gen-")
           ? project.coverAssetId
+          : null,
+      visualDirectives: nextDirectives,
+      editInstruction,
+      baseImageAssetId: editInstruction ? slot.assetId : null,
+      baseImageFallbackUrl:
+        editInstruction && slot.assetId
+          ? resolveCloudSlotUrl(slot.assetId, slotKey)
           : null,
       customApiKey,
     });
@@ -1547,8 +1802,25 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         return a;
       }) as KeepsakeProject["acts"];
 
+      const updatedDirectives = options?.saveAsGlobalDirective
+        ? mergeVisualDirective(prev.cast.visualDirectives, editInstruction)
+        : prev.cast.visualDirectives;
+
       return {
         ...prev,
+        cast: {
+          ...prev.cast,
+          visualDirectives: updatedDirectives,
+        },
+        interview: prev.interview
+          ? {
+              ...prev.interview,
+              extractedProfile: {
+                ...prev.interview.extractedProfile,
+                visualDirectives: updatedDirectives,
+              },
+            }
+          : prev.interview,
         closingAssetId:
           pageNumber === 24 ? res.asset.id : prev.closingAssetId,
         closingScenePrompt:
@@ -1559,7 +1831,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     });
   };
 
-  const handleRegenerateCoverIllustration = async (customScenePrompt?: string) => {
+  const handleRegenerateCoverIllustration = async (
+    options?: SlotEditOptions
+  ) => {
     const allUploadedIds = project.acts.flatMap((a) => a.photoIds);
     const coverSources =
       allUploadedIds.length >= 2
@@ -1567,9 +1841,14 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         : allUploadedIds.slice(0, 2);
 
     const promptToUse =
-      customScenePrompt?.trim() ||
+      options?.customScenePrompt?.trim() ||
       project.coverScenePrompt?.trim() ||
       `Joyful keepsake cover for "${project.cast.bookTitle}"`;
+
+    const editInstruction = options?.editInstruction?.trim() || undefined;
+    const nextDirectives = options?.saveAsGlobalDirective
+      ? mergeVisualDirective(project.cast.visualDirectives, editInstruction)
+      : project.cast.visualDirectives || [];
 
     const res = await generateKeepsakeIllustration({
       scenePrompt: promptToUse,
@@ -1580,15 +1859,153 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       label: `${project.cast.bookTitle} Cover`,
       cast: project.cast,
       sourceAssetIds: coverSources,
+      visualDirectives: nextDirectives,
+      editInstruction,
+      baseImageAssetId: editInstruction ? project.coverAssetId : null,
+      baseImageFallbackUrl:
+        editInstruction && project.coverAssetId
+          ? resolveCloudSlotUrl(project.coverAssetId, "cover")
+          : null,
       customApiKey,
     });
 
     handleRegisterAsset(res.asset, res.previewUrl);
-    setProject((prev) => ({
-      ...prev,
-      coverAssetId: res.asset.id,
-      coverScenePrompt: promptToUse,
-    }));
+    setProject((prev) => {
+      const updatedDirectives = options?.saveAsGlobalDirective
+        ? mergeVisualDirective(prev.cast.visualDirectives, editInstruction)
+        : prev.cast.visualDirectives;
+      return {
+        ...prev,
+        cast: {
+          ...prev.cast,
+          visualDirectives: updatedDirectives,
+        },
+        interview: prev.interview
+          ? {
+              ...prev.interview,
+              extractedProfile: {
+                ...prev.interview.extractedProfile,
+                visualDirectives: updatedDirectives,
+              },
+            }
+          : prev.interview,
+        coverAssetId: res.asset.id,
+        coverScenePrompt: promptToUse,
+      };
+    });
+  };
+
+  const handleApplyVisualDirectiveGlobally = (
+    directive: string,
+    reillustrateNow: boolean
+  ) => {
+    const normalized = ensureProjectSession(project);
+    const nextDirectives = mergeVisualDirective(
+      normalized.cast.visualDirectives,
+      directive
+    );
+
+    if (!reillustrateNow) {
+      setProject((prev) => ({
+        ...prev,
+        cast: {
+          ...prev.cast,
+          visualDirectives: mergeVisualDirective(
+            prev.cast.visualDirectives,
+            directive
+          ),
+        },
+        interview: prev.interview
+          ? {
+              ...prev.interview,
+              extractedProfile: {
+                ...prev.interview.extractedProfile,
+                visualDirectives: mergeVisualDirective(
+                  prev.interview.extractedProfile.visualDirectives,
+                  directive
+                ),
+              },
+            }
+          : prev.interview,
+      }));
+      return;
+    }
+
+    const updated: KeepsakeProject = {
+      ...normalized,
+      cast: {
+        ...normalized.cast,
+        visualDirectives: nextDirectives,
+      },
+      interview: normalized.interview
+        ? {
+            ...normalized.interview,
+            extractedProfile: {
+              ...normalized.interview.extractedProfile,
+              visualDirectives: nextDirectives,
+            },
+          }
+        : normalized.interview,
+      coverAssetId: null,
+      closingAssetId: null,
+      acts: normalized.acts.map((a) => ({
+        ...a,
+        generatedHeroAssetId: null,
+        generatedCompanionAssetId: null,
+      })) as KeepsakeProject["acts"],
+      session: {
+        ...normalized.session!,
+        asyncJob: null,
+        generationProgress: {
+          done: 0,
+          total: 12,
+          failed: 0,
+          storyPolished: true,
+        },
+      },
+      currentStep: 5,
+    };
+
+    const rebuilt =
+      updated.pages.length === 28 ? assemble28Pages(updated) : updated;
+    setProject({ ...rebuilt, currentStep: 5 });
+    void asyncGen.startGeneration(rebuilt, mediaMetaRef.current, {
+      reillustrateAll: true,
+    });
+  };
+
+  const handleApplyActEdit = (
+    actNumber: 1 | 2 | 3 | 4 | 5,
+    patch: Partial<ActInput>
+  ) => {
+    setProject((prev) => {
+      const nextActs = prev.acts.map((a) =>
+        a.actNumber === actNumber ? { ...a, ...patch } : a
+      ) as KeepsakeProject["acts"];
+      const updated = { ...prev, acts: nextActs };
+      return reflowSingleActInPages(updated, actNumber);
+    });
+  };
+
+  const handleUpdateInterviewEditChat = (
+    messages: InterviewChatMessage[],
+    interactionId?: string | null
+  ) => {
+    setProject((prev) => {
+      const baseInterview =
+        prev.interview || createInitialInterviewState(prev.occasion, prev.cast);
+      return {
+        ...prev,
+        interview: {
+          ...baseInterview,
+          editMessages: messages,
+          editInteractionId:
+            interactionId !== undefined
+              ? interactionId
+              : baseInterview.editInteractionId,
+        },
+      };
+    });
   };
 
   const handleToggleSlotOriginal = (pageNumber: number, slotId: string) => {
@@ -1709,7 +2126,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           </nav>
         ) : (
           <nav className="ks-step-nav" aria-label="Book creation steps">
-            {BUILDER_STEPS.map(({ id, label, targetStep }) => {
+            {(project.creationMode === "chat"
+              ? CHAT_BUILDER_STEPS
+              : BUILDER_STEPS
+            ).map(({ id, label, targetStep }) => {
               const isCurrent = activeBuilderIndex === id;
               const isDone = activeBuilderIndex > id;
               const canJump =
@@ -1816,24 +2236,44 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             savedProjects={savedProjects}
             sessionNotice={sessionNotice}
             onDismissSessionNotice={() => setSessionNotice(null)}
+            onStartStoryChat={handleStartStoryChat}
             onSelectOccasion={handleSelectOccasion}
             onResumeProject={handleResumeProject}
             onDeleteProject={handleDeleteDraft}
           />
         )}
 
-        {project.currentStep === 2 && (
-          <CastSetupStep
-            project={project}
-            whisperStatus={whisper.status}
-            whisperProgress={whisper.downloadProgress}
-            onUpdateCast={handleUpdateCast}
-            onBack={() => setProject((p) => ({ ...p, currentStep: 1 }))}
-            onContinue={() =>
-              setProject((p) => ({ ...p, currentStep: 3, activeAct: 1 }))
-            }
-          />
-        )}
+        {project.currentStep === 2 &&
+          (project.creationMode === "chat" ? (
+            <StoryInterviewStep
+              project={project}
+              mediaMeta={mediaMeta}
+              previewUrls={previewUrls}
+              aiConnected={aiConnected || Boolean(customApiKey?.trim())}
+              customApiKey={customApiKey}
+              uploadProgress={uploadProgress}
+              onUpdateInterview={handleUpdateInterview}
+              onUpdateCast={handleUpdateCast}
+              onAddMemoryPhotos={handleAddMemoryPhotos}
+              onRemoveMemoryPhoto={handleRemoveMemoryPhoto}
+              onApproveStoryArcAndIllustrate={handleApproveStoryArcAndIllustrate}
+              onSwitchToForm={() => handleSwitchCreationMode("form")}
+              onBackHome={() => setProject((p) => ({ ...p, currentStep: 1 }))}
+              onOpenSettings={onOpenSettings}
+            />
+          ) : (
+            <CastSetupStep
+              project={project}
+              whisperStatus={whisper.status}
+              whisperProgress={whisper.downloadProgress}
+              onUpdateCast={handleUpdateCast}
+              onSwitchToChat={() => handleSwitchCreationMode("chat")}
+              onBack={() => setProject((p) => ({ ...p, currentStep: 1 }))}
+              onContinue={() =>
+                setProject((p) => ({ ...p, currentStep: 3, activeAct: 1 }))
+              }
+            />
+          ))}
 
         {project.currentStep === 3 && (
           <MilestoneActStep
@@ -1890,6 +2330,11 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
             previewUrls={previewUrls}
             aiConnected={aiConnected || Boolean(customApiKey?.trim())}
             onUpdatePage={handleUpdatePage}
+            onUpdateCast={handleUpdateCast}
+            onApplyActEdit={handleApplyActEdit}
+            onApplyVisualDirectiveGlobally={handleApplyVisualDirectiveGlobally}
+            onUpdateInterviewEditChat={handleUpdateInterviewEditChat}
+            customApiKey={customApiKey}
             onQuickFillSlot={handleQuickFillSlot}
             onRegenerateSlot={handleRegenerateSlotIllustration}
             onRegenerateCover={handleRegenerateCoverIllustration}

@@ -832,6 +832,7 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
             sourceAssetIds: slotRecord.sourceAssetIds,
             styleAnchorAssetId:
               slotRecord.mode === "page" ? coverAnchorId : null,
+            visualDirectives: targetProject.cast.visualDirectives,
             customApiKey,
             base64Cache,
             signal,

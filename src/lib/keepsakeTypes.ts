@@ -882,6 +882,7 @@ export interface CastMetadata {
   imprintName: string;
   dedicationNote: string;
   occasionLabel?: string;
+  visualDirectives?: string[];
 }
 
 export interface MemoryPhotoItem {
@@ -1022,9 +1023,120 @@ export interface KeepsakeSessionInfo {
   editedPageNumbers?: number[];
 }
 
+export type InterviewStage =
+  | "occasion"
+  | "cast"
+  | "memories"
+  | "style_and_details"
+  | "photos_check"
+  | "ready";
+
+export interface InterviewChatMessage {
+  id: string;
+  role: "assistant" | "user";
+  content: string;
+  createdAt: string;
+  quickReplies?: string[];
+  attachedAssetIds?: string[];
+  model?: string;
+  actionLabel?: string;
+}
+
+export interface InterviewExtractedProfile {
+  occasion?: OccasionId;
+  occasionLabel?: string;
+  recipientName?: string;
+  recipientRole?: string;
+  creatorName?: string;
+  childName?: string;
+  childAgeOnTrip?: string;
+  tripDestination?: string;
+  tripDates?: string;
+  travelBuddy?: string;
+  suggestedTitle?: string;
+  suggestedSubtitle?: string;
+  illustrationThemeId?: IllustrationThemeId;
+  voiceStyle?: VoiceStyle;
+  keyMemories?: string[];
+  visualDirectives?: string[];
+  toneNotes?: string;
+}
+
+export interface StoryArcActPlan {
+  actNumber: 1 | 2 | 3 | 4 | 5;
+  arcRole: string;
+  chapterTitle: string;
+  beatSummary: string;
+  polishedBeat1: string;
+  polishedBeat2: string;
+  pullQuote: string;
+  heroScenePrompt: string;
+  companionScenePrompt: string;
+}
+
+export interface GeneratedStoryArc {
+  bookTitle: string;
+  subtitle: string;
+  arcSummary: string;
+  emotionalTheme: string;
+  visualStyleNotes: string;
+  dedicationNote: string;
+  coverScenePrompt: string;
+  closingScenePrompt: string;
+  acts: [
+    StoryArcActPlan,
+    StoryArcActPlan,
+    StoryArcActPlan,
+    StoryArcActPlan,
+    StoryArcActPlan,
+  ];
+  model?: string;
+  generatedAt?: string;
+}
+
+export type BookEditorActionType =
+  | "none"
+  | "edit_current_illustration"
+  | "edit_all_illustrations"
+  | "add_visual_directive"
+  | "edit_page_text"
+  | "edit_story_arc"
+  | "update_cast"
+  | "switch_art_theme";
+
+export interface BookEditorAction {
+  type: BookEditorActionType;
+  targetPageNumber?: number;
+  targetSlotId?: string;
+  targetActNumber?: 1 | 2 | 3 | 4 | 5;
+  visualEditInstruction?: string;
+  visualDirectiveToSave?: string;
+  storyEditInstruction?: string;
+  illustrationThemeId?: IllustrationThemeId;
+  castPatch?: {
+    bookTitle?: string;
+    subtitle?: string;
+    dedicationNote?: string;
+    voiceStyle?: VoiceStyle;
+  };
+}
+
+export interface StoryInterviewState {
+  messages: InterviewChatMessage[];
+  stage: InterviewStage;
+  progressPercent: number;
+  readyToBuildArc: boolean;
+  lastInteractionId?: string | null;
+  extractedProfile: InterviewExtractedProfile;
+  storyArc?: GeneratedStoryArc | null;
+  editMessages?: InterviewChatMessage[];
+  editInteractionId?: string | null;
+}
+
 export interface KeepsakeProject {
   id: string;
   occasion: OccasionId;
+  creationMode?: "chat" | "form";
   cast: CastMetadata;
   acts: [ActInput, ActInput, ActInput, ActInput, ActInput];
   memoryPhotos?: MemoryPhotoItem[];
@@ -1038,6 +1150,7 @@ export interface KeepsakeProject {
   assembledAt: string | null;
   updatedAt: string;
   session?: KeepsakeSessionInfo;
+  interview?: StoryInterviewState;
 }
 
 export interface PreflightIssue {
@@ -1219,6 +1332,7 @@ export function createDefaultKeepsakeProject(
       imprintName: "Our Family Press",
       dedicationNote: "",
       occasionLabel: occasion === "family_vacation" ? "Memory Imprint" : "Mother's Day",
+      visualDirectives: [],
     },
     acts,
     memoryPhotos: [],
@@ -1242,5 +1356,98 @@ export function createDefaultKeepsakeProject(
         storyPolished: false,
       },
     },
+  };
+}
+
+export function createInitialInterviewState(
+  occasion?: OccasionId | null,
+  initialCast?: Partial<CastMetadata>
+): StoryInterviewState {
+  const nowIso = new Date().toISOString();
+  let greeting =
+    "Hi there! I'm your BookMagic Story Guide. Before we craft your story arc, I'd love to ask a few quick questions so your book feels unmistakably yours. Who are we making this book for, and what's the occasion or memory you want to capture?";
+  let quickReplies: string[] = [
+    "A Mother's Day gift for Mom",
+    "Our toddler's vacation memory book",
+    "A birthday keepsake",
+    "Our love story for Valentine's / Anniversary",
+  ];
+
+  if (occasion === "family_vacation") {
+    greeting =
+      "Hi! Let's capture this trip before the little moments fade. Before I design your story arc, tell me a bit about your hero: what's your child's name, roughly how old were they on the trip, and where did you go?";
+    quickReplies = [
+      "We took Leo (age 3) to Disney!",
+      "Our family trip to Japan",
+      "A sunny beach trip together",
+    ];
+  } else if (occasion === "mothers_day") {
+    greeting =
+      "Hi there! Making a keepsake book for Mom is such a thoughtful gift. Before we build the story arc, tell me the names of who's starring — what's Mom's name, your name, and your child's name (or names)?";
+    quickReplies = [
+      "Mom is Maya, I'm Sam, and baby is Leo",
+      "It's for her 1st Mother's Day!",
+      "A birthday keepsake for Mom",
+    ];
+  } else if (occasion === "valentines") {
+    greeting =
+      "Hi! I'd love to help weave your love story into a keepsake hardcover. Before we sketch the story arc, what are your names (you, your partner, and your child if you have one), and where did you two first meet?";
+    quickReplies = [
+      "We met at a coffee shop!",
+      "We met through friends",
+      "Tell you all about us",
+    ];
+  } else if (occasion === "first_birthday") {
+    greeting =
+      "Happy almost first birthday! Before we shape your Year One story arc, what's your little one's name, who's giving the book, and what's one tiny memory from arrival day or their first giggle?";
+    quickReplies = [
+      "Our baby Maya is turning one!",
+      "First belly laughs & bedtime songs",
+    ];
+  } else if (occasion === "custom") {
+    greeting =
+      "Hi! I'm excited to help craft your custom keepsake book. Before we build the story arc, who is starring in this story, and what chapter or family memory are we celebrating?";
+    quickReplies = [
+      "Our family's favorite traditions",
+      "A special milestone gift",
+      "A bedtime story starring our child",
+    ];
+  }
+
+  return {
+    messages: [
+      {
+        id: `msg-welcome-${Date.now()}`,
+        role: "assistant",
+        content: greeting,
+        createdAt: nowIso,
+        quickReplies,
+      },
+    ],
+    stage: occasion ? "cast" : "occasion",
+    progressPercent: occasion ? 20 : 12,
+    readyToBuildArc: false,
+    lastInteractionId: null,
+    extractedProfile: {
+      ...(occasion ? { occasion } : {}),
+      ...(initialCast?.occasionLabel
+        ? { occasionLabel: initialCast.occasionLabel }
+        : {}),
+      ...(initialCast?.recipientName
+        ? { recipientName: initialCast.recipientName }
+        : {}),
+      ...(initialCast?.creatorName
+        ? { creatorName: initialCast.creatorName }
+        : {}),
+      ...(initialCast?.childName ? { childName: initialCast.childName } : {}),
+      ...(initialCast?.tripDestination
+        ? { tripDestination: initialCast.tripDestination }
+        : {}),
+      keyMemories: [],
+      visualDirectives: initialCast?.visualDirectives || [],
+    },
+    storyArc: null,
+    editMessages: [],
+    editInteractionId: null,
   };
 }
