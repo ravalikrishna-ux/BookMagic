@@ -51,7 +51,7 @@ const STORY_JSON_SCHEMA: Record<string, unknown> = {
     coverPrompt: {
       type: "string",
       description:
-        "A rich, text-free front-facing illustration scene prompt for the front cover where the main character's face is clearly and prominently visible.",
+        "A rich, text-free, 100% unique front-facing illustration scene prompt for the front cover where the main character's face is clearly visible, distinct in staging from every interior page.",
     },
     pages: {
       type: "array",
@@ -82,7 +82,7 @@ const STORY_JSON_SCHEMA: Record<string, unknown> = {
           imagePrompt: {
             type: "string",
             description:
-              "A vivid, text-free scene prompt for an AI illustrator matching this exact page, framed so faces are clearly visible (front or three-quarter view, never facing away).",
+              "A vivid, text-free, 100% unique scene prompt for an AI illustrator matching this exact page with its own distinct location, pose, camera angle, lighting, and props not repeated on any other page or the cover, framed so faces are clearly visible (front or three-quarter view, never facing away).",
           },
         },
         required: [
@@ -262,7 +262,7 @@ WONDERBLY STORYTELLING RULES (FOLLOW ALL):
 3. AGE-CALIBRATED READING LEVEL: ${ageCraft}
 4. DELICIOUS WONDER WORD: Choose ONE delightful stretch word (like "luminous", "magnificent", "whimsical", "jubilant", "intrepid") and use it naturally in the story, then explain it warmly in 'wonderWord'.
 5. PLAYFUL SOUND EFFECTS & INTERACTIVE CUES: Give EVERY page a distinct read-aloud 'soundEffect' (e.g., "WHOOOSH!", "POOF-PUFF!") and a warm 'interactiveCue' inviting the child to point, count, act out, or whisper something with their parent!
-6. CRITICAL FOR FACE CONSISTENCY: Every 'imagePrompt' (and 'coverPrompt') MUST describe a warm medium or medium-close-up scene starring ${d.childName} (wearing the SAME signature cozy outfit throughout the whole book) facing toward the viewer or in clear three-quarter view so ${d.childName}'s face and joyful expression are prominently visible — NEVER facing away or obscured. Include the page's quirky companion/prop in the art prompt so the interactiveCue matches the picture! Specify "${styleInfo}" and explicitly forbid any text or letters inside the artwork.
+6. CRITICAL FOR FACE CONSISTENCY & IMAGE UNIQUENESS: Every 'imagePrompt' (and 'coverPrompt') MUST depict a 100% unique, non-repeating visual scene with distinct settings, camera angles, poses, props, and lighting across the entire book, featuring ${d.childName} (wearing the SAME signature cozy outfit throughout the whole book) facing toward the viewer or in clear three-quarter view so ${d.childName}'s face and joyful expression are prominently visible — NEVER facing away or obscured. Include the page's quirky companion/prop in the art prompt so the interactiveCue matches the picture! Specify "${styleInfo}" and explicitly forbid any text or letters inside the artwork.
 `;
     } else if (body.kind === "family") {
       const d = body.data;
@@ -307,7 +307,7 @@ WONDERBLY FAMILY BOOK CRAFT RULES:
           : `Write in lively, sensory read-aloud prose matching the "${d.tone}" tone with a warm repeating 'refrain' and natural \\n rhythm breaks.`
       }
 3. Include a delightful 'wonderWord' (such as "serendipity", "belonging", or "treasured"), a distinct 'soundEffect', a 'chapterBadge', and a warm parent-child 'interactiveCue' (like giving a squeeze, pointing to a detail, or sharing a family memory) on EVERY page.
-4. Each 'imagePrompt' (and 'coverPrompt') must depict a heartwarming front-or-three-quarter facing scene where the family's faces are clearly visible, in "${styleInfo}" style with NO text or letters in the artwork.
+4. Each 'imagePrompt' (and 'coverPrompt') MUST depict a 100% unique, non-repeating visual scene with its own distinct setting, camera angle, pose, props, and lighting across the book, showing the family in a heartwarming front-or-three-quarter facing scene where faces are clearly visible, in "${styleInfo}" style with NO text or letters in the artwork.
 `;
     } else if (body.kind === "valentine") {
       systemInstruction =

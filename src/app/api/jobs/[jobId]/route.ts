@@ -7,8 +7,7 @@ import {
   verifyJobToken,
 } from "@/lib/jobStorage";
 import { AsyncBookJobPublicSnapshot, AsyncSlotKey } from "@/lib/jobTypes";
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { isValidEmail } from "@/lib/keepsakeTypes";
 
 function extractToken(req: NextRequest): string {
   return (
@@ -126,8 +125,9 @@ export async function PATCH(
       notifyEmail?: string;
       resumeBaseUrl?: string;
     };
-    const nextEmail = (body.notifyEmail || "").trim();
-    if (nextEmail && !EMAIL_REGEX.test(nextEmail)) {
+    const nextEmail =
+      body.notifyEmail !== undefined ? body.notifyEmail.trim() : undefined;
+    if (nextEmail !== undefined && !isValidEmail(nextEmail)) {
       return NextResponse.json(
         { error: "Please enter a valid email address." },
         { status: 400 }
@@ -136,7 +136,7 @@ export async function PATCH(
 
     const updated = {
       ...manifest,
-      notifyEmail: nextEmail || manifest.notifyEmail,
+      notifyEmail: nextEmail ?? manifest.notifyEmail,
       resumeBaseUrl: body.resumeBaseUrl?.trim() || manifest.resumeBaseUrl,
       updatedAt: new Date().toISOString(),
     };

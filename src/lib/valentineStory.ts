@@ -852,7 +852,7 @@ TONE & QUALITY GUARDRAILS:
 - Set 'title' to "${pubMeta.title}", 'subtitle' to "${pubMeta.subtitle}", 'refrain' to "${pubMeta.refrain}".
 - Leave 'soundEffect' as an empty string "" and 'interactiveCue' as an empty string "" on EVERY page (this is an intimate adult/couples keepsake, not a toddler activity book).
 - Set 'wonderWord' to { word: "Keepsake", meaning: "A story held close for all the years still to come." }.
-- Every 'imagePrompt' (and 'coverPrompt') MUST include the character appearance details above, specify "${styleInfo}", frame faces clearly (front or three-quarter view), keep ${giver} and ${partner} in consistent appearance across all 12 spreads, NEVER put ${child} in Pages 1–8, and strictly forbid any text or letters inside the artwork.
+- Every 'imagePrompt' (and 'coverPrompt') MUST depict a completely unique, non-repeating composition with distinct camera angles, poses, lighting, and background details across the entire book (even on Page 10's ritual callback to Page 4, clearly shift camera framing, lighting, and the added family interaction with ${child}), include the character appearance details above, specify "${styleInfo}", frame faces clearly (front or three-quarter view), keep ${giver} and ${partner} in consistent appearance across all 12 spreads, NEVER put ${child} in Pages 1–8, and strictly forbid any text or letters inside the artwork.
 `;
 }
 

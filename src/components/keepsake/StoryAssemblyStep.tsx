@@ -35,7 +35,7 @@ interface StoryAssemblyStepProps {
   onRetryFailed: (onlyKeys?: AsyncSlotKey[]) => void;
   onStartMissing?: () => void;
   onSaveSessionEmail: (email: string, emailed: boolean, savedAt: string) => void;
-  onDismissEmailPrompt: () => void;
+  onDismissEmailPrompt?: () => void;
   onPauseAndExit?: () => void;
 }
 
@@ -55,7 +55,6 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
   onRetryFailed,
   onStartMissing,
   onSaveSessionEmail,
-  onDismissEmailPrompt,
   onPauseAndExit,
 }) => {
   const artTheme = getIllustrationTheme(project.cast.illustrationThemeId);
@@ -254,47 +253,36 @@ export const StoryAssemblyStep: React.FC<StoryAssemblyStepProps> = ({
         </div>
 
         {/* Collapsible Session Save Card */}
-        {(!project.session?.emailPromptDismissed ||
-          Boolean(project.session?.email)) && (
-          <div style={{ marginTop: 16 }}>
-            <button
-              type="button"
-              className="ks-btn ks-btn-ghost ks-btn-xs"
-              aria-expanded={showSaveCard}
-              onClick={() => setShowSaveCard((v) => !v)}
-            >
-              <Mail size={13} />{" "}
-              {project.session?.email
-                ? `Resume link saved (${project.session.email})`
-                : showSaveCard
-                  ? "Hide save & email link"
-                  : "Save or email a resume link"}
-            </button>
+        <div style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="ks-btn ks-btn-ghost ks-btn-xs"
+            aria-expanded={showSaveCard}
+            onClick={() => setShowSaveCard((v) => !v)}
+          >
+            <Mail size={13} />{" "}
+            {project.session?.email
+              ? `Resume link saved (${project.session.email})`
+              : showSaveCard
+                ? "Hide save & email link"
+                : "Save or email a resume link"}
+          </button>
 
-            {showSaveCard && (
-              <div style={{ marginTop: 12, textAlign: "left" }}>
-                <SessionSaveCard
-                  project={project}
-                  variant="inline"
-                  headline={
-                    project.session?.email
-                      ? "Session saved — return anytime"
-                      : "Want to save your work & pick up later?"
-                  }
-                  onEmailSaved={onSaveSessionEmail}
-                  onDismiss={
-                    project.session?.email
-                      ? undefined
-                      : () => {
-                          setShowSaveCard(false);
-                          onDismissEmailPrompt();
-                        }
-                  }
-                />
-              </div>
-            )}
-          </div>
-        )}
+          {showSaveCard && (
+            <div style={{ marginTop: 12, textAlign: "left" }}>
+              <SessionSaveCard
+                project={project}
+                variant="inline"
+                headline={
+                  project.session?.email
+                    ? "Session saved — return anytime"
+                    : "Save your work & pick up later"
+                }
+                onEmailSaved={onSaveSessionEmail}
+              />
+            </div>
+          )}
+        </div>
 
         {jobState.warningNote && (
           <div

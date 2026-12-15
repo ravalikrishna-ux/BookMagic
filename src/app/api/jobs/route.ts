@@ -12,12 +12,26 @@ import {
   AsyncBookJobManifest,
   isValidAsyncSlotKey,
 } from "@/lib/jobTypes";
+import { isValidEmail } from "@/lib/keepsakeTypes";
 import { generateBookWorkflow } from "@/workflows/generateBookWorkflow";
 
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
+    const body = (await req.json()) as AsyncBookCreatePayload;
+    const notifyEmail = (body.notifyEmail || "").trim();
+    if (!isValidEmail(notifyEmail)) {
+      metric("keepsake.job_created", 1, { outcome: "missing_email" });
+      return NextResponse.json(
+        {
+          error: "A valid email address is required to generate your book.",
+          code: "EMAIL_REQUIRED",
+        },
+        { status: 400 }
+      );
+    }
+
     const apiKey =
       process.env.GEMINI_API_KEY?.trim() || process.env.API_KEY?.trim();
     if (!apiKey) {
@@ -31,7 +45,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = (await req.json()) as AsyncBookCreatePayload;
     const sessionCode = (body.sessionCode || "").trim().toUpperCase();
     if (!sessionCode || !body.cast || !Array.isArray(body.slots) || body.slots.length === 0) {
       return NextResponse.json(
@@ -69,7 +82,7 @@ export async function POST(req: NextRequest) {
       slots: body.slots,
       status: "queued",
       fatalError: null,
-      notifyEmail: body.notifyEmail?.trim() || undefined,
+      notifyEmail,
       resumeBaseUrl: body.resumeBaseUrl?.trim() || undefined,
       emailedReady: false,
       createdAt: nowIso,

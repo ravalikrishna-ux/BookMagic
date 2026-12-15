@@ -47,7 +47,7 @@ export function getStepWhisper(
     }
     return "Tell me who's in your book first — I'll help bring the story together.";
   }
-  return "Hi! Tell me who you're making a book for and I'll help you get started.";
+  return "Hi! Enter your email and tell me who you're making a book for to get started.";
 }
 
 export function getInitialArtistGreeting(

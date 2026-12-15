@@ -26,6 +26,10 @@ interface KeepsakeImageRequest {
   illustrationThemeId: IllustrationThemeId;
   paletteThemeId?: KeepsakeThemeId;
   mode: "cover" | "page";
+  slotKey?: string;
+  slotRole?: "cover" | "hero" | "companion" | "closing";
+  actNumber?: number;
+  avoidRepeatingScenes?: string[];
   chapterTitle?: string;
   locationContext?: string;
   timeOfDay?: string;
@@ -84,6 +88,10 @@ export async function POST(req: NextRequest) {
       illustrationThemeId: artTheme.id,
       paletteThemeId: body.paletteThemeId,
       mode: requestedMode,
+      slotKey: body.slotKey,
+      slotRole: body.slotRole,
+      actNumber: body.actNumber,
+      avoidRepeatingScenes: body.avoidRepeatingScenes,
       chapterTitle: body.chapterTitle,
       locationContext: body.locationContext,
       timeOfDay: body.timeOfDay,

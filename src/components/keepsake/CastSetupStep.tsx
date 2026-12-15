@@ -176,7 +176,7 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
     <div className="bm-personalize">
       <div className="bm-step-back-row">
         <button type="button" className="ks-btn ks-btn-ghost" onClick={onBack}>
-          <ArrowLeft size={15} /> Back to Books
+          <ArrowLeft size={15} /> Back to Email
         </button>
         {onOpenArtistChat && (
           <button
@@ -194,7 +194,7 @@ export const CastSetupStep: React.FC<CastSetupStepProps> = ({
         <div className="bm-personalize-form">
           <div className="bm-form-header">
             <span className="bm-step-eyebrow">
-              Step 1 of 4 &middot;{" "}
+              Step 2 of 5 &middot;{" "}
               {isMemoryBook ? "Memory Imprint Book" : "Gift for Mom"}
             </span>
             <h1>

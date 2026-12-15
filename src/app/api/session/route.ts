@@ -1,5 +1,6 @@
 import { metric } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
+import { isValidEmail } from "@/lib/keepsakeTypes";
 
 interface SessionSaveRequest {
   sessionCode?: string;
@@ -12,8 +13,6 @@ interface SessionSaveRequest {
   progressTotal?: number;
   resumeUrl?: string;
 }
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function escapeHtml(raw: string): string {
   return raw
@@ -37,7 +36,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!EMAIL_REGEX.test(email)) {
+    if (!isValidEmail(email)) {
       return NextResponse.json(
         { error: "Please enter a valid email address." },
         { status: 400 }

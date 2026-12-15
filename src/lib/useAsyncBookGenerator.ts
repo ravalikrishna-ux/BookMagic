@@ -14,6 +14,7 @@ import {
   LocalMediaAsset,
   ensureProjectSession,
   getIllustrationTheme,
+  isValidEmail,
 } from "@/lib/keepsakeTypes";
 import {
   ALL_ASYNC_SLOT_KEYS,
@@ -24,6 +25,7 @@ import {
   AsyncSlotRecord,
   AsyncSlotStatus,
   PolishedStoryResult,
+  buildAvoidRepeatingScenesForSlot,
   buildSlotPlanForProject,
 } from "@/lib/jobTypes";
 
@@ -816,12 +818,19 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
         );
 
         try {
+          const avoidRepeatingScenes = buildAvoidRepeatingScenesForSlot(
+            workingPlanSlots,
+            slotRecord
+          );
           const res = await generateKeepsakeIllustration({
             scenePrompt: slotRecord.scenePrompt,
             illustrationThemeId: theme.id,
             paletteThemeId: targetProject.cast.themeId,
             mode: slotRecord.mode,
             actNumber: slotRecord.actNumber,
+            slotKey: slotRecord.key,
+            slotRole: slotRecord.slotRole,
+            avoidRepeatingScenes,
             label: slotRecord.label,
             chapterTitle: slotRecord.chapterTitle,
             locationContext: slotRecord.locationContext,
@@ -965,6 +974,32 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
       inFlightIngestRef.current = new Set();
       polishedAppliedJobRef.current = null;
       finalizedJobRef.current = null;
+
+      if (!isValidEmail(normalized.session?.email)) {
+        const earlyPlan = buildSlotPlanForProject(normalized, targetMeta, genOptions);
+        const earlyUiSlots = buildUiSlotsFromRecords(
+          earlyPlan.slots,
+          normalized,
+          previewUrlsRef.current
+        );
+        setJobState({
+          active: true,
+          bannerDismissed: false,
+          mode: "server_workflow",
+          status: "failed",
+          stageMessage: "Email address required to generate your book.",
+          slots: earlyUiSlots,
+          doneCount: earlyUiSlots.filter((s) => s.status === "done").length,
+          failedCount: earlyUiSlots.filter((s) => s.status !== "done").length,
+          generatingCount: 0,
+          progressPct: 0,
+          elapsedSec: 0,
+          storyPolished: false,
+          warningNote:
+            "A valid email address is required before generating illustrations.",
+        });
+        return;
+      }
 
       const plan = buildSlotPlanForProject(normalized, targetMeta, genOptions);
       const pendingSlots = plan.slots.filter((s) => s.status !== "done");
@@ -1125,6 +1160,23 @@ export function useAsyncBookGenerator(options: UseAsyncBookGeneratorOptions) {
 
         const data = await res.json().catch(() => ({}));
         if (runId !== activeRunIdRef.current) return;
+
+        if (res.status === 400 && data?.code === "EMAIL_REQUIRED") {
+          setJobState((prev) => ({
+            ...prev,
+            status: "failed",
+            stageMessage: "Email address required to generate your book.",
+            warningNote:
+              data?.error ||
+              "A valid email address is required to generate your book.",
+          }));
+          onFinalizeSessionStatusRef.current(
+            "failed",
+            12 - pendingSlots.length,
+            pendingSlots.length
+          );
+          return;
+        }
 
         if (res.status === 401) {
           setJobState((prev) => ({

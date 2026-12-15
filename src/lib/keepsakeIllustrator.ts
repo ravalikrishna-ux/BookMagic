@@ -15,6 +15,9 @@ export interface GenerateKeepsakeSlotParams {
   paletteThemeId?: KeepsakeThemeId;
   mode: "cover" | "page";
   actNumber: 0 | 1 | 2 | 3 | 4 | 5;
+  slotKey?: string;
+  slotRole?: "cover" | "hero" | "companion" | "closing";
+  avoidRepeatingScenes?: string[];
   label: string;
   chapterTitle?: string;
   locationContext?: string;
@@ -171,6 +174,10 @@ export async function generateKeepsakeIllustration(
     illustrationThemeId: params.illustrationThemeId,
     paletteThemeId: params.paletteThemeId,
     mode: params.mode,
+    slotKey: params.slotKey,
+    slotRole: params.slotRole,
+    actNumber: params.actNumber,
+    avoidRepeatingScenes: params.avoidRepeatingScenes,
     chapterTitle: params.chapterTitle,
     locationContext: params.locationContext,
     timeOfDay: params.timeOfDay,

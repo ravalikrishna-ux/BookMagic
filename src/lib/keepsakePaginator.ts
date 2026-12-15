@@ -188,19 +188,36 @@ export function polishProjectLocally(project: KeepsakeProject): KeepsakeProject 
           ? `${actSpec.title}: ${act.locationSummary.split("→")[0].trim()}`
           : actSpec.title;
 
+    const heroStagingCues = [
+      "Wide establishing composition capturing the opening atmosphere, front three-quarter expressions, and welcoming spatial depth.",
+      "Dynamic medium action composition mid-moment with lively movement, diagonal perspective, and local props.",
+      "Sweeping scenic centerpiece shot surrounded by atmospheric details, natural framing, and expressive faces.",
+      "Fresh low-three-quarter perspective highlighting a memorable turning point and vibrant light.",
+      "Celebratory medium-wide composition bathed in warm afternoon glow and joyful family closeness.",
+    ];
+    const companionStagingCues = [
+      "Intimate close-up vignette focusing on tactile tiny details, expressive eyes, and cozy warmth.",
+      "Playful slightly-elevated or side-angle storytelling vignette framed by charming props and background details.",
+      "Cozy quiet two-shot / close huddle with soft golden side-lighting and gentle foreground foliage or textures.",
+      "Tender seated or sheltered twilight composition sharing quiet laughter under warm ambient light.",
+      "Reflective heirloom keepsake vignette with meaningful mementos and soft golden bokeh.",
+    ];
+    const heroCue = heroStagingCues[idx % heroStagingCues.length];
+    const companionCue = companionStagingCues[idx % companionStagingCues.length];
+
     const heroScenePrompt =
       act.heroScenePrompt?.trim() ||
       (isVacation
         ? `Heartwarming travel storybook scene in ${actPlace}${
             actDate ? ` (${actDate})` : ""
-          } for "${chapterTitle}": ${beat1}. Featuring ONLY ${crewLabel}${ageOnTrip ? ` (${ageOnTrip})` : ""} in joyful, sunlit adventure composition.`
-        : `Heartwarming storybook scene for "${chapterTitle}": ${beat1}. Featuring ONLY ${crewLabel} in a warm, emotional composition.`);
+          } for "${chapterTitle}": ${beat1}. Featuring ONLY ${crewLabel}${ageOnTrip ? ` (${ageOnTrip})` : ""}. ${heroCue}`
+        : `Heartwarming storybook scene for "${chapterTitle}": ${beat1}. Featuring ONLY ${crewLabel}. ${heroCue}`);
 
     const companionScenePrompt =
       act.companionScenePrompt?.trim() ||
       (isVacation
-        ? `Complementary storybook travel moment in ${actPlace} for "${chapterTitle}" with ${crewLabel}: ${beat2}. Golden-hour lighting, expressive wonder, rich local travel detail.`
-        : `Complementary emotional storybook moment for "${chapterTitle}" with ${crewLabel}: ${beat2}. Warm natural lighting, expressive faces, cozy storytelling detail.`);
+        ? `Distinct companion travel vignette in ${actPlace} for "${chapterTitle}" with ${crewLabel}: ${beat2}. ${companionCue}`
+        : `Distinct companion emotional vignette for "${chapterTitle}" with ${crewLabel}: ${beat2}. ${companionCue}`);
 
     return {
       ...act,
@@ -338,9 +355,18 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
     const originalHeroId = photos[0] || null;
     const secondaryPhotos = photos.slice(1, 4);
 
+    const rotatedHeroFallback =
+      allUploadedIds.length > 0
+        ? [allUploadedIds[(idx * 2) % allUploadedIds.length]]
+        : [];
+    const rotatedCompanionFallback =
+      allUploadedIds.length > 0
+        ? [allUploadedIds[(idx * 2 + 1) % allUploadedIds.length]]
+        : [];
+
     const activeHeroId = act.generatedHeroAssetId || originalHeroId;
     const heroSourceIds =
-      photos.length > 0 ? photos.slice(0, 2) : allUploadedIds.slice(0, 2);
+      photos.length > 0 ? photos.slice(0, 2) : rotatedHeroFallback;
 
     // Offset +0 (Left): Act Opener + Beat 1 Story
     pages.push({
@@ -380,7 +406,7 @@ export function assemble28Pages(project: KeepsakeProject): KeepsakeProject {
         ? secondaryPhotos.slice(0, 2)
         : photos.length > 0
           ? photos.slice(0, 2)
-          : allUploadedIds.slice(0, 2);
+          : rotatedCompanionFallback;
 
     if (act.generatedCompanionAssetId) {
       pages.push({

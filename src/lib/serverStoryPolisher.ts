@@ -57,12 +57,12 @@ const POLISH_SCHEMA: Record<string, unknown> = {
     coverScenePrompt: {
       type: "string",
       description:
-        "A vivid 1-2 sentence visual scene description for the front cover illustration featuring the family together (do not mention an art style, trademarked studio names, or any text/words).",
+        "A vivid, 100% unique 1-2 sentence visual scene description for the front cover illustration featuring the family together (distinct setting, camera framing, and poses not repeated on any interior page; do not mention an art style, trademarked studio names, or any text/words).",
     },
     closingScenePrompt: {
       type: "string",
       description:
-        "A tender 1-2 sentence visual scene description for the closing family portrait illustration (do not mention an art style, trademarked studio names, or any text/words).",
+        "A tender, 100% unique 1-2 sentence visual scene description for the closing family portrait illustration with a fresh composition, backdrop, and pose distinct from the cover and chapters (do not mention an art style, trademarked studio names, or any text/words).",
     },
     acts: {
       type: "array",
@@ -89,12 +89,12 @@ const POLISH_SCHEMA: Record<string, unknown> = {
           heroScenePrompt: {
             type: "string",
             description:
-              "A vivid, concrete 1-2 sentence visual scene description for this act's main illustration based on polishedBeat1 and the detected location/photos (describe setting, lighting, poses, and mood; never mention art style, trademarked studio names, or text).",
+              "A vivid, concrete, unique 1-2 sentence visual scene description for this act's main illustration based on polishedBeat1 and the detected location/photos (specify a distinct micro-location, camera distance, poses, lighting, and props not repeated in any other act or slot; never mention art style, trademarked studio names, or text).",
           },
           companionScenePrompt: {
             type: "string",
             description:
-              "A complementary 1-2 sentence visual scene description for this act's second illustration based on polishedBeat2 (a distinct angle or tender moment; never mention art style, trademarked studio names, or text).",
+              "A complementary, visually distinct 1-2 sentence scene description for this act's second illustration based on polishedBeat2 (must differ clearly from heroScenePrompt and all other pages in camera angle, pose, activity, lighting, and background; never mention art style, trademarked studio names, or text).",
           },
         },
         required: [
@@ -255,7 +255,8 @@ STRICT RULES:
 4. Keep polishedBeat1 between 35 and 60 words, and polishedBeat2 between 35 and 60 words, so they fit cleanly inside an 8.5" x 8.5" print safe zone.
 5. Keep pullQuote under 16 words.
 6. For coverScenePrompt, closingScenePrompt, and each act's heroScenePrompt & companionScenePrompt, describe ONLY the confirmed people, write vivid wholesome storybook scenes grounded in the real memories and attached photos (honor all Mandatory Visual / Appearance Rules explicitly; no text/words in scenes; do not name an art medium or trademarked studio — the image generator applies "${artTheme.promptLabel}").
-7. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
+7. UNIQUE VISUAL SCENES RULE (ALL 12 ILLUSTRATIONS MUST BE DISTINCT): Ensure every one of the 12 scene prompts (coverScenePrompt, closingScenePrompt, and all 5 acts' heroScenePrompt + companionScenePrompt) depicts a completely unique, non-repeating moment with distinct micro-locations, camera framings (wide scenic, medium action, close-up detail, three-quarter angle, low-angle wonder), character poses, lighting, and props. Within each act, heroScenePrompt and companionScenePrompt MUST show clearly different moments and compositions.
+8. Return strictly valid JSON matching the schema for all 5 acts (actNumber 1..5).
 
 RAW MEMORIES & PHOTO SIGNALS:
 ${actsSummary}

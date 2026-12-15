@@ -115,12 +115,12 @@ const STORY_ARC_SCHEMA: Record<string, unknown> = {
     coverScenePrompt: {
       type: "string",
       description:
-        "Rich 1-2 sentence visual scene description for the cover (honor all visualDirectives; no art style name, no text/words).",
+        "Rich, 100% unique 1-2 sentence visual scene description for the cover with its own iconic composition, pose, and setting not repeated inside the book (honor all visualDirectives; no art style name, no text/words).",
     },
     closingScenePrompt: {
       type: "string",
       description:
-        "Tender 1-2 sentence visual scene description for the closing family portrait (honor all visualDirectives; no art style name, no text/words).",
+        "Tender, 100% unique 1-2 sentence visual scene description for the closing family portrait with a distinct composition, backdrop, and pose from the cover and chapters (honor all visualDirectives; no art style name, no text/words).",
     },
     acts: {
       type: "array",
@@ -155,12 +155,12 @@ const STORY_ARC_SCHEMA: Record<string, unknown> = {
           heroScenePrompt: {
             type: "string",
             description:
-              "1-2 sentence scene description for the act's hero illustration (must honor all visualDirectives; no art style names, no text).",
+              "1-2 sentence visually unique scene description for the act's hero illustration specifying a distinct micro-location, camera distance, poses, props, and lighting not repeated on any other page (must honor all visualDirectives; no art style names, no text).",
           },
           companionScenePrompt: {
             type: "string",
             description:
-              "1-2 sentence scene description for the act's companion illustration (must honor all visualDirectives; no art style names, no text).",
+              "1-2 sentence visually distinct scene description for the act's companion illustration that clearly differs from heroScenePrompt and all other pages in camera framing, pose, activity, lighting, and setting (must honor all visualDirectives; no art style names, no text).",
           },
         },
         required: [
@@ -397,7 +397,8 @@ VOICE & CRAFT RULES:
 4. Keep pullQuote under 16 words, wrapped in quotation marks.
 5. STRICT CAST & GROUNDING RULE: ONLY include people, names, and family roles (such as Mom, Dad, partner, child, sibling, grandparent, pet) that the customer explicitly confirmed in CAST or the INTERVIEW CONVERSATION. NEVER invent names, NEVER insert unconfirmed family members, and NEVER contradict the interview.
 6. Every coverScenePrompt, closingScenePrompt, heroScenePrompt, and companionScenePrompt must describe ONLY the confirmed people from the story, be vivid and front/three-quarter facing so faces are clear, free of text/words/watermarks, and MUST explicitly enforce every visual directive (e.g., if user asked to remove glasses, explicitly state "without glasses" in scene prompts).
-7. Output strictly valid JSON matching the schema.`;
+7. UNIQUE VISUAL SCENES RULE (ALL 12 ILLUSTRATIONS MUST BE DISTINCT): Every single one of the 12 scene prompts (coverScenePrompt, closingScenePrompt, and all 5 acts' heroScenePrompt + companionScenePrompt) MUST depict a 100% unique visual moment — vary the exact micro-location/setting, camera framing (wide scenic, medium action, close-up intimate detail, three-quarter angle, low-angle wonder), character poses/activities, time-of-day lighting, and signature props across all 12 scenes. Within each act, heroScenePrompt and companionScenePrompt MUST show clearly different moments, angles, and compositions (never two similar portraits or repeated backgrounds).
+8. Output strictly valid JSON matching the schema.`;
 
   const inputBlocks: InputBlock[] = [];
   const validPhotos = (params.samplePhotos || [])
@@ -576,7 +577,7 @@ USER'S EDIT REQUEST:
 
 RULES:
 - Keep polishedBeat1 between 35 and 60 words, polishedBeat2 between 35 and 60 words, and pullQuote under 16 words.
-- Keep heroScenePrompt and companionScenePrompt vivid, text-free, and honoring all visual directives.
+- Keep heroScenePrompt and companionScenePrompt vivid, text-free, honoring all visual directives, and depicting two clearly distinct visual moments with different poses, camera angles, lighting, and backgrounds.
 - Return strictly valid JSON matching the schema.`;
 
   let lastErr: unknown = null;

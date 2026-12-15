@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ImagePlus,
   Loader2,
+  Mail,
   PenLine,
   RotateCcw,
   Send,
@@ -23,7 +24,11 @@ import {
   ARTIST_ROLE,
   getStepWhisper,
 } from "@/lib/artistPersona";
-import { getAssetBase64ForAi } from "@/lib/keepsakeStorage";
+import {
+  getAssetBase64ForAi,
+  loadRememberedEmail,
+  saveRememberedEmail,
+} from "@/lib/keepsakeStorage";
 import {
   ActInput,
   BookEditorAction,
@@ -37,9 +42,12 @@ import {
   LocalMediaAsset,
   OccasionId,
   StoryInterviewState,
+  countGeneratedIllustrations,
   createInitialInterviewState,
+  ensureProjectSession,
   getIllustrationTheme,
   getOccasionSpec,
+  isValidEmail,
 } from "@/lib/keepsakeTypes";
 import {
   runLocalBookEditorFallback,
@@ -68,6 +76,11 @@ export interface FloatingArtistChatProps {
   isBuildingArc: boolean;
   activeSpread?: FloatingArtistSpreadContext | null;
   onOpenSettings: () => void;
+  onConfirmSessionEmail: (
+    email: string,
+    emailed: boolean,
+    savedAt: string
+  ) => void;
   onNavigateToStep: (
     step: KeepsakeProject["currentStep"],
     creationMode?: "chat" | "form"
@@ -198,6 +211,7 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
   isBuildingArc,
   activeSpread,
   onOpenSettings,
+  onConfirmSessionEmail,
   onNavigateToStep,
   onUpdateInterview,
   onAddMemoryPhotos,
@@ -227,15 +241,38 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
   const [undoableIds, setUndoableIds] = useState<Record<string, boolean>>({});
   const [undoneIds, setUndoneIds] = useState<Record<string, boolean>>({});
   const [readyGlow, setReadyGlow] = useState(false);
+  const [gateEmail, setGateEmail] = useState(
+    () => project.session?.email || ""
+  );
+  const [gateEmailError, setGateEmailError] = useState<string | null>(null);
+  const [gateSubmitting, setGateSubmitting] = useState(false);
+
+  const hasConfirmedEmail = isValidEmail(project.session?.email);
 
   const undoHandlersRef = useRef<Record<string, () => void>>({});
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const gateInputRef = useRef<HTMLInputElement | null>(null);
   const knownPhotoIdsRef = useRef<Set<string>>(
     new Set((project.memoryPhotos || []).map((m) => m.assetId))
   );
   const attachNextNewPhotosRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    const target = project.session?.email?.trim() || loadRememberedEmail();
+    if (!target) return;
+    const timer = window.setTimeout(() => {
+      if (active) {
+        setGateEmail((curr) => (curr.trim() ? curr : target));
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [project.session?.email]);
 
   const isHomeStorefront = project.currentStep === 1 && !project.interview;
   const interview = useMemo(
@@ -369,7 +406,7 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
   };
 
   const handleUploadFromChat = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+    if (!hasConfirmedEmail || !files || files.length === 0) return;
     attachNextNewPhotosRef.current = true;
     await onAddMemoryPhotos(files);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -379,9 +416,92 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingPhoto(false);
+    if (!hasConfirmedEmail) {
+      if (!isOpen) onOpen();
+      return;
+    }
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       await handleUploadFromChat(e.dataTransfer.files);
       if (!isOpen) onOpen();
+    }
+  };
+
+  const handleGateEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = gateEmail.trim();
+    if (!isValidEmail(clean)) {
+      setGateEmailError("Please enter a valid email address to continue.");
+      gateInputRef.current?.focus();
+      return;
+    }
+
+    setGateSubmitting(true);
+    setGateEmailError(null);
+
+    const normalized = ensureProjectSession(project);
+    const session = normalized.session!;
+    const progressDone =
+      session.generationProgress?.done ?? countGeneratedIllustrations(project);
+    const progressTotal = session.generationProgress?.total ?? 12;
+
+    let resumeUrl = "";
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("session", session.sessionCode);
+      if (session.asyncJob?.jobId && session.asyncJob?.accessToken) {
+        url.searchParams.set("job", session.asyncJob.jobId);
+        url.searchParams.set("t", session.asyncJob.accessToken);
+      }
+      url.hash = "";
+      resumeUrl = url.toString();
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8_000);
+
+    try {
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          sessionCode: session.sessionCode,
+          projectId: project.id,
+          email: clean,
+          bookTitle: project.cast.bookTitle,
+          occasion: project.occasion,
+          currentStep: project.currentStep,
+          progressDone,
+          progressTotal,
+          resumeUrl,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 400) {
+          setGateEmailError(
+            data?.error || "Please enter a valid email address to continue."
+          );
+          gateInputRef.current?.focus();
+          return;
+        }
+        const savedAt = new Date().toISOString();
+        saveRememberedEmail(clean);
+        onConfirmSessionEmail(clean, false, savedAt);
+        return;
+      }
+
+      const savedAt = data.savedAt || new Date().toISOString();
+      const emailed = Boolean(data.emailed);
+      saveRememberedEmail(clean);
+      onConfirmSessionEmail(clean, emailed, savedAt);
+    } catch {
+      const savedAt = new Date().toISOString();
+      saveRememberedEmail(clean);
+      onConfirmSessionEmail(clean, false, savedAt);
+    } finally {
+      window.clearTimeout(timer);
+      setGateSubmitting(false);
     }
   };
 
@@ -968,6 +1088,7 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
           id="floating-artist-dock"
           className="bm-artist-dock"
           onDragOver={(e) => {
+            if (!hasConfirmedEmail) return;
             e.preventDefault();
             setIsDraggingPhoto(true);
           }}
@@ -1020,11 +1141,14 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
       {isOpen && (
         <aside
           id="floating-artist-card"
-          className={`bm-artist-panel ${isDraggingPhoto ? "is-dragging" : ""}`}
+          className={`bm-artist-panel ${
+            isDraggingPhoto && hasConfirmedEmail ? "is-dragging" : ""
+          }`}
           role="dialog"
           aria-modal="false"
           aria-label={`${ARTIST_NAME} — ${ARTIST_ROLE}`}
           onDragOver={(e) => {
+            if (!hasConfirmedEmail) return;
             e.preventDefault();
             setIsDraggingPhoto(true);
           }}
@@ -1035,7 +1159,7 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
           }}
           onDrop={(e) => void handleDropPhotos(e)}
         >
-          {isDraggingPhoto && (
+          {isDraggingPhoto && hasConfirmedEmail && (
             <div className="bm-artist-drop-overlay" aria-hidden="true">
               <ImagePlus size={22} />
               <span>Drop photos for {ARTIST_NAME}</span>
@@ -1076,382 +1200,479 @@ export const FloatingArtistChat: React.FC<FloatingArtistChatProps> = ({
             </div>
           </div>
 
-          {/* Live Context Strip */}
-          <div className="bm-artist-context-strip">
-            {isPreviewStep ? (
-              <div className="bm-artist-context-row">
-                <span className="bm-edit-context-pill" style={{ marginTop: 0 }}>
-                  Looking at: <strong>{currentSpreadLabel}</strong> &middot;{" "}
-                  {artTheme.name}
-                </span>
+          {!hasConfirmedEmail ? (
+            <div className="bm-artist-email-gate">
+              <div className="bm-artist-email-intro">
+                {renderAvatar("md")}
+                <div>
+                  <strong>First, where should we save &amp; send your book?</strong>
+                  <p>
+                    Before we start your book, enter your email so I can save
+                    your session and send your illustrated pages when
+                    they&apos;re ready.
+                  </p>
+                </div>
               </div>
-            ) : isHomeStorefront ? (
-              <div className="bm-artist-context-row">
-                <span className="bm-edit-context-pill" style={{ marginTop: 0 }}>
-                  Studio Advisor &middot;{" "}
-                  <strong>Find the right edition &amp; style</strong>
-                </span>
-              </div>
-            ) : (
-              <div className="bm-artist-context-row">
-                <span className="bm-edit-context-pill" style={{ marginTop: 0 }}>
-                  Shaping:{" "}
-                  <strong>{project.cast.bookTitle || occasionSpec.title}</strong>{" "}
-                  &middot; {artTheme.name}
-                </span>
-                {project.currentStep <= 2 && (
-                  <span className="bm-artist-pct-pill">
-                    {interview.progressPercent}% ready
-                  </span>
+
+              <form
+                className="bm-artist-email-form"
+                onSubmit={handleGateEmailSubmit}
+                noValidate
+              >
+                <label className="ks-field" htmlFor="artist-gate-email-input">
+                  <span>Email address (required)</span>
+                  <div className="bm-session-input-wrap">
+                    <Mail size={15} className="bm-session-mail-icon" />
+                    <input
+                      ref={gateInputRef}
+                      id="artist-gate-email-input"
+                      type="email"
+                      required
+                      autoFocus
+                      autoComplete="email"
+                      value={gateEmail}
+                      placeholder="you@example.com"
+                      aria-required="true"
+                      aria-invalid={Boolean(gateEmailError)}
+                      disabled={gateSubmitting}
+                      onChange={(e) => {
+                        setGateEmail(e.target.value);
+                        if (gateEmailError) setGateEmailError(null);
+                      }}
+                    />
+                  </div>
+                </label>
+
+                {gateEmailError && (
+                  <p className="bm-session-error" role="alert">
+                    {gateEmailError}
+                  </p>
                 )}
-              </div>
-            )}
 
-            {visualDirectives.length > 0 && (
-              <div className="bm-directive-list" style={{ marginTop: 6 }}>
-                {visualDirectives.slice(0, 3).map((rule) => (
-                  <span key={rule} className="bm-directive-chip is-compact">
-                    {rule}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {!aiConnected && (
-            <div className="bm-edit-key-note">
-              <span>
-                Preview Mode — add a studio key for live painting &amp; writing.
-              </span>
-              <button
-                type="button"
-                className="ks-btn ks-btn-secondary ks-btn-xs"
-                onClick={onOpenSettings}
-              >
-                <Settings size={12} /> Settings
-              </button>
-            </div>
-          )}
-
-          {/* Messages */}
-          <div className="bm-artist-messages">
-            {messages.map((msg, idx) => {
-              const isLast = idx === messages.length - 1;
-              return (
-                <div
-                  key={msg.id}
-                  className={`bm-chat-msg-row ${
-                    msg.role === "user" ? "is-user" : "is-assistant"
-                  }`}
-                >
-                  <div
-                    className={`bm-artist-bubble-row ${
-                      msg.role === "assistant" ? "is-assistant" : "is-user"
-                    }`}
-                  >
-                    {msg.role === "assistant" && renderAvatar("sm")}
-                    <div className={`bm-chat-bubble is-${msg.role}`}>
-                      <p>{msg.content}</p>
-                      {msg.attachedAssetIds && msg.attachedAssetIds.length > 0 && (
-                        <div className="bm-chat-msg-photos">
-                          {msg.attachedAssetIds.map((aid) =>
-                            previewUrls[aid] ? (
-                              <img
-                                key={aid}
-                                src={previewUrls[aid]}
-                                alt="Uploaded reference"
-                                className="bm-chat-msg-thumb"
-                              />
-                            ) : null
-                          )}
-                        </div>
-                      )}
-                      {msg.actionLabel && (
-                        <div className="bm-artist-action-row">
-                          <span className="bm-edit-done-chip">
-                            <Check size={11} /> {msg.actionLabel}
-                          </span>
-                          {undoableIds[msg.id] && (
-                            <button
-                              type="button"
-                              className="bm-undo-btn"
-                              disabled={Boolean(undoneIds[msg.id])}
-                              onClick={() => handleUndo(msg.id)}
-                            >
-                              <RotateCcw size={10} />{" "}
-                              {undoneIds[msg.id] ? "Undone" : "Undo"}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {pendingBulk && pendingBulk.messageId === msg.id && (
-                    <div className="bm-edit-action-card">
-                      <strong>
-                        <Wand2 size={13} /> Update all 12 spreads with:
-                      </strong>
-                      <span>&ldquo;{pendingBulk.directive}&rdquo;</span>
-                      <div className="bm-edit-action-card-btns">
-                        <button
-                          type="button"
-                          className="ks-btn ks-btn-primary ks-btn-xs"
-                          onClick={() => {
-                            const bulk = pendingBulk;
-                            setPendingBulk(null);
-                            onApplyVisualDirectiveGlobally(bulk.directive, true);
-                          }}
-                        >
-                          <Sparkles size={12} /> Re-illustrate All 12 Pages
-                        </button>
-                        {(isCoverSpread || firstVisibleSlotPage) && (
-                          <button
-                            type="button"
-                            className="ks-btn ks-btn-secondary ks-btn-xs"
-                            onClick={async () => {
-                              const bulk = pendingBulk;
-                              setPendingBulk(null);
-                              if (isCoverSpread) {
-                                await onEditCover({
-                                  editInstruction: bulk.editInstruction,
-                                  saveAsGlobalDirective: true,
-                                });
-                              } else if (
-                                firstVisibleSlotPage &&
-                                firstVisibleSlotPage.photoSlots[0]
-                              ) {
-                                await onEditSlot(
-                                  firstVisibleSlotPage.pageNumber,
-                                  firstVisibleSlotPage.photoSlots[0].slotId,
-                                  {
-                                    editInstruction: bulk.editInstruction,
-                                    saveAsGlobalDirective: true,
-                                  }
-                                );
-                              }
-                            }}
-                          >
-                            Edit This Spread Only
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {msg.role === "assistant" &&
-                    isLast &&
-                    !isSending &&
-                    ((msg.quickReplies && msg.quickReplies.length > 0) ||
-                      !isPreviewStep) && (
-                      <div className="bm-chat-quick-replies is-artist-chips">
-                        <span className="bm-artist-reply-hint">
-                          {msg.quickReplies && msg.quickReplies.length > 0
-                            ? "Pick an option or type your own reply:"
-                            : "Type your answer below:"}
-                        </span>
-                        <div className="bm-artist-chip-list">
-                          {(msg.quickReplies || []).map((qr) => (
-                            <button
-                              key={qr}
-                              type="button"
-                              className="ks-chip"
-                              onClick={() => void handleSend(qr)}
-                            >
-                              {qr}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            className="ks-chip is-type-option"
-                            onClick={focusComposer}
-                          >
-                            <PenLine size={12} /> Type my own response
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                </div>
-              );
-            })}
-
-            {(isSending || executingLabel || isBuildingArc) && (
-              <div className="bm-chat-msg-row is-assistant">
-                <div className="bm-artist-bubble-row is-assistant">
-                  {renderAvatar("sm")}
-                  <div className="bm-chat-bubble is-assistant is-typing">
-                    <Loader2 size={14} className="ks-spin" />
-                    <span>
-                      {isBuildingArc
-                        ? "Maren is sketching your 5 chapters..."
-                        : executingLabel || "Maren is thinking..."}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div ref={chatEndRef} />
-          </div>
-
-          {errorMsg && (
-            <div className="ks-inline-alert" style={{ margin: "0 14px 8px" }}>
-              <AlertTriangle size={14} /> <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {/* Contextual Studio Progression Bar */}
-          {project.currentStep === 1 && hasUserSpoken && (
-            <div className="bm-chat-ready-bar">
-              <span>Ready to view your book canvas?</span>
-              <button
-                id="floating-open-studio-btn"
-                type="button"
-                className="ks-btn ks-btn-primary ks-btn-xs"
-                onClick={() => onNavigateToStep(2, "chat")}
-              >
-                Open Live Book Studio <ArrowRight size={13} />
-              </button>
-            </div>
-          )}
-
-          {project.currentStep === 2 &&
-            !interview.storyArc &&
-            canBuildArc && (
-              <div className="bm-chat-ready-bar">
-                <span>Ready to sketch your 5 chapters?</span>
                 <button
-                  id="floating-create-story-btn"
-                  type="button"
-                  className="ks-btn ks-btn-primary ks-btn-xs"
-                  disabled={isBuildingArc}
-                  onClick={() => void onBuildStoryArc()}
+                  id="artist-gate-submit-btn"
+                  type="submit"
+                  className="ks-btn ks-btn-primary ks-btn-md"
+                  disabled={gateSubmitting}
                 >
-                  {isBuildingArc ? (
+                  {gateSubmitting ? (
                     <>
-                      <Loader2 size={12} className="ks-spin" /> Writing...
+                      <Loader2 size={14} className="ks-spin" /> Saving...
                     </>
                   ) : (
                     <>
-                      <Sparkles size={12} /> Create My Story
+                      Start with {ARTIST_NAME} <ArrowRight size={14} />
                     </>
                   )}
                 </button>
-              </div>
-            )}
-
-          {project.currentStep === 2 &&
-            interview.storyArc &&
-            project.creationMode === "chat" && (
-              <div className="bm-chat-ready-bar">
-                <span>Outline ready — bring the pages to life?</span>
-                <button
-                  type="button"
-                  className="ks-btn ks-btn-primary ks-btn-xs"
-                  onClick={() => onIllustrateFromOutline(interview.storyArc!)}
-                >
-                  Illustrate My Book <ArrowRight size={13} />
-                </button>
-              </div>
-            )}
-
-          {/* Footer: Preview fallback quick chips + Photo attachment + Input */}
-          <div className="bm-edit-drawer-footer">
-            {isPreviewStep && !lastAssistantHasQuickReplies && (
-              <div className="bm-edit-quick-bar">
-                {ARTIST_PREVIEW_QUICK_CHIPS.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    className="ks-chip"
-                    disabled={isSending}
-                    onClick={() => void handleSend(chip)}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {pendingAssetIds.length > 0 && (
-              <div className="bm-chat-pending-photos" style={{ marginBottom: 8 }}>
-                {pendingAssetIds.map((aid) =>
-                  previewUrls[aid] ? (
-                    <span key={aid} className="bm-pending-chip">
-                      <img src={previewUrls[aid]} alt="Queued upload" />
-                      <button
-                        type="button"
-                        aria-label="Remove queued photo"
-                        onClick={() =>
-                          setPendingAssetIds((p) => p.filter((x) => x !== aid))
-                        }
-                      >
-                        <X size={11} />
-                      </button>
+              </form>
+            </div>
+          ) : (
+            <>
+              {/* Live Context Strip */}
+              <div className="bm-artist-context-strip">
+                {isPreviewStep ? (
+                  <div className="bm-artist-context-row">
+                    <span
+                      className="bm-edit-context-pill"
+                      style={{ marginTop: 0 }}
+                    >
+                      Looking at: <strong>{currentSpreadLabel}</strong> &middot;{" "}
+                      {artTheme.name}
                     </span>
-                  ) : null
+                  </div>
+                ) : isHomeStorefront ? (
+                  <div className="bm-artist-context-row">
+                    <span
+                      className="bm-edit-context-pill"
+                      style={{ marginTop: 0 }}
+                    >
+                      Studio Advisor &middot;{" "}
+                      <strong>Find the right edition &amp; style</strong>
+                    </span>
+                  </div>
+                ) : (
+                  <div className="bm-artist-context-row">
+                    <span
+                      className="bm-edit-context-pill"
+                      style={{ marginTop: 0 }}
+                    >
+                      Shaping:{" "}
+                      <strong>
+                        {project.cast.bookTitle || occasionSpec.title}
+                      </strong>{" "}
+                      &middot; {artTheme.name}
+                    </span>
+                    {project.currentStep <= 2 && (
+                      <span className="bm-artist-pct-pill">
+                        {interview.progressPercent}% ready
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {visualDirectives.length > 0 && (
+                  <div className="bm-directive-list" style={{ marginTop: 6 }}>
+                    {visualDirectives.slice(0, 3).map((rule) => (
+                      <span key={rule} className="bm-directive-chip is-compact">
+                        {rule}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
-            )}
 
-            <form
-              className="bm-chat-composer is-compact"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSend();
-              }}
-            >
-              <button
-                type="button"
-                className="ks-btn ks-btn-ghost ks-btn-icon bm-composer-photo-btn"
-                title="Add photos"
-                aria-label={`Add photos (${memoryPhotos.length} uploaded)`}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <ImagePlus size={17} />
-                {memoryPhotos.length > 0 && (
-                  <span className="bm-composer-photo-count">
-                    {memoryPhotos.length}
+              {!aiConnected && (
+                <div className="bm-edit-key-note">
+                  <span>
+                    Preview Mode — add a studio key for live painting &amp;
+                    writing.
                   </span>
-                )}
-              </button>
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-secondary ks-btn-xs"
+                    onClick={onOpenSettings}
+                  >
+                    <Settings size={12} /> Settings
+                  </button>
+                </div>
+              )}
 
-              <textarea
-                id="story-chat-input"
-                ref={inputRef}
-                rows={1}
-                value={inputText}
-                placeholder={
-                  isPreviewStep
-                    ? "Type a light, look, or text edit..."
-                    : interview.stage === "cast"
-                      ? "Type names, ages & details..."
-                      : interview.stage === "memories"
-                        ? "Share a favorite memory..."
-                        : "Type your own reply..."
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+              {/* Messages */}
+              <div className="bm-artist-messages">
+                {messages.map((msg, idx) => {
+                  const isLast = idx === messages.length - 1;
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`bm-chat-msg-row ${
+                        msg.role === "user" ? "is-user" : "is-assistant"
+                      }`}
+                    >
+                      <div
+                        className={`bm-artist-bubble-row ${
+                          msg.role === "assistant" ? "is-assistant" : "is-user"
+                        }`}
+                      >
+                        {msg.role === "assistant" && renderAvatar("sm")}
+                        <div className={`bm-chat-bubble is-${msg.role}`}>
+                          <p>{msg.content}</p>
+                          {msg.attachedAssetIds &&
+                            msg.attachedAssetIds.length > 0 && (
+                              <div className="bm-chat-msg-photos">
+                                {msg.attachedAssetIds.map((aid) =>
+                                  previewUrls[aid] ? (
+                                    <img
+                                      key={aid}
+                                      src={previewUrls[aid]}
+                                      alt="Uploaded reference"
+                                      className="bm-chat-msg-thumb"
+                                    />
+                                  ) : null
+                                )}
+                              </div>
+                            )}
+                          {msg.actionLabel && (
+                            <div className="bm-artist-action-row">
+                              <span className="bm-edit-done-chip">
+                                <Check size={11} /> {msg.actionLabel}
+                              </span>
+                              {undoableIds[msg.id] && (
+                                <button
+                                  type="button"
+                                  className="bm-undo-btn"
+                                  disabled={Boolean(undoneIds[msg.id])}
+                                  onClick={() => handleUndo(msg.id)}
+                                >
+                                  <RotateCcw size={10} />{" "}
+                                  {undoneIds[msg.id] ? "Undone" : "Undo"}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {pendingBulk && pendingBulk.messageId === msg.id && (
+                        <div className="bm-edit-action-card">
+                          <strong>
+                            <Wand2 size={13} /> Update all 12 spreads with:
+                          </strong>
+                          <span>&ldquo;{pendingBulk.directive}&rdquo;</span>
+                          <div className="bm-edit-action-card-btns">
+                            <button
+                              type="button"
+                              className="ks-btn ks-btn-primary ks-btn-xs"
+                              onClick={() => {
+                                const bulk = pendingBulk;
+                                setPendingBulk(null);
+                                onApplyVisualDirectiveGlobally(
+                                  bulk.directive,
+                                  true
+                                );
+                              }}
+                            >
+                              <Sparkles size={12} /> Re-illustrate All 12 Pages
+                            </button>
+                            {(isCoverSpread || firstVisibleSlotPage) && (
+                              <button
+                                type="button"
+                                className="ks-btn ks-btn-secondary ks-btn-xs"
+                                onClick={async () => {
+                                  const bulk = pendingBulk;
+                                  setPendingBulk(null);
+                                  if (isCoverSpread) {
+                                    await onEditCover({
+                                      editInstruction: bulk.editInstruction,
+                                      saveAsGlobalDirective: true,
+                                    });
+                                  } else if (
+                                    firstVisibleSlotPage &&
+                                    firstVisibleSlotPage.photoSlots[0]
+                                  ) {
+                                    await onEditSlot(
+                                      firstVisibleSlotPage.pageNumber,
+                                      firstVisibleSlotPage.photoSlots[0].slotId,
+                                      {
+                                        editInstruction: bulk.editInstruction,
+                                        saveAsGlobalDirective: true,
+                                      }
+                                    );
+                                  }
+                                }}
+                              >
+                                Edit This Spread Only
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {msg.role === "assistant" &&
+                        isLast &&
+                        !isSending &&
+                        ((msg.quickReplies && msg.quickReplies.length > 0) ||
+                          !isPreviewStep) && (
+                          <div className="bm-chat-quick-replies is-artist-chips">
+                            <span className="bm-artist-reply-hint">
+                              {msg.quickReplies && msg.quickReplies.length > 0
+                                ? "Pick an option or type your own reply:"
+                                : "Type your answer below:"}
+                            </span>
+                            <div className="bm-artist-chip-list">
+                              {(msg.quickReplies || []).map((qr) => (
+                                <button
+                                  key={qr}
+                                  type="button"
+                                  className="ks-chip"
+                                  onClick={() => void handleSend(qr)}
+                                >
+                                  {qr}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                className="ks-chip is-type-option"
+                                onClick={focusComposer}
+                              >
+                                <PenLine size={12} /> Type my own response
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  );
+                })}
+
+                {(isSending || executingLabel || isBuildingArc) && (
+                  <div className="bm-chat-msg-row is-assistant">
+                    <div className="bm-artist-bubble-row is-assistant">
+                      {renderAvatar("sm")}
+                      <div className="bm-chat-bubble is-assistant is-typing">
+                        <Loader2 size={14} className="ks-spin" />
+                        <span>
+                          {isBuildingArc
+                            ? "Maren is sketching your 5 chapters..."
+                            : executingLabel || "Maren is thinking..."}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div ref={chatEndRef} />
+              </div>
+
+              {errorMsg && (
+                <div
+                  className="ks-inline-alert"
+                  style={{ margin: "0 14px 8px" }}
+                >
+                  <AlertTriangle size={14} /> <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {/* Contextual Studio Progression Bar */}
+              {project.currentStep === 1 && hasUserSpoken && (
+                <div className="bm-chat-ready-bar">
+                  <span>Ready to view your book canvas?</span>
+                  <button
+                    id="floating-open-studio-btn"
+                    type="button"
+                    className="ks-btn ks-btn-primary ks-btn-xs"
+                    onClick={() => onNavigateToStep(2, "chat")}
+                  >
+                    Open Live Book Studio <ArrowRight size={13} />
+                  </button>
+                </div>
+              )}
+
+              {project.currentStep === 2 &&
+                !interview.storyArc &&
+                canBuildArc && (
+                  <div className="bm-chat-ready-bar">
+                    <span>Ready to sketch your 5 chapters?</span>
+                    <button
+                      id="floating-create-story-btn"
+                      type="button"
+                      className="ks-btn ks-btn-primary ks-btn-xs"
+                      disabled={isBuildingArc}
+                      onClick={() => void onBuildStoryArc()}
+                    >
+                      {isBuildingArc ? (
+                        <>
+                          <Loader2 size={12} className="ks-spin" /> Writing...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={12} /> Create My Story
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+              {project.currentStep === 2 &&
+                interview.storyArc &&
+                project.creationMode === "chat" && (
+                  <div className="bm-chat-ready-bar">
+                    <span>Outline ready — bring the pages to life?</span>
+                    <button
+                      type="button"
+                      className="ks-btn ks-btn-primary ks-btn-xs"
+                      onClick={() =>
+                        onIllustrateFromOutline(interview.storyArc!)
+                      }
+                    >
+                      Illustrate My Book <ArrowRight size={13} />
+                    </button>
+                  </div>
+                )}
+
+              {/* Footer: Preview fallback quick chips + Photo attachment + Input */}
+              <div className="bm-edit-drawer-footer">
+                {isPreviewStep && !lastAssistantHasQuickReplies && (
+                  <div className="bm-edit-quick-bar">
+                    {ARTIST_PREVIEW_QUICK_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        className="ks-chip"
+                        disabled={isSending}
+                        onClick={() => void handleSend(chip)}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {pendingAssetIds.length > 0 && (
+                  <div
+                    className="bm-chat-pending-photos"
+                    style={{ marginBottom: 8 }}
+                  >
+                    {pendingAssetIds.map((aid) =>
+                      previewUrls[aid] ? (
+                        <span key={aid} className="bm-pending-chip">
+                          <img src={previewUrls[aid]} alt="Queued upload" />
+                          <button
+                            type="button"
+                            aria-label="Remove queued photo"
+                            onClick={() =>
+                              setPendingAssetIds((p) =>
+                                p.filter((x) => x !== aid)
+                              )
+                            }
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      ) : null
+                    )}
+                  </div>
+                )}
+
+                <form
+                  className="bm-chat-composer is-compact"
+                  onSubmit={(e) => {
                     e.preventDefault();
                     void handleSend();
-                  }
-                }}
-                onChange={(e) => setInputText(e.target.value)}
-              />
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="ks-btn ks-btn-ghost ks-btn-icon bm-composer-photo-btn"
+                    title="Add photos"
+                    aria-label={`Add photos (${memoryPhotos.length} uploaded)`}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus size={17} />
+                    {memoryPhotos.length > 0 && (
+                      <span className="bm-composer-photo-count">
+                        {memoryPhotos.length}
+                      </span>
+                    )}
+                  </button>
 
-              <button
-                id="story-chat-send-btn"
-                type="submit"
-                className="ks-btn ks-btn-primary ks-btn-xs"
-                disabled={
-                  isSending ||
-                  (!inputText.trim() && pendingAssetIds.length === 0)
-                }
-              >
-                <Send size={14} /> Send
-              </button>
-            </form>
-          </div>
+                  <textarea
+                    id="story-chat-input"
+                    ref={inputRef}
+                    rows={1}
+                    value={inputText}
+                    placeholder={
+                      isPreviewStep
+                        ? "Type a light, look, or text edit..."
+                        : interview.stage === "cast"
+                          ? "Type names, ages & details..."
+                          : interview.stage === "memories"
+                            ? "Share a favorite memory..."
+                            : "Type your own reply..."
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void handleSend();
+                      }
+                    }}
+                    onChange={(e) => setInputText(e.target.value)}
+                  />
+
+                  <button
+                    id="story-chat-send-btn"
+                    type="submit"
+                    className="ks-btn ks-btn-primary ks-btn-xs"
+                    disabled={
+                      isSending ||
+                      (!inputText.trim() && pendingAssetIds.length === 0)
+                    }
+                  >
+                    <Send size={14} /> Send
+                  </button>
+                </form>
+              </div>
+            </>
+          )}
         </aside>
       )}
     </>

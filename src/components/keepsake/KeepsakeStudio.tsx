@@ -16,6 +16,8 @@ import {
   AsyncBookJobStatus,
   AsyncSlotKey,
   PolishedStoryResult,
+  buildAvoidRepeatingScenesForSlot,
+  buildSlotPlanForProject,
 } from "@/lib/jobTypes";
 import {
   assemble28Pages,
@@ -33,6 +35,7 @@ import {
   saveKeepsakeProject,
   saveMediaMeta,
   saveMediaMetaBatch,
+  saveRememberedEmail,
 } from "@/lib/keepsakeStorage";
 import {
   ActInput,
@@ -54,6 +57,7 @@ import {
   ensureProjectSession,
   getOccasionSpec,
   isVacationOccasion,
+  isValidEmail,
 } from "@/lib/keepsakeTypes";
 import {
   clusterPhotoGps,
@@ -66,6 +70,7 @@ import { buildStoryArcForProject } from "@/lib/storyArcClient";
 import { useAsyncBookGenerator } from "@/lib/useAsyncBookGenerator";
 import { useLocalWhisper } from "@/lib/useLocalWhisper";
 import { CastSetupStep } from "./CastSetupStep";
+import { EmailStartStep } from "./EmailStartStep";
 import { ExportCheckoutStep } from "./ExportCheckoutStep";
 import {
   FloatingArtistChat,
@@ -92,22 +97,24 @@ interface KeepsakeStudioProps {
 const BUILDER_STEPS: {
   id: number;
   label: string;
-  targetStep: 2 | 3 | 5 | 6;
+  targetStep: 0 | 2 | 3 | 5 | 6;
 }[] = [
-  { id: 1, label: "Details", targetStep: 2 },
-  { id: 2, label: "Photos", targetStep: 3 },
-  { id: 3, label: "Preview", targetStep: 5 },
-  { id: 4, label: "Print", targetStep: 6 },
+  { id: 1, label: "Email", targetStep: 0 },
+  { id: 2, label: "Details", targetStep: 2 },
+  { id: 3, label: "Photos", targetStep: 3 },
+  { id: 4, label: "Preview", targetStep: 5 },
+  { id: 5, label: "Print", targetStep: 6 },
 ];
 
 const CHAT_BUILDER_STEPS: {
   id: number;
   label: string;
-  targetStep: 2 | 5 | 6;
+  targetStep: 0 | 2 | 5 | 6;
 }[] = [
-  { id: 1, label: "Story", targetStep: 2 },
-  { id: 2, label: "Preview", targetStep: 5 },
-  { id: 3, label: "Print", targetStep: 6 },
+  { id: 1, label: "Email", targetStep: 0 },
+  { id: 2, label: "Story", targetStep: 2 },
+  { id: 3, label: "Preview", targetStep: 5 },
+  { id: 4, label: "Print", targetStep: 6 },
 ];
 
 function reconstructProjectFromServerSnapshot(
@@ -199,6 +206,22 @@ function shouldReconnectJob(jobRef?: AsyncJobReference | null): boolean {
   return (jobRef.ingestedSlots?.length || 0) < 12;
 }
 
+function toPostEmailStep(
+  step: KeepsakeProject["currentStep"],
+  fallback: 2 | 3 | 4 | 5 | 6 = 2
+): 2 | 3 | 4 | 5 | 6 {
+  if (
+    step === 2 ||
+    step === 3 ||
+    step === 4 ||
+    step === 5 ||
+    step === 6
+  ) {
+    return step;
+  }
+  return fallback;
+}
+
 export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   aiConnected,
   customApiKey,
@@ -227,6 +250,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     useState<FloatingArtistSpreadContext | null>(null);
   const [isBuildingArc, setIsBuildingArc] = useState(false);
   const [arcError, setArcError] = useState<string | null>(null);
+  const [postEmailTargetStep, setPostEmailTargetStep] = useState<
+    2 | 3 | 4 | 5 | 6
+  >(2);
+  const [emailPrefill, setEmailPrefill] = useState("");
 
   const whisper = useLocalWhisper();
   const createdUrlsRef = useRef<string[]>([]);
@@ -302,7 +329,15 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
         if (localMatch) {
           const resumed = normalizeResumedProject(localMatch);
-          setProject(resumed);
+          const hasEmail = isValidEmail(resumed.session?.email);
+          const targetStep = toPostEmailStep(resumed.currentStep, 2);
+          if (!hasEmail) {
+            setPostEmailTargetStep(targetStep);
+            setEmailPrefill("");
+            setProject({ ...resumed, currentStep: 0 });
+          } else {
+            setProject(resumed);
+          }
           setSessionNotice(null);
 
           const jobRef =
@@ -339,7 +374,15 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
                 snapshot,
                 requestedToken
               );
-              setProject(rebuilt);
+              const hasEmail = isValidEmail(rebuilt.session?.email);
+              const targetStep = toPostEmailStep(rebuilt.currentStep, 5);
+              if (!hasEmail) {
+                setPostEmailTargetStep(targetStep);
+                setEmailPrefill("");
+                setProject({ ...rebuilt, currentStep: 0 });
+              } else {
+                setProject(rebuilt);
+              }
               setSessionNotice(null);
               if (rebuilt.session?.asyncJob) {
                 window.setTimeout(() => {
@@ -403,7 +446,13 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         resumed = assemble28Pages(polishProjectLocally(resumed));
       }
       resumed = { ...resumed, currentStep: 5 };
-      setProject(resumed);
+      if (!isValidEmail(resumed.session?.email)) {
+        setPostEmailTargetStep(5);
+        setEmailPrefill("");
+        setProject({ ...resumed, currentStep: 0 });
+      } else {
+        setProject(resumed);
+      }
       if (shouldReconnectJob(resumed.session?.asyncJob)) {
         reconnectJobFnRef.current?.(resumed.session!.asyncJob!, resumed);
       }
@@ -428,7 +477,11 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     const url = new URL(window.location.href);
     const code = project.session?.sessionCode;
 
-    if (project.currentStep >= 2 && code) {
+    if (
+      project.currentStep >= 2 &&
+      code &&
+      isValidEmail(project.session?.email)
+    ) {
       let changed = false;
       if (url.searchParams.get("session") !== code) {
         url.searchParams.set("session", code);
@@ -585,9 +638,15 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     project.pages,
   ]);
 
-  // Auto-save active project (Steps 2–6) with 400ms debounce
+  // Auto-save active project (Steps 2–6) with 400ms debounce when email is confirmed
   useEffect(() => {
-    if (!hydrated || project.currentStep === 1) return;
+    if (
+      !hydrated ||
+      project.currentStep <= 1 ||
+      !isValidEmail(project.session?.email)
+    ) {
+      return;
+    }
     const handle = window.setTimeout(() => {
       saveKeepsakeProject(project)
         .then(() => loadAllKeepsakeProjects())
@@ -616,16 +675,53 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     }
   }, [project.currentStep, project.activeAct]);
 
+  const syncSessionEmailToApi = useCallback(
+    async (proj: KeepsakeProject, email: string) => {
+      const normalized = ensureProjectSession(proj);
+      const session = normalized.session!;
+      let resumeUrl = "";
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("session", session.sessionCode);
+        url.hash = "";
+        resumeUrl = url.toString();
+      }
+      try {
+        await fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionCode: session.sessionCode,
+            projectId: proj.id,
+            email,
+            bookTitle: proj.cast.bookTitle,
+            occasion: proj.occasion,
+            currentStep: 2,
+            progressDone: 0,
+            progressTotal: 12,
+            resumeUrl,
+          }),
+        });
+      } catch {
+        // Non-blocking session email sync
+      }
+    },
+    []
+  );
+
   const handleSelectOccasion = (
     occasion: OccasionId,
-    initialCast?: Partial<CastMetadata>
+    initialCast?: Partial<CastMetadata>,
+    prefillEmail?: string
   ) => {
     const fresh = createDefaultKeepsakeProject(occasion);
     fresh.creationMode = "form";
     if (initialCast) {
       fresh.cast = { ...fresh.cast, ...initialCast };
     }
-    fresh.currentStep = 2;
+    fresh.currentStep = 0;
+    setPostEmailTargetStep(2);
+    setEmailPrefill(prefillEmail?.trim() || "");
     setReturnToPreviewAfterAct(false);
     setSessionNotice(null);
     setArcError(null);
@@ -639,7 +735,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
   const handleStartStoryChat = (
     occasion?: OccasionId,
-    initialCast?: Partial<CastMetadata>
+    initialCast?: Partial<CastMetadata>,
+    confirmedEmail?: string,
+    prefillEmail?: string
   ) => {
     const fresh = createDefaultKeepsakeProject(occasion || "custom");
     fresh.creationMode = "chat";
@@ -650,13 +748,37 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       fresh.cast = { ...fresh.cast, ...initialCast };
     }
     fresh.interview = createInitialInterviewState(occasion || null, initialCast);
-    fresh.currentStep = 2;
     setReturnToPreviewAfterAct(false);
     setSessionNotice(null);
     setArcError(null);
     setIsBuildingArc(false);
-    setArtistChatOpen(true);
-    setProject(fresh);
+
+    const cleanEmail = confirmedEmail?.trim() || "";
+    if (cleanEmail && isValidEmail(cleanEmail)) {
+      const nowIso = new Date().toISOString();
+      saveRememberedEmail(cleanEmail);
+      const withSession = ensureProjectSession(fresh);
+      withSession.session = {
+        ...withSession.session!,
+        email: cleanEmail,
+        emailSavedAt: nowIso,
+        emailPromptDismissed: false,
+        lastSavedAt: nowIso,
+      };
+      withSession.currentStep = 2;
+      setPostEmailTargetStep(2);
+      setEmailPrefill("");
+      setArtistChatOpen(true);
+      setProject(withSession);
+      void syncSessionEmailToApi(withSession, cleanEmail);
+    } else {
+      fresh.currentStep = 0;
+      setPostEmailTargetStep(2);
+      setEmailPrefill(prefillEmail?.trim() || "");
+      setArtistChatOpen(false);
+      setProject(fresh);
+    }
+
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "instant" });
     }
@@ -676,9 +798,15 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   };
 
   const handleNavigateToStep = useCallback(
-    (targetStep: 1 | 2 | 3 | 4 | 5 | 6, mode?: "chat" | "form") => {
+    (targetStep: 0 | 1 | 2 | 3 | 4 | 5 | 6, mode?: "chat" | "form") => {
       setReturnToPreviewAfterAct(false);
-      if (targetStep === 6) {
+      if (targetStep === 6 || targetStep === 0) {
+        setArtistChatOpen(false);
+      }
+      const needsEmailGate =
+        targetStep >= 2 && !isValidEmail(projectRef.current.session?.email);
+      if (needsEmailGate) {
+        setPostEmailTargetStep(targetStep as 2 | 3 | 4 | 5 | 6);
         setArtistChatOpen(false);
       }
       setProject((prev) => {
@@ -686,7 +814,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         return {
           ...prev,
           creationMode: nextMode,
-          currentStep: targetStep,
+          currentStep: needsEmailGate ? 0 : targetStep,
           interview:
             nextMode === "chat"
               ? prev.interview ||
@@ -701,6 +829,12 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   const handleBuildStoryArc = useCallback(
     async (revisionInstruction?: string) => {
       const current = projectRef.current;
+      if (!isValidEmail(current.session?.email)) {
+        setPostEmailTargetStep(2);
+        setArtistChatOpen(false);
+        setProject((prev) => ({ ...prev, currentStep: 0 }));
+        return;
+      }
       const interview =
         current.interview ||
         createInitialInterviewState(current.occasion, current.cast);
@@ -1061,6 +1195,12 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     (arc: GeneratedStoryArc) => {
       setReturnToPreviewAfterAct(false);
       const prev = projectRef.current;
+      if (!isValidEmail(prev.session?.email)) {
+        setPostEmailTargetStep(2);
+        setArtistChatOpen(false);
+        setProject({ ...prev, currentStep: 0 });
+        return;
+      }
       const normalized = ensureProjectSession(prev);
       const targetOccasion =
         prev.interview?.extractedProfile.occasion || prev.occasion;
@@ -1170,7 +1310,15 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     setReturnToPreviewAfterAct(false);
     setSessionNotice(null);
     const resumed = normalizeResumedProject(draft);
-    setProject(resumed);
+    if (!isValidEmail(resumed.session?.email)) {
+      const targetStep = toPostEmailStep(resumed.currentStep, 2);
+      setPostEmailTargetStep(targetStep);
+      setEmailPrefill("");
+      setArtistChatOpen(false);
+      setProject({ ...resumed, currentStep: 0 });
+    } else {
+      setProject(resumed);
+    }
     if (shouldReconnectJob(resumed.session?.asyncJob)) {
       reconnectJobFnRef.current?.(resumed.session!.asyncJob!, resumed);
     }
@@ -1228,6 +1376,40 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [asyncGen.syncNotifyEmail]
+  );
+
+  const handleCompleteEmailStep = useCallback(
+    (email: string, _emailed: boolean, savedAt: string) => {
+      const targetStep = postEmailTargetStep >= 2 ? postEmailTargetStep : 2;
+      const shouldOpenChat =
+        projectRef.current.creationMode === "chat" && targetStep === 2;
+      setProject((prev) => {
+        const normalized = ensureProjectSession(prev);
+        const updated: KeepsakeProject = {
+          ...normalized,
+          currentStep: targetStep,
+          session: {
+            ...normalized.session!,
+            email,
+            emailSavedAt: savedAt,
+            emailPromptDismissed: false,
+            lastSavedAt: savedAt,
+          },
+        };
+        saveKeepsakeProject(updated)
+          .then(() => loadAllKeepsakeProjects())
+          .then((list) => setSavedProjects(list))
+          .catch(() => {});
+        return updated;
+      });
+      if (shouldOpenChat) {
+        setArtistChatOpen(true);
+      }
+      setEmailPrefill("");
+      void asyncGen.syncNotifyEmail(email);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [postEmailTargetStep, asyncGen.syncNotifyEmail]
   );
 
   const handleDismissEmailPrompt = useCallback(() => {
@@ -1739,6 +1921,12 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   };
 
   const syncMemoryPhotosAndContinue = () => {
+    if (!isValidEmail(project.session?.email)) {
+      setPostEmailTargetStep(3);
+      setArtistChatOpen(false);
+      setProject((prev) => ({ ...prev, currentStep: 0 }));
+      return;
+    }
     const prepared = computePreparedProject(project);
     const base: KeepsakeProject = {
       ...prepared,
@@ -1912,8 +2100,31 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         : /^act-[1-5]-(hero|companion)$/.test(slot.slotId)
           ? (slot.slotId as AsyncSlotKey)
           : slot.actNumber
-            ? (`act-${slot.actNumber}-companion` as AsyncSlotKey)
+            ? slot.slotId.endsWith("-hero")
+              ? (`act-${slot.actNumber}-hero` as AsyncSlotKey)
+              : (`act-${slot.actNumber}-companion` as AsyncSlotKey)
             : undefined;
+
+    const slotRole: "cover" | "hero" | "companion" | "closing" =
+      slotKey === "cover"
+        ? "cover"
+        : slotKey === "closing-portrait"
+          ? "closing"
+          : slotKey?.endsWith("-hero")
+            ? "hero"
+            : "companion";
+
+    const avoidRepeatingScenes =
+      !editInstruction && slotKey
+        ? buildAvoidRepeatingScenesForSlot(
+            buildSlotPlanForProject(project, mediaMeta).slots,
+            {
+              key: slotKey,
+              actNumber: (slot.actNumber || 0) as 0 | 1 | 2 | 3 | 4 | 5,
+              slotRole,
+            }
+          )
+        : undefined;
 
     const res = await generateKeepsakeIllustration({
       scenePrompt: promptToUse,
@@ -1921,6 +2132,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       paletteThemeId: project.cast.themeId,
       mode: "page",
       actNumber: slot.actNumber || 0,
+      slotKey,
+      slotRole,
+      avoidRepeatingScenes,
       label: slot.placeholderLabel || `Page ${pageNumber}`,
       chapterTitle: page.kicker || act?.chapterTitle,
       cast: project.cast,
@@ -2051,6 +2265,16 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
     const nextDirectives = options?.saveAsGlobalDirective
       ? mergeVisualDirective(project.cast.visualDirectives, editInstruction)
       : project.cast.visualDirectives || [];
+    const avoidRepeatingScenes = !editInstruction
+      ? buildAvoidRepeatingScenesForSlot(
+          buildSlotPlanForProject(project, mediaMeta).slots,
+          {
+            key: "cover",
+            actNumber: 0,
+            slotRole: "cover",
+          }
+        )
+      : undefined;
 
     const res = await generateKeepsakeIllustration({
       scenePrompt: promptToUse,
@@ -2058,6 +2282,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       paletteThemeId: project.cast.themeId,
       mode: "cover",
       actNumber: 0,
+      slotKey: "cover",
+      slotRole: "cover",
+      avoidRepeatingScenes,
       label: `${project.cast.bookTitle} Cover`,
       cast: project.cast,
       sourceAssetIds: coverSources,
@@ -2245,20 +2472,26 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
   );
 
   const isHome = project.currentStep === 1;
+  const isEmailStep = project.currentStep === 0;
+  const hasValidEmail = isValidEmail(project.session?.email);
+  const canCloseSessionModal = isHome || hasValidEmail;
+
   const activeBuilderIndex =
-    project.creationMode === "chat"
-      ? project.currentStep <= 3
-        ? 1
-        : project.currentStep <= 5
-          ? 2
-          : 3
-      : project.currentStep === 2
-        ? 1
-        : project.currentStep === 3
+    project.currentStep === 0
+      ? 1
+      : project.creationMode === "chat"
+        ? project.currentStep <= 3
           ? 2
           : project.currentStep <= 5
             ? 3
-            : 4;
+            : 4
+        : project.currentStep === 2
+          ? 2
+          : project.currentStep === 3
+            ? 3
+            : project.currentStep <= 5
+              ? 4
+              : 5;
 
   const scrollToHomeSection = (id: string) => {
     if (typeof document === "undefined") return;
@@ -2281,6 +2514,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           className="ks-brand"
           onClick={() => {
             setReturnToPreviewAfterAct(false);
+            setArtistChatOpen(false);
             setProject((p) => ({ ...p, currentStep: 1 }));
           }}
         >
@@ -2327,14 +2561,19 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               : BUILDER_STEPS
             ).map(({ id, label, targetStep }) => {
               const isCurrent = activeBuilderIndex === id;
-              const isDone = activeBuilderIndex > id;
+              const isDone =
+                activeBuilderIndex > id || (targetStep === 0 && hasValidEmail && !isCurrent);
               const canJump =
-                targetStep === 2
+                targetStep === 0
                   ? true
-                  : targetStep === 3
-                    ? project.currentStep >= 3 || project.pages.length === 28
-                    : project.pages.length === 28 ||
-                      (targetStep === 6 && project.currentStep === 6);
+                  : !hasValidEmail
+                    ? false
+                    : targetStep === 2
+                      ? true
+                      : targetStep === 3
+                        ? project.currentStep >= 3 || project.pages.length === 28
+                        : project.pages.length === 28 ||
+                          (targetStep === 6 && project.currentStep === 6);
               return (
                 <button
                   key={id}
@@ -2345,7 +2584,14 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
                   }`}
                   onClick={() => {
                     if (canJump) {
-                      if (targetStep === 6) {
+                      if (targetStep === 0) {
+                        if (project.currentStep >= 2) {
+                          setPostEmailTargetStep(
+                            toPostEmailStep(project.currentStep, 2)
+                          );
+                        }
+                        setArtistChatOpen(false);
+                      } else if (targetStep === 6) {
                         setArtistChatOpen(false);
                       }
                       setReturnToPreviewAfterAct(false);
@@ -2372,16 +2618,20 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               Start a Book
             </button>
           )}
-          {!isHome && (
+          {!isHome && !isEmailStep && (
             <button
               type="button"
               className={`ks-btn ks-btn-xs bm-header-save-btn ${
-                project.session?.email ? "is-saved" : ""
+                hasValidEmail ? "is-saved" : ""
               }`}
-              title="Save progress or copy link"
+              title={
+                project.session?.email
+                  ? `Saved (${project.session.email}) — click to view link or change email`
+                  : "Save progress or copy link"
+              }
               onClick={() => setSessionModalOpen(true)}
             >
-              {project.session?.email ? (
+              {hasValidEmail ? (
                 <>
                   <BookmarkCheck size={14} /> Saved
                 </>
@@ -2421,6 +2671,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               aria-label="Start a new book"
               onClick={() => {
                 setReturnToPreviewAfterAct(false);
+                setArtistChatOpen(false);
                 setProject(createDefaultKeepsakeProject(project.occasion));
               }}
             >
@@ -2432,7 +2683,7 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
 
       <main
         className={`ks-main ${
-          artistChatOpen && !isHome && project.currentStep !== 6
+          artistChatOpen && !isHome && !isEmailStep && project.currentStep !== 6
             ? "has-floating-chat"
             : ""
         }`}
@@ -2440,6 +2691,27 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         <KeepsakeErrorBoundary
           onReset={() => setProject((p) => ({ ...p, currentStep: 1 }))}
         >
+        {project.currentStep === 0 && (
+          <EmailStartStep
+            project={project}
+            initialEmail={emailPrefill}
+            isResumingDraft={
+              postEmailTargetStep > 2 ||
+              project.pages.length > 0 ||
+              (project.memoryPhotos?.length || 0) > 0 ||
+              project.acts.some(
+                (a) => a.photoIds.length > 0 || Boolean(a.rawTranscript.trim())
+              )
+            }
+            onBack={() => {
+              setReturnToPreviewAfterAct(false);
+              setArtistChatOpen(false);
+              setProject((p) => ({ ...p, currentStep: 1 }));
+            }}
+            onConfirmEmail={handleCompleteEmailStep}
+          />
+        )}
+
         {project.currentStep === 1 && (
           <OccasionStep
             savedProjects={savedProjects}
@@ -2470,7 +2742,10 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               onApproveStoryArcAndIllustrate={handleApproveStoryArcAndIllustrate}
               onOpenArtistChat={() => setArtistChatOpen(true)}
               onSwitchToForm={() => handleSwitchCreationMode("form")}
-              onBackHome={() => setProject((p) => ({ ...p, currentStep: 1 }))}
+              onBackHome={() => {
+                setArtistChatOpen(false);
+                setProject((p) => ({ ...p, currentStep: 1 }));
+              }}
             />
           ) : (
             <CastSetupStep
@@ -2479,10 +2754,18 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
               whisperProgress={whisper.downloadProgress}
               onUpdateCast={handleUpdateCast}
               onOpenArtistChat={() => setArtistChatOpen(true)}
-              onBack={() => setProject((p) => ({ ...p, currentStep: 1 }))}
-              onContinue={() =>
-                setProject((p) => ({ ...p, currentStep: 3, activeAct: 1 }))
-              }
+              onBack={() => {
+                setPostEmailTargetStep(2);
+                setProject((p) => ({ ...p, currentStep: 0 }));
+              }}
+              onContinue={() => {
+                if (!isValidEmail(project.session?.email)) {
+                  setPostEmailTargetStep(3);
+                  setProject((p) => ({ ...p, currentStep: 0 }));
+                  return;
+                }
+                setProject((p) => ({ ...p, currentStep: 3, activeAct: 1 }));
+              }}
             />
           ))}
 
@@ -2587,7 +2870,9 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
       {sessionModalOpen && (
         <div
           className="ks-modal-backdrop"
-          onClick={() => setSessionModalOpen(false)}
+          onClick={() => {
+            if (canCloseSessionModal) setSessionModalOpen(false);
+          }}
         >
           <div
             className="ks-modal-card"
@@ -2595,14 +2880,16 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
           >
             <div className="ks-card-head" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: 0 }}>Save Your Book Progress</h3>
-              <button
-                type="button"
-                className="bm-icon-btn"
-                aria-label="Close save dialog"
-                onClick={() => setSessionModalOpen(false)}
-              >
-                <X size={14} />
-              </button>
+              {canCloseSessionModal && (
+                <button
+                  type="button"
+                  className="bm-icon-btn"
+                  aria-label="Close save dialog"
+                  onClick={() => setSessionModalOpen(false)}
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
             <SessionSaveCard
               project={project}
@@ -2613,32 +2900,35 @@ export const KeepsakeStudio: React.FC<KeepsakeStudioProps> = ({
         </div>
       )}
 
-      <FloatingArtistChat
-        isOpen={artistChatOpen}
-        onOpen={() => setArtistChatOpen(true)}
-        onMinimize={() => setArtistChatOpen(false)}
-        project={project}
-        mediaMeta={mediaMeta}
-        previewUrls={previewUrls}
-        aiConnected={aiConnected || Boolean(customApiKey?.trim())}
-        customApiKey={customApiKey}
-        isAsyncRunning={isAsyncRunning}
-        isBuildingArc={isBuildingArc}
-        activeSpread={activeSpreadContext}
-        onOpenSettings={onOpenSettings}
-        onNavigateToStep={handleNavigateToStep}
-        onUpdateInterview={handleUpdateInterview}
-        onAddMemoryPhotos={handleAddMemoryPhotos}
-        onBuildStoryArc={handleBuildStoryArc}
-        onIllustrateFromOutline={handleApproveStoryArcAndIllustrate}
-        onEditCover={handleRegenerateCoverIllustration}
-        onEditSlot={handleRegenerateSlotIllustration}
-        onApplyVisualDirectiveGlobally={handleApplyVisualDirectiveGlobally}
-        onUpdatePage={handleUpdatePage}
-        onApplyActEdit={handleApplyActEdit}
-        onUpdateCast={handleUpdateCast}
-        onReillustrateWithTheme={handleReillustrateWithTheme}
-      />
+      {project.currentStep !== 0 && (
+        <FloatingArtistChat
+          isOpen={artistChatOpen}
+          onOpen={() => setArtistChatOpen(true)}
+          onMinimize={() => setArtistChatOpen(false)}
+          project={project}
+          mediaMeta={mediaMeta}
+          previewUrls={previewUrls}
+          aiConnected={aiConnected || Boolean(customApiKey?.trim())}
+          customApiKey={customApiKey}
+          isAsyncRunning={isAsyncRunning}
+          isBuildingArc={isBuildingArc}
+          activeSpread={activeSpreadContext}
+          onOpenSettings={onOpenSettings}
+          onConfirmSessionEmail={handleSaveSessionEmail}
+          onNavigateToStep={handleNavigateToStep}
+          onUpdateInterview={handleUpdateInterview}
+          onAddMemoryPhotos={handleAddMemoryPhotos}
+          onBuildStoryArc={handleBuildStoryArc}
+          onIllustrateFromOutline={handleApproveStoryArcAndIllustrate}
+          onEditCover={handleRegenerateCoverIllustration}
+          onEditSlot={handleRegenerateSlotIllustration}
+          onApplyVisualDirectiveGlobally={handleApplyVisualDirectiveGlobally}
+          onUpdatePage={handleUpdatePage}
+          onApplyActEdit={handleApplyActEdit}
+          onUpdateCast={handleUpdateCast}
+          onReillustrateWithTheme={handleReillustrateWithTheme}
+        />
+      )}
     </div>
   );
 };

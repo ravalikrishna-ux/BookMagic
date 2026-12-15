@@ -20,6 +20,7 @@ import {
   AsyncBookJobManifest,
   AsyncBookJobStatus,
   AsyncSlotKey,
+  buildAvoidRepeatingScenesForSlot,
 } from "@/lib/jobTypes";
 
 const WAVE_SIZE = 3;
@@ -236,12 +237,20 @@ async function generateSlotStep(
   }
 
   try {
+    const avoidRepeatingScenes = buildAvoidRepeatingScenesForSlot(
+      manifest.slots,
+      slot
+    );
     const result = await generateKeepsakeSlotImage({
       apiKey,
       scenePrompt: slot.scenePrompt,
       illustrationThemeId: manifest.cast.illustrationThemeId,
       paletteThemeId: manifest.cast.themeId,
       mode: slot.mode,
+      slotKey: slot.key,
+      slotRole: slot.slotRole,
+      actNumber: slot.actNumber,
+      avoidRepeatingScenes,
       chapterTitle: slot.chapterTitle,
       locationContext: slot.locationContext,
       timeOfDay: slot.timeOfDay,

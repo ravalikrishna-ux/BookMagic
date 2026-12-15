@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,16 +9,22 @@ import {
   Check,
   Compass,
   Heart,
+  Mail,
   MessageCircleHeart,
   Trash2,
   X,
 } from "lucide-react";
+import {
+  loadRememberedEmail,
+  saveRememberedEmail,
+} from "@/lib/keepsakeStorage";
 import {
   CastMetadata,
   KeepsakeProject,
   OccasionId,
   countGeneratedIllustrations,
   isVacationOccasion,
+  isValidEmail,
 } from "@/lib/keepsakeTypes";
 
 interface OccasionStepProps {
@@ -27,11 +33,14 @@ interface OccasionStepProps {
   onDismissSessionNotice?: () => void;
   onStartStoryChat: (
     occasion?: OccasionId,
-    initialCast?: Partial<CastMetadata>
+    initialCast?: Partial<CastMetadata>,
+    confirmedEmail?: string,
+    prefillEmail?: string
   ) => void;
   onSelectOccasion: (
     occasion: OccasionId,
-    initialCast?: Partial<CastMetadata>
+    initialCast?: Partial<CastMetadata>,
+    prefillEmail?: string
   ) => void;
   onResumeProject: (project: KeepsakeProject) => void;
   onDeleteProject: (projectId: string) => void;
@@ -47,6 +56,37 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
   onDeleteProject,
 }) => {
   const recentDrafts = savedProjects.slice(0, 3);
+  const [heroEmail, setHeroEmail] = useState("");
+  const [heroEmailError, setHeroEmailError] = useState<string | null>(null);
+  const heroEmailRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const remembered = loadRememberedEmail();
+    if (!remembered) return;
+    const timer = window.setTimeout(() => {
+      if (active) {
+        setHeroEmail((curr) => (curr.trim() ? curr : remembered));
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const handleHeroStart = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = heroEmail.trim();
+    if (!isValidEmail(clean)) {
+      setHeroEmailError("Please enter a valid email address to start.");
+      heroEmailRef.current?.focus();
+      return;
+    }
+    setHeroEmailError(null);
+    saveRememberedEmail(clean);
+    onStartStoryChat(undefined, undefined, clean);
+  };
 
   const scrollTo = (id: string) => {
     if (typeof document === "undefined") return;
@@ -95,16 +135,53 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
             illustrated hardcover you can personalize page by page.
           </p>
 
-          <div className="bm-hero-actions">
-            <button
-              id="hero-story-chat-btn"
-              type="button"
-              className="ks-btn ks-btn-primary ks-btn-lg"
-              onClick={() => onStartStoryChat()}
-            >
-              <MessageCircleHeart size={17} /> Start Your Book{" "}
-              <ArrowRight size={16} />
-            </button>
+          <form
+            className="bm-hero-email-form"
+            onSubmit={handleHeroStart}
+            noValidate
+          >
+            <div className="bm-hero-email-row">
+              <div className="bm-hero-email-input-wrap">
+                <Mail size={16} className="bm-session-mail-icon" />
+                <input
+                  ref={heroEmailRef}
+                  id="hero-start-email-input"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={heroEmail}
+                  placeholder="Enter your email to start..."
+                  aria-label="Email address required to start your book"
+                  aria-required="true"
+                  aria-invalid={Boolean(heroEmailError)}
+                  onChange={(e) => {
+                    setHeroEmail(e.target.value);
+                    if (heroEmailError) setHeroEmailError(null);
+                  }}
+                />
+              </div>
+              <button
+                id="hero-story-chat-btn"
+                type="submit"
+                className="ks-btn ks-btn-primary ks-btn-lg"
+              >
+                <MessageCircleHeart size={17} /> Start Your Book{" "}
+                <ArrowRight size={16} />
+              </button>
+            </div>
+            {heroEmailError ? (
+              <p className="bm-hero-email-error" role="alert">
+                {heroEmailError}
+              </p>
+            ) : (
+              <p className="bm-hero-email-hint">
+                Email required to start — we save your progress and send your
+                finished book link.
+              </p>
+            )}
+          </form>
+
+          <div className="bm-hero-secondary-row">
             <button
               id="hero-choose-book-btn"
               type="button"
@@ -264,9 +341,14 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                 type="button"
                 className="ks-btn ks-btn-primary ks-btn-lg bm-edition-cta"
                 onClick={() =>
-                  onStartStoryChat("mothers_day", {
-                    occasionLabel: "Mother's Day",
-                  })
+                  onStartStoryChat(
+                    "mothers_day",
+                    {
+                      occasionLabel: "Mother's Day",
+                    },
+                    undefined,
+                    heroEmail.trim() || undefined
+                  )
                 }
               >
                 Create Mom&apos;s Book <ArrowRight size={16} />
@@ -276,9 +358,13 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                 type="button"
                 className="bm-manual-link"
                 onClick={() =>
-                  onSelectOccasion("mothers_day", {
-                    occasionLabel: "Mother's Day",
-                  })
+                  onSelectOccasion(
+                    "mothers_day",
+                    {
+                      occasionLabel: "Mother's Day",
+                    },
+                    heroEmail.trim() || undefined
+                  )
                 }
               >
                 Or fill out a quick form
@@ -317,9 +403,14 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                 type="button"
                 className="ks-btn ks-btn-primary ks-btn-lg bm-edition-cta"
                 onClick={() =>
-                  onStartStoryChat("family_vacation", {
-                    occasionLabel: "Memory Imprint",
-                  })
+                  onStartStoryChat(
+                    "family_vacation",
+                    {
+                      occasionLabel: "Memory Imprint",
+                    },
+                    undefined,
+                    heroEmail.trim() || undefined
+                  )
                 }
               >
                 Create Memory Book <ArrowRight size={16} />
@@ -329,9 +420,13 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
                 type="button"
                 className="bm-manual-link"
                 onClick={() =>
-                  onSelectOccasion("family_vacation", {
-                    occasionLabel: "Memory Imprint",
-                  })
+                  onSelectOccasion(
+                    "family_vacation",
+                    {
+                      occasionLabel: "Memory Imprint",
+                    },
+                    heroEmail.trim() || undefined
+                  )
                 }
               >
                 Or fill out a quick form
@@ -354,10 +449,10 @@ export const OccasionStep: React.FC<OccasionStepProps> = ({
               <MessageCircleHeart size={20} />
             </span>
             <span className="bm-how-num">Step 1</span>
-            <h3>Share your story</h3>
+            <h3>Start with your email &amp; story</h3>
             <p>
-              Chat with Maren, our book artist, or drop in a few favorite
-              photos.
+              Enter your email to save your session, then chat with Maren or
+              drop in favorite photos.
             </p>
           </div>
 

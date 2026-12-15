@@ -18,6 +18,7 @@ import {
   KeepsakeProject,
   countGeneratedIllustrations,
   ensureProjectSession,
+  isValidEmail,
 } from "@/lib/keepsakeTypes";
 
 interface SessionSaveCardProps {
@@ -28,8 +29,6 @@ interface SessionSaveCardProps {
   onEmailSaved: (email: string, emailed: boolean, savedAt: string) => void;
   onDismiss?: () => void;
 }
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const SessionSaveCard: React.FC<SessionSaveCardProps> = ({
   project,
@@ -83,7 +82,7 @@ export const SessionSaveCard: React.FC<SessionSaveCardProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = emailInput.trim();
-    if (!EMAIL_PATTERN.test(clean)) {
+    if (!isValidEmail(clean)) {
       setErrorMsg("Please enter a valid email address.");
       return;
     }
@@ -183,7 +182,7 @@ export const SessionSaveCard: React.FC<SessionSaveCardProps> = ({
             </span>
           )}
         </div>
-        {onDismiss && (
+        {onDismiss && isValidEmail(session.email) && (
           <button
             type="button"
             className="bm-icon-btn"

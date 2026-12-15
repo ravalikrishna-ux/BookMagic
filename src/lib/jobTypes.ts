@@ -268,19 +268,30 @@ export function buildSlotPlanForProject(
   project.acts.forEach((act: ActInput, idx: number) => {
     const actSpec = spec.acts[idx];
     const actPhotos = act.photoIds || [];
-    const heroSources =
-      actPhotos.length > 0
-        ? actPhotos.slice(0, 2)
-        : allUploadedIds.slice(0, 2);
-    const companionSources =
-      actPhotos.length >= 2
-        ? actPhotos.slice(
-            Math.max(1, Math.floor(actPhotos.length / 2)),
-            Math.max(1, Math.floor(actPhotos.length / 2)) + 2
-          )
-        : actPhotos.length === 1
-          ? actPhotos
-          : allUploadedIds.slice(-2);
+    let heroSources: string[];
+    let companionSources: string[];
+
+    if (actPhotos.length >= 3) {
+      const split = Math.max(1, Math.floor(actPhotos.length / 2));
+      heroSources = actPhotos.slice(0, Math.min(2, split));
+      companionSources = actPhotos.slice(split, split + 2);
+      if (heroSources.length === 0) heroSources = [actPhotos[0]];
+      if (companionSources.length === 0) companionSources = [actPhotos[actPhotos.length - 1]];
+    } else if (actPhotos.length === 2) {
+      heroSources = [actPhotos[0]];
+      companionSources = [actPhotos[1]];
+    } else if (actPhotos.length === 1) {
+      heroSources = [actPhotos[0]];
+      companionSources = [actPhotos[0]];
+    } else if (allUploadedIds.length > 0) {
+      const hIdx = (idx * 2) % allUploadedIds.length;
+      const cIdx = (idx * 2 + 1) % allUploadedIds.length;
+      heroSources = [allUploadedIds[hIdx]];
+      companionSources = [allUploadedIds[cIdx]];
+    } else {
+      heroSources = [];
+      companionSources = [];
+    }
 
     const heroMeta = heroSources[0] ? mediaMeta[heroSources[0]] : null;
     const compMeta = companionSources[0]
@@ -462,4 +473,52 @@ export function getSpreadIndexForSlotKey(slotKey: AsyncSlotKey): number {
   // Cover=0, p1=1, p2-3=2, p4-5=3, ..., p22-23=12, p24-25=13
   const basePage = 4 + (actNum - 1) * 4;
   return role === "hero" ? basePage / 2 + 1 : (basePage + 2) / 2 + 1;
+}
+
+export function buildAvoidRepeatingScenesForSlot(
+  allSlots: AsyncSlotRecord[],
+  currentSlot: Pick<AsyncSlotRecord, "key" | "actNumber" | "slotRole">
+): string[] {
+  const summarize = (label: string, text?: string): string | null => {
+    const clean = (text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return null;
+    const clipped = clean.length > 130 ? `${clean.slice(0, 127).trim()}...` : clean;
+    return `${label}: ${clipped}`;
+  };
+
+  const findSlot = (key: AsyncSlotKey | string) =>
+    allSlots.find((s) => s.key === key);
+
+  const candidateKeys: string[] = [];
+  if (currentSlot.key === "cover") {
+    candidateKeys.push("act-1-hero", "act-3-hero", "closing-portrait");
+  } else if (currentSlot.slotRole === "closing" || currentSlot.key === "closing-portrait") {
+    candidateKeys.push("cover", "act-5-hero", "act-5-companion");
+  } else if (currentSlot.actNumber >= 1 && currentSlot.actNumber <= 5) {
+    const siblingRole = currentSlot.slotRole === "hero" ? "companion" : "hero";
+    candidateKeys.push("cover", `act-${currentSlot.actNumber}-${siblingRole}`);
+    if (currentSlot.actNumber > 1) {
+      candidateKeys.push(`act-${currentSlot.actNumber - 1}-hero`);
+    } else {
+      candidateKeys.push("act-2-hero");
+    }
+  } else {
+    candidateKeys.push("cover", "act-1-hero", "closing-portrait");
+  }
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const key of candidateKeys) {
+    if (key === currentSlot.key) continue;
+    const slot = findSlot(key);
+    if (!slot) continue;
+    const summary = summarize(slot.label || slot.key, slot.scenePrompt);
+    if (summary && !seen.has(summary)) {
+      seen.add(summary);
+      out.push(summary);
+    }
+    if (out.length >= 3) break;
+  }
+
+  return out;
 }

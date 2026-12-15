@@ -297,7 +297,7 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
 
         <div className="bm-form-header">
           <span className="bm-step-eyebrow">
-            Step 2 of 4 &middot; Add Your Photos
+            Step 3 of 5 &middot; Add Your Photos
           </span>
           <h1>Drop your photos from {destination}</h1>
           <p>
@@ -723,7 +723,7 @@ export const MilestoneActStep: React.FC<MilestoneActStepProps> = ({
 
       <div className="bm-form-header">
         <span className="bm-step-eyebrow">
-          Step 2 of 4 &middot; 5 Moments for {momName}
+          Step 3 of 5 &middot; 5 Moments for {momName}
         </span>
         <h1>Add photos &amp; short notes for {momName}</h1>
         <p>

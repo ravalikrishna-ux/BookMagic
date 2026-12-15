@@ -18,6 +18,10 @@ export interface ServerImageGenerationParams {
   illustrationThemeId: IllustrationThemeId;
   paletteThemeId?: KeepsakeThemeId;
   mode: "cover" | "page";
+  slotKey?: string;
+  slotRole?: "cover" | "hero" | "companion" | "closing";
+  actNumber?: number;
+  avoidRepeatingScenes?: string[];
   chapterTitle?: string;
   locationContext?: string;
   timeOfDay?: string;
@@ -54,6 +58,50 @@ type InputBlock =
     };
 
 const DEFAULT_TOTAL_BUDGET_MS = 115_000;
+
+function getUniqueFramingDirective(
+  slotKey?: string,
+  slotRole?: "cover" | "hero" | "companion" | "closing",
+  actNumber?: number
+): string {
+  switch (slotKey) {
+    case "cover":
+      return "Iconic horizontal front-cover hero tableau with layered foreground and background depth and warm welcoming energy.";
+    case "act-1-hero":
+      return "Chapter 1 wide environmental establishing shot introducing the setting and the spark of the journey.";
+    case "act-1-companion":
+      return "Chapter 1 intimate close-up / medium-close focusing on tactile small details, props, and warm facial expressions.";
+    case "act-2-hero":
+      return "Chapter 2 dynamic three-quarter action medium shot mid-movement with crisp diagonal spatial depth.";
+    case "act-2-companion":
+      return "Chapter 2 playful high-three-quarter or side-angle storytelling vignette framed by local architectural or nature details.";
+    case "act-3-hero":
+      return "Chapter 3 sweeping panoramic centerpiece shot showcasing atmospheric scenery and natural framing.";
+    case "act-3-companion":
+      return "Chapter 3 cozy close two-shot interaction with soft golden side-lighting and gentle foreground framing.";
+    case "act-4-hero":
+      return "Chapter 4 dramatic perspective shift (low-angle wonder or scenic overlook) capturing a memorable turning point.";
+    case "act-4-companion":
+      return "Chapter 4 tender seated or sheltered quiet-closeness scene with warm ambient evening light.";
+    case "act-5-hero":
+      return "Chapter 5 joyful celebratory medium-wide composition bathed in radiant late-afternoon sunlight.";
+    case "act-5-companion":
+      return "Chapter 5 reflective keepsake vignette framed cleanly with meaningful personal props and gentle depth of field.";
+    case "closing-portrait":
+      return "Timeless golden-hour closing keepsake portrait with a fresh serene pose, backdrop, and camera angle distinct from the cover.";
+    default:
+      if (slotRole === "hero" && actNumber) {
+        return `Chapter ${actNumber} signature medium-wide storytelling composition distinct from every other page.`;
+      }
+      if (slotRole === "companion" && actNumber) {
+        return `Chapter ${actNumber} intimate close-up or alternate-angle companion vignette contrasting with the chapter opener.`;
+      }
+      if (slotRole === "closing") {
+        return "Timeless closing portrait with a fresh composition, backdrop, and camera framing distinct from the cover.";
+      }
+      return "Distinct, original composition with fresh camera angle, character blocking, and setting details unique to this spread.";
+  }
+}
 
 export function isFatalBillingOrAuthError(err: unknown): boolean {
   const raw = err instanceof Error ? err.message : String(err);
@@ -238,7 +286,7 @@ CRITICAL EDIT RULES:
   validPhotos.forEach((photo, idx) => {
     inputBlocks.push({
       type: "text",
-      text: `INSPIRATION PHOTO #${idx + 1} — Use this real family photo as creative inspiration: preserve the real family members' recognizable facial likeness, hair, skin tones, ages, and joyful warmth, while COMPLETELY REIMAGINING the scene as a brand-new original illustration in "${artTheme.promptLabel}" style (never a photographic paste or filter):`,
+      text: `INSPIRATION PHOTO #${idx + 1} — Use this real family photo strictly as facial-likeness & warmth inspiration (preserve recognizable faces, hair, skin tones, and ages), while INVENTING a brand-new, unique pose, camera angle, framing, and environment specific to this page (never copy this photo's pose verbatim or repeat the same staging on multiple pages):`,
     });
     inputBlocks.push({
       type: "image",
@@ -265,7 +313,7 @@ CRITICAL EDIT RULES:
   ) {
     inputBlocks.push({
       type: "text",
-      text: `BOOK COVER STYLE ANCHOR — Match this exact "${artTheme.promptLabel}" art medium, brushwork, lighting, character design, and tonal harmony across the book while depicting the new scene below:`,
+      text: `BOOK COVER STYLE ANCHOR (STYLE & CHARACTER DESIGN ONLY — DO NOT COPY COMPOSITION) — Match ONLY this "${artTheme.promptLabel}" art medium, brushwork, color harmony, and character likeness. NEVER repeat, mirror, or reuse the cover's pose, framing, camera angle, background setting, or props; paint a completely new, unique scene as directed below:`,
     });
     inputBlocks.push({
       type: "image",
@@ -291,6 +339,22 @@ CRITICAL EDIT RULES:
     requestedMode === "cover"
       ? "Create a breathtaking full-bleed horizontal (4:3) keepsake storybook front-cover artwork."
       : "Create a breathtaking full-bleed square (1:1) keepsake storybook page illustration.";
+
+  const framingDirective = getUniqueFramingDirective(
+    params.slotKey,
+    params.slotRole,
+    params.actNumber
+  );
+  const avoidScenes = (params.avoidRepeatingScenes || [])
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  const avoidBlock =
+    avoidScenes.length > 0
+      ? `\nSCENES ALREADY ILLUSTRATED ON OTHER PAGES (STRICTLY DO NOT REPEAT OR DUPLICATE THESE POSES, BACKGROUNDS, PROPS, OR FRAMINGS):\n${avoidScenes
+          .map((s) => `- ${s}`)
+          .join("\n")}`
+      : "";
 
   const settingLine = [
     params.locationContext ? `Real Location: ${params.locationContext}` : null,
@@ -319,13 +383,15 @@ ${params.chapterTitle ? `Chapter: ${params.chapterTitle}\n` : ""}${
     settingLine ? `${settingLine}\n` : ""
   }${
     castParts.length > 0 ? `Family Cast: ${castParts.join(", ")}\n` : ""
-  }Scene Direction: ${params.scenePrompt}${editLine}
+  }Unique Page Framing & Staging: ${framingDirective}
+Scene Direction: ${params.scenePrompt}${editLine}${avoidBlock}
 
 ART THEME: ${artTheme.promptLabel}
 Art Direction: ${artTheme.promptStyle}.${monoColorNote}
 
-CRITICAL QUALITY RULES:
-- Create a BRAND-NEW, richly composed custom storybook illustration in "${artTheme.promptLabel}" style — reimagine the environment, architecture, foliage, lighting, atmosphere, and storybook composition.
+CRITICAL QUALITY & UNIQUENESS RULES:
+- STRICT PHOTO & ILLUSTRATION UNIQUENESS: Every illustration across this 28-page book MUST be 100% visually unique — NEVER duplicate, mirror, or closely resemble the cover or any other page's composition, character poses, camera angle, background setting, lighting mood, or key props.
+- Stage fresh, natural body language, a distinct camera distance/angle, and page-specific environmental storytelling tailored strictly to THIS page's Scene Direction in "${artTheme.promptLabel}" style.
 ${safeSubjectNote}${overrideRuleLine}
 - Frame faces cleanly and well-lit (never cropped at the edges, ideal for 8.5" x 8.5" hardcover print bleed).
 - NEVER include any text, letters, titles, captions, borders, frames, or watermarks inside the artwork.`;

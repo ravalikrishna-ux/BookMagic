@@ -1145,12 +1145,18 @@ export interface KeepsakeProject {
   coverScenePrompt?: string;
   closingAssetId: string | null;
   closingScenePrompt?: string;
-  currentStep: 1 | 2 | 3 | 4 | 5 | 6;
+  currentStep: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   activeAct: 1 | 2 | 3 | 4 | 5;
   assembledAt: string | null;
   updatedAt: string;
   session?: KeepsakeSessionInfo;
   interview?: StoryInterviewState;
+}
+
+export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidEmail(email?: string | null): boolean {
+  return Boolean(email && EMAIL_REGEX.test(email.trim()));
 }
 
 export interface PreflightIssue {

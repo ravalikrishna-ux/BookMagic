@@ -194,8 +194,8 @@ export async function POST(req: NextRequest) {
           type: "text",
           text:
             activeFaces.length > 0
-              ? "COVER STYLE & OUTFIT ANCHOR — Match this exact illustration style, brushwork, color palette, and the main character's outfit from the book cover:"
-              : "COVER CHARACTER & STYLE ANCHOR — Match this exact illustration style, brushwork, color palette, and keep the illustrated characters consistent with the book cover:",
+              ? "COVER STYLE & OUTFIT ANCHOR (STYLE & CHARACTER DESIGN ONLY — DO NOT COPY COMPOSITION) — Match ONLY this illustration style, brushwork, palette, and character/outfit design from the book cover. NEVER repeat, mirror, or reuse the cover's pose, framing, camera angle, or background setting; paint a completely new, unique scene:"
+              : "COVER CHARACTER & STYLE ANCHOR (STYLE & CHARACTER DESIGN ONLY — DO NOT COPY COMPOSITION) — Match ONLY this illustration style, brushwork, palette, and character designs. NEVER repeat, mirror, or reuse the cover's pose, framing, camera angle, or background setting; paint a completely new, unique scene:",
         });
         blocks.push({
           type: "image",
@@ -212,10 +212,11 @@ export async function POST(req: NextRequest) {
         finalPrompt = hasFaces
           ? `Transform the child in REFERENCE PHOTO #1 into a breathtaking heirloom studio portrait.
 Theme direction: ${body.prompt}
-STRICT IDENTITY REQUIREMENTS:
+STRICT IDENTITY & UNIQUENESS REQUIREMENTS:
 - Preserve the likeness of the child in Reference Photo #1 (eyes, cheeks, smile, skin tone, hair).
+- Stage a brand-new, unique pose, framing, and studio atmosphere distinct from any reference snapshot or cover image.
 - Render with warm fine-art studio lighting, rich tactile textures, and NO text, letters, or watermarks.`
-          : `Create a warm heirloom storybook studio portrait.
+          : `Create a warm heirloom storybook studio portrait with a unique, original pose and serene studio backdrop.
 Theme direction: ${body.prompt}
 Render with warm fine-art lighting, rich painterly textures, and NO text, letters, or watermarks.`;
       } else if (body.mode === "cover") {
@@ -225,14 +226,14 @@ Scene: ${body.prompt}
 Art Style: ${styleDirective}.
 CRITICAL RULES:
 - Match the face(s) of ${faceNames} from the Reference Photo(s) above in "${body.artStyle || "Warm Watercolor"}" art style.
-- Frame as a warm medium shot with clear, front-facing, joyful expressions.
+- Frame as an iconic, original wide medium shot with clear, front-facing, joyful expressions and distinctive storybook environment details.
 - Do NOT render any text, titles, letters, or watermarks anywhere in the image.`
           : `Create a full-bleed vertical children's picture book front cover illustration${
               faceNames ? ` starring ${faceNames}` : ""
             }.
 Scene: ${body.prompt}
 Art Style: ${styleDirective}.
-Important: Warm inviting lighting, heirloom publishing quality, wholesome child-friendly composition, and do NOT include any text, letters, or words in the image.`;
+Important: Iconic, original composition, warm inviting lighting, heirloom publishing quality, wholesome child-friendly composition, and do NOT include any text, letters, or words in the image.`;
       } else {
         finalPrompt = hasFaces
           ? `Create a square children's picture book page illustration starring ${faceNames}.
@@ -240,6 +241,7 @@ Scene: ${body.prompt}
 Art Style: ${styleDirective}.
 CRITICAL RULES:
 - Match the face(s) of ${faceNames} from the Reference Photo(s) above in "${body.artStyle || "Warm Watercolor"}" style.
+- Compose a 100% UNIQUE, non-repeating scene: use a fresh camera angle, pose, lighting mood, and background distinct from the cover and every other page (never mirror or copy the cover artwork or reference photo framing).
 - Keep ${faceNames}'s face clearly visible, well-lit, and expressive.
 - Do NOT include any text, captions, speech bubbles, or letters inside the artwork.`
           : `Create a square children's picture book page illustration${
@@ -247,7 +249,7 @@ CRITICAL RULES:
             }.
 Scene: ${body.prompt}
 Art Style: ${styleDirective}.
-Important: Warm heirloom storybook art on subtle cream paper texture, expressive and wholesome, with NO text, captions, or letters inside the artwork.`;
+Important: Compose a 100% UNIQUE, non-repeating scene with a fresh camera angle, pose, lighting, and background distinct from the cover and every other page. Warm heirloom storybook art on subtle cream paper texture, expressive and wholesome, with NO text, captions, or letters inside the artwork.`;
       }
 
       blocks.push({ type: "text", text: finalPrompt });
